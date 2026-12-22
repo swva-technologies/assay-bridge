@@ -29,7 +29,7 @@ open fips205.slh_dsa_shake_128s
 
 /-- The public hash functions of the crate's SLH-DSA-SHAKE-128s. -/
 def refines_shake_128s : Refines HashSuite.Insts.Fips205HashersHashers14353016 HASHERS
-    (shakePrimitives (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128s).params) :=
+    ((shakeHashes (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128s).params).prims) :=
   shakeRefines _ _ sizes_shake_128s.n_val sizes_shake_128s.m_val (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
@@ -39,11 +39,11 @@ def refinesSecret_shake_128s : RefinesSecret refines_shake_128s :=
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-128s public keys is the model's wire format. -/
 theorem public_key_into_bytes_shake_128s (key : PublicKey) :
-    ∃ (pk : PublicKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128s).params).core)
+    ∃ (pk : PublicKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128s).params).prims).core)
       (out : Array Std.U8 32#usize),
       PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes key = ok out ∧
-      toBytes out.val = encodePublicKey (shakeWireCodec _) pk ∧
+      toBytes out.val = encodePublicKey ((shakeHashes _).codec) pk ∧
       key = ⟨encodeBytes sizes_shake_128s.n_val pk.pkSeed,
         encodeBytes sizes_shake_128s.n_val pk.pkRoot⟩ := by
   obtain ⟨a, b⟩ := key
@@ -61,11 +61,11 @@ theorem sk_len_shake_128s : SK_LEN = ok 64#usize := by
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-128s private keys is the model's wire format. -/
 theorem private_key_into_bytes_shake_128s (key : PrivateKey) :
-    ∃ (sk : SecretKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128s).params).core)
+    ∃ (sk : SecretKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128s).params).prims).core)
       (out : Array Std.U8 64#usize),
       PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok out ∧
-      toBytes out.val = encodeSecretKey (shakeWireCodec _) sk ∧
+      toBytes out.val = encodeSecretKey ((shakeHashes _).codec) sk ∧
       key = encodeSk refinesSecret_shake_128s sk := by
   obtain ⟨a, b, c, d⟩ := key
   obtain ⟨a, rfl⟩ := (encodeBytes sizes_shake_128s.n_val).surjective a
@@ -254,7 +254,7 @@ open fips205.slh_dsa_shake_128f
 
 /-- The public hash functions of the crate's SLH-DSA-SHAKE-128f. -/
 def refines_shake_128f : Refines HashSuite.Insts.Fips205HashersHashers33353416 HASHERS
-    (shakePrimitives (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128f).params) :=
+    ((shakeHashes (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128f).params).prims) :=
   shakeRefines _ _ sizes_shake_128f.n_val sizes_shake_128f.m_val (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
@@ -264,11 +264,11 @@ def refinesSecret_shake_128f : RefinesSecret refines_shake_128f :=
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-128f public keys is the model's wire format. -/
 theorem public_key_into_bytes_shake_128f (key : PublicKey) :
-    ∃ (pk : PublicKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128f).params).core)
+    ∃ (pk : PublicKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128f).params).prims).core)
       (out : Array Std.U8 32#usize),
       PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes key = ok out ∧
-      toBytes out.val = encodePublicKey (shakeWireCodec _) pk ∧
+      toBytes out.val = encodePublicKey ((shakeHashes _).codec) pk ∧
       key = ⟨encodeBytes sizes_shake_128f.n_val pk.pkSeed,
         encodeBytes sizes_shake_128f.n_val pk.pkRoot⟩ := by
   obtain ⟨a, b⟩ := key
@@ -286,11 +286,11 @@ theorem sk_len_shake_128f : SK_LEN = ok 64#usize := by
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-128f private keys is the model's wire format. -/
 theorem private_key_into_bytes_shake_128f (key : PrivateKey) :
-    ∃ (sk : SecretKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128f).params).core)
+    ∃ (sk : SecretKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_128f).params).prims).core)
       (out : Array Std.U8 64#usize),
       PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok out ∧
-      toBytes out.val = encodeSecretKey (shakeWireCodec _) sk ∧
+      toBytes out.val = encodeSecretKey ((shakeHashes _).codec) sk ∧
       key = encodeSk refinesSecret_shake_128f sk := by
   obtain ⟨a, b, c, d⟩ := key
   obtain ⟨a, rfl⟩ := (encodeBytes sizes_shake_128f.n_val).surjective a
@@ -479,7 +479,7 @@ open fips205.slh_dsa_shake_192s
 
 /-- The public hash functions of the crate's SLH-DSA-SHAKE-192s. -/
 def refines_shake_192s : Refines HashSuite.Insts.Fips205HashersHashers17513924 HASHERS
-    (shakePrimitives (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192s).params) :=
+    ((shakeHashes (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192s).params).prims) :=
   shakeRefines _ _ sizes_shake_192s.n_val sizes_shake_192s.m_val (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
@@ -489,11 +489,11 @@ def refinesSecret_shake_192s : RefinesSecret refines_shake_192s :=
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-192s public keys is the model's wire format. -/
 theorem public_key_into_bytes_shake_192s (key : PublicKey) :
-    ∃ (pk : PublicKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192s).params).core)
+    ∃ (pk : PublicKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192s).params).prims).core)
       (out : Array Std.U8 48#usize),
       PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes key = ok out ∧
-      toBytes out.val = encodePublicKey (shakeWireCodec _) pk ∧
+      toBytes out.val = encodePublicKey ((shakeHashes _).codec) pk ∧
       key = ⟨encodeBytes sizes_shake_192s.n_val pk.pkSeed,
         encodeBytes sizes_shake_192s.n_val pk.pkRoot⟩ := by
   obtain ⟨a, b⟩ := key
@@ -511,11 +511,11 @@ theorem sk_len_shake_192s : SK_LEN = ok 96#usize := by
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-192s private keys is the model's wire format. -/
 theorem private_key_into_bytes_shake_192s (key : PrivateKey) :
-    ∃ (sk : SecretKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192s).params).core)
+    ∃ (sk : SecretKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192s).params).prims).core)
       (out : Array Std.U8 96#usize),
       PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok out ∧
-      toBytes out.val = encodeSecretKey (shakeWireCodec _) sk ∧
+      toBytes out.val = encodeSecretKey ((shakeHashes _).codec) sk ∧
       key = encodeSk refinesSecret_shake_192s sk := by
   obtain ⟨a, b, c, d⟩ := key
   obtain ⟨a, rfl⟩ := (encodeBytes sizes_shake_192s.n_val).surjective a
@@ -704,7 +704,7 @@ open fips205.slh_dsa_shake_192f
 
 /-- The public hash functions of the crate's SLH-DSA-SHAKE-192f. -/
 def refines_shake_192f : Refines HashSuite.Insts.Fips205HashersHashers33514224 HASHERS
-    (shakePrimitives (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192f).params) :=
+    ((shakeHashes (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192f).params).prims) :=
   shakeRefines _ _ sizes_shake_192f.n_val sizes_shake_192f.m_val (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
@@ -714,11 +714,11 @@ def refinesSecret_shake_192f : RefinesSecret refines_shake_192f :=
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-192f public keys is the model's wire format. -/
 theorem public_key_into_bytes_shake_192f (key : PublicKey) :
-    ∃ (pk : PublicKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192f).params).core)
+    ∃ (pk : PublicKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192f).params).prims).core)
       (out : Array Std.U8 48#usize),
       PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes key = ok out ∧
-      toBytes out.val = encodePublicKey (shakeWireCodec _) pk ∧
+      toBytes out.val = encodePublicKey ((shakeHashes _).codec) pk ∧
       key = ⟨encodeBytes sizes_shake_192f.n_val pk.pkSeed,
         encodeBytes sizes_shake_192f.n_val pk.pkRoot⟩ := by
   obtain ⟨a, b⟩ := key
@@ -736,11 +736,11 @@ theorem sk_len_shake_192f : SK_LEN = ok 96#usize := by
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-192f private keys is the model's wire format. -/
 theorem private_key_into_bytes_shake_192f (key : PrivateKey) :
-    ∃ (sk : SecretKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192f).params).core)
+    ∃ (sk : SecretKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_192f).params).prims).core)
       (out : Array Std.U8 96#usize),
       PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok out ∧
-      toBytes out.val = encodeSecretKey (shakeWireCodec _) sk ∧
+      toBytes out.val = encodeSecretKey ((shakeHashes _).codec) sk ∧
       key = encodeSk refinesSecret_shake_192f sk := by
   obtain ⟨a, b, c, d⟩ := key
   obtain ⟨a, rfl⟩ := (encodeBytes sizes_shake_192f.n_val).surjective a
@@ -929,7 +929,7 @@ open fips205.slh_dsa_shake_256s
 
 /-- The public hash functions of the crate's SLH-DSA-SHAKE-256s. -/
 def refines_shake_256s : Refines HashSuite.Insts.Fips205HashersHashers22674732 HASHERS
-    (shakePrimitives (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256s).params) :=
+    ((shakeHashes (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256s).params).prims) :=
   shakeRefines _ _ sizes_shake_256s.n_val sizes_shake_256s.m_val (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
@@ -939,11 +939,11 @@ def refinesSecret_shake_256s : RefinesSecret refines_shake_256s :=
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-256s public keys is the model's wire format. -/
 theorem public_key_into_bytes_shake_256s (key : PublicKey) :
-    ∃ (pk : PublicKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256s).params).core)
+    ∃ (pk : PublicKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256s).params).prims).core)
       (out : Array Std.U8 64#usize),
       PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok out ∧
-      toBytes out.val = encodePublicKey (shakeWireCodec _) pk ∧
+      toBytes out.val = encodePublicKey ((shakeHashes _).codec) pk ∧
       key = ⟨encodeBytes sizes_shake_256s.n_val pk.pkSeed,
         encodeBytes sizes_shake_256s.n_val pk.pkRoot⟩ := by
   obtain ⟨a, b⟩ := key
@@ -961,11 +961,11 @@ theorem sk_len_shake_256s : SK_LEN = ok 128#usize := by
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-256s private keys is the model's wire format. -/
 theorem private_key_into_bytes_shake_256s (key : PrivateKey) :
-    ∃ (sk : SecretKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256s).params).core)
+    ∃ (sk : SecretKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256s).params).prims).core)
       (out : Array Std.U8 128#usize),
       PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok out ∧
-      toBytes out.val = encodeSecretKey (shakeWireCodec _) sk ∧
+      toBytes out.val = encodeSecretKey ((shakeHashes _).codec) sk ∧
       key = encodeSk refinesSecret_shake_256s sk := by
   obtain ⟨a, b, c, d⟩ := key
   obtain ⟨a, rfl⟩ := (encodeBytes sizes_shake_256s.n_val).surjective a
@@ -1154,7 +1154,7 @@ open fips205.slh_dsa_shake_256f
 
 /-- The public hash functions of the crate's SLH-DSA-SHAKE-256f. -/
 def refines_shake_256f : Refines HashSuite.Insts.Fips205HashersHashers35674932 HASHERS
-    (shakePrimitives (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256f).params) :=
+    ((shakeHashes (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256f).params).prims) :=
   shakeRefines _ _ sizes_shake_256f.n_val sizes_shake_256f.m_val (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
@@ -1164,11 +1164,11 @@ def refinesSecret_shake_256f : RefinesSecret refines_shake_256f :=
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-256f public keys is the model's wire format. -/
 theorem public_key_into_bytes_shake_256f (key : PublicKey) :
-    ∃ (pk : PublicKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256f).params).core)
+    ∃ (pk : PublicKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256f).params).prims).core)
       (out : Array Std.U8 64#usize),
       PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok out ∧
-      toBytes out.val = encodePublicKey (shakeWireCodec _) pk ∧
+      toBytes out.val = encodePublicKey ((shakeHashes _).codec) pk ∧
       key = ⟨encodeBytes sizes_shake_256f.n_val pk.pkSeed,
         encodeBytes sizes_shake_256f.n_val pk.pkRoot⟩ := by
   obtain ⟨a, b⟩ := key
@@ -1186,11 +1186,11 @@ theorem sk_len_shake_256f : SK_LEN = ok 128#usize := by
 
 /-- `into_bytes` of the crate's SLH-DSA-SHAKE-256f private keys is the model's wire format. -/
 theorem private_key_into_bytes_shake_256f (key : PrivateKey) :
-    ∃ (sk : SecretKeyCore (shakePrimitives
-        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256f).params).core)
+    ∃ (sk : SecretKeyCore ((shakeHashes
+        (FipsParameterSet.validatedParams .SLHDSA_SHAKE_256f).params).prims).core)
       (out : Array Std.U8 128#usize),
       PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok out ∧
-      toBytes out.val = encodeSecretKey (shakeWireCodec _) sk ∧
+      toBytes out.val = encodeSecretKey ((shakeHashes _).codec) sk ∧
       key = encodeSk refinesSecret_shake_256f sk := by
   obtain ⟨a, b, c, d⟩ := key
   obtain ⟨a, rfl⟩ := (encodeBytes sizes_shake_256f.n_val).surjective a

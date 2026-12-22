@@ -38,11 +38,12 @@ theorem verify_shake_128s (pk : Array Std.U8 32#usize) (m : Slice Std.U8)
   let vp := FipsParameterSet.validatedParams .SLHDSA_SHAKE_128s
   have S : Sizes vp.params _ _ _ _ _ _ _ _ := sizes_shake_128s
   obtain ⟨k, hk, h⟩ :=
-    public_key_try_from_bytes_eq (vp := vp) (PL := 32#usize) S.n_val (by decide)
+    public_key_try_from_bytes_eq (vp := vp) (B := shakeHashes _) (PL := 32#usize) S.n_val
+      (by decide)
       slh_dsa_shake_128s.PK_LEN (by rw [slh_dsa_shake_128s.PK_LEN]; decide) (by decide) pk
   refine ⟨_, (Eq.trans ?_ h), ?_⟩
   · rw [slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes]
-  · exact verify_eq (vp := vp)
+  · exact verify_eq (vp := vp) (B := shakeHashes _)
       (shakeRefines slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016
         slh_dsa_shake_128s.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
@@ -67,11 +68,12 @@ theorem verify_shake_128f (pk : Array Std.U8 32#usize) (m : Slice Std.U8)
   let vp := FipsParameterSet.validatedParams .SLHDSA_SHAKE_128f
   have S : Sizes vp.params _ _ _ _ _ _ _ _ := sizes_shake_128f
   obtain ⟨k, hk, h⟩ :=
-    public_key_try_from_bytes_eq (vp := vp) (PL := 32#usize) S.n_val (by decide)
+    public_key_try_from_bytes_eq (vp := vp) (B := shakeHashes _) (PL := 32#usize) S.n_val
+      (by decide)
       slh_dsa_shake_128f.PK_LEN (by rw [slh_dsa_shake_128f.PK_LEN]; decide) (by decide) pk
   refine ⟨_, (Eq.trans ?_ h), ?_⟩
   · rw [slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes]
-  · exact verify_eq (vp := vp)
+  · exact verify_eq (vp := vp) (B := shakeHashes _)
       (shakeRefines slh_dsa_shake_128f.HashSuite.Insts.Fips205HashersHashers33353416
         slh_dsa_shake_128f.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
@@ -96,11 +98,12 @@ theorem verify_shake_192s (pk : Array Std.U8 48#usize) (m : Slice Std.U8)
   let vp := FipsParameterSet.validatedParams .SLHDSA_SHAKE_192s
   have S : Sizes vp.params _ _ _ _ _ _ _ _ := sizes_shake_192s
   obtain ⟨k, hk, h⟩ :=
-    public_key_try_from_bytes_eq (vp := vp) (PL := 48#usize) S.n_val (by decide)
+    public_key_try_from_bytes_eq (vp := vp) (B := shakeHashes _) (PL := 48#usize) S.n_val
+      (by decide)
       slh_dsa_shake_192s.PK_LEN (by rw [slh_dsa_shake_192s.PK_LEN]; decide) (by decide) pk
   refine ⟨_, (Eq.trans ?_ h), ?_⟩
   · rw [slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes]
-  · exact verify_eq (vp := vp)
+  · exact verify_eq (vp := vp) (B := shakeHashes _)
       (shakeRefines slh_dsa_shake_192s.HashSuite.Insts.Fips205HashersHashers17513924
         slh_dsa_shake_192s.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
@@ -125,11 +128,12 @@ theorem verify_shake_192f (pk : Array Std.U8 48#usize) (m : Slice Std.U8)
   let vp := FipsParameterSet.validatedParams .SLHDSA_SHAKE_192f
   have S : Sizes vp.params _ _ _ _ _ _ _ _ := sizes_shake_192f
   obtain ⟨k, hk, h⟩ :=
-    public_key_try_from_bytes_eq (vp := vp) (PL := 48#usize) S.n_val (by decide)
+    public_key_try_from_bytes_eq (vp := vp) (B := shakeHashes _) (PL := 48#usize) S.n_val
+      (by decide)
       slh_dsa_shake_192f.PK_LEN (by rw [slh_dsa_shake_192f.PK_LEN]; decide) (by decide) pk
   refine ⟨_, (Eq.trans ?_ h), ?_⟩
   · rw [slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes]
-  · exact verify_eq (vp := vp)
+  · exact verify_eq (vp := vp) (B := shakeHashes _)
       (shakeRefines slh_dsa_shake_192f.HashSuite.Insts.Fips205HashersHashers33514224
         slh_dsa_shake_192f.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
@@ -154,11 +158,12 @@ theorem verify_shake_256s (pk : Array Std.U8 64#usize) (m : Slice Std.U8)
   let vp := FipsParameterSet.validatedParams .SLHDSA_SHAKE_256s
   have S : Sizes vp.params _ _ _ _ _ _ _ _ := sizes_shake_256s
   obtain ⟨k, hk, h⟩ :=
-    public_key_try_from_bytes_eq (vp := vp) (PL := 64#usize) S.n_val (by decide)
+    public_key_try_from_bytes_eq (vp := vp) (B := shakeHashes _) (PL := 64#usize) S.n_val
+      (by decide)
       slh_dsa_shake_256s.PK_LEN (by rw [slh_dsa_shake_256s.PK_LEN]; decide) (by decide) pk
   refine ⟨_, (Eq.trans ?_ h), ?_⟩
   · rw [slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes]
-  · exact verify_eq (vp := vp)
+  · exact verify_eq (vp := vp) (B := shakeHashes _)
       (shakeRefines slh_dsa_shake_256s.HashSuite.Insts.Fips205HashersHashers22674732
         slh_dsa_shake_256s.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
@@ -183,11 +188,12 @@ theorem verify_shake_256f (pk : Array Std.U8 64#usize) (m : Slice Std.U8)
   let vp := FipsParameterSet.validatedParams .SLHDSA_SHAKE_256f
   have S : Sizes vp.params _ _ _ _ _ _ _ _ := sizes_shake_256f
   obtain ⟨k, hk, h⟩ :=
-    public_key_try_from_bytes_eq (vp := vp) (PL := 64#usize) S.n_val (by decide)
+    public_key_try_from_bytes_eq (vp := vp) (B := shakeHashes _) (PL := 64#usize) S.n_val
+      (by decide)
       slh_dsa_shake_256f.PK_LEN (by rw [slh_dsa_shake_256f.PK_LEN]; decide) (by decide) pk
   refine ⟨_, (Eq.trans ?_ h), ?_⟩
   · rw [slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes]
-  · exact verify_eq (vp := vp)
+  · exact verify_eq (vp := vp) (B := shakeHashes _)
       (shakeRefines slh_dsa_shake_256f.HashSuite.Insts.Fips205HashersHashers35674932
         slh_dsa_shake_256f.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
