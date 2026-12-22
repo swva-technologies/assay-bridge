@@ -19,10 +19,16 @@ translated portable `sha224`, `sha256`, `sha384`, `sha512`, `shake128` and `shak
 same bytes as VCVio's SHA-3 and SHAKE, and never panic. The SHA-3 functions need a digest buffer of
 the right length; there are no other hypotheses.
 
+**SLH-DSA verification of `fips205` is proved for the six SHAKE parameter sets.** For every public
+key, message, signature and context, the translated `verify` returns the verdict of VCVio's model of
+FIPS 205, and never panics. One assumption: `fips205` calls RustCrypto's `sha3` crate for its hash,
+and that call is modelled as VCVio's SHAKE256. Key generation, signing and the pre-hash variant
+`hash_verify` are tested, not proved.
+
 | Implementation | Covers | Status |
 |---|---|---|
 | `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | proved, and tested on NIST's vectors |
-| `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | translated, and tested on NIST's vectors; not proved yet |
+| `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | `verify` proved, assuming that the `sha3` crate computes SHAKE256; the rest is translated, and tested on NIST's vectors |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
 "Tested on NIST's vectors" means that the Lean translation, when run, reproduces them:

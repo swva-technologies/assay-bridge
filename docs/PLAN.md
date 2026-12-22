@@ -1,6 +1,6 @@
 # Plan
 
-Status: **approved by Adam, 2026-12-22**. Milestones 0 to 4 are done; milestone 5 is next.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 to 5 are done; milestone 6 is next.
 
 ## Summary
 
@@ -454,6 +454,24 @@ and is the smaller half.
 verdict equals the verdict of VCVio's `HashSig` model, for six sets. **Risks:** the model is
 stated with recursive trees and the code with loops, so WOTS+, XMSS and FORS each need an
 intermediate form.
+
+**Done, 2026-12-22.** What it found:
+
+- The theorems are `Bridge.SlhDsa.verify_shake_128s` and its five siblings. They have no
+  hypotheses. The types fix the lengths of the public key and the signature; the message and the
+  context are any slices, and a context over 255 bytes is rejected as in the model. They rest on
+  the assumption of § 8 that RustCrypto's `sha3` computes SHAKE256.
+- The proof is about 3,500 lines, within the estimate. Reading the signature, its digits and its
+  addresses takes about a third of it.
+- Only one intermediate form was needed. XMSS and FORS verification both climb a Merkle path, and
+  one lemma, `climb_eq_climbTo`, turns the model's recursion into the code's loop.
+- `slh_verify_internal_eq` holds for any hash functions that satisfy `Refines`, and for any
+  parameters within `Sizes`. This is the first step of § 1.2 for verification, and milestone 8
+  can reuse it for the SHA-2 sets.
+- `hash_verify` is not covered. It takes the digest and the hash function's identifier from the
+  caller, where the model takes the message and also checks that the hash function is strong enough
+  for the parameter set. The two agree only for the hash functions that the model accepts, so it needs
+  a statement of its own. It is proposed for milestone 6.
 
 ### 6. SLH-DSA key generation and signing, SHAKE
 
