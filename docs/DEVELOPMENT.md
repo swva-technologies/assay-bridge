@@ -27,7 +27,7 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | `Bridge.lean`, `Bridge/` | Hand-written Lean. `Bridge/Implementations.lean` lists the pinned implementations as data |
 | `Translated/` (*planned*) | Generated Lean, one directory per crate. Never edited by hand |
 | `translation/` (*planned*) | Per crate: the pin, the translator options, and source patches with the reason for each |
-| `scripts/setup_lean_env.sh` | Installs elan and Lean; copied from the pinned Assay commit |
+| `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies and keeps existing elan settings |
 | `scripts/translate.sh` (*planned*) | Fetches the pinned tools and source, applies the patches, writes `Translated/` |
 | `docs/PLAN.md` | Route, milestones, trusted base, open questions |
 
