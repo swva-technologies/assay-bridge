@@ -46,6 +46,7 @@ public import Bridge.SlhDsa.RandomOracle
 public import Bridge.SlhDsa.Secret
 public import Bridge.SlhDsa.Security
 public import Bridge.SlhDsa.Serialize
+public import Bridge.SlhDsa.Sha2
 public import Bridge.SlhDsa.Shake
 public import Bridge.SlhDsa.Sign
 public import Bridge.SlhDsa.Verify
