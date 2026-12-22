@@ -1,0 +1,29 @@
+Remove two debug assertions from KeccakState::absorb_block and absorb_final.
+
+Both state that the N inputs have equal lengths, which holds trivially for the portable N = 1.
+A release build compiles neither. Aeneas cannot translate their closures, which capture a
+borrowed slice of borrowed slices.
+
+diff -ru a/src/generic_keccak.rs b/src/generic_keccak.rs
+--- a/src/generic_keccak.rs
++++ b/src/generic_keccak.rs
+@@ -269,9 +269,6 @@
+     where
+         Self: Absorb<N>,
+     {
+-        #[cfg(not(any(eurydice, hax)))]
+-        debug_assert!(input.iter().all(|buf| buf.len() == input[0].len()));
+-
+         self.load_block::<RATE>(input, start);
+         self.keccakf1600()
+     }
+@@ -298,9 +295,6 @@
+         #[cfg(not(eurydice))]
+         debug_assert!(N > 0 && len < RATE);
+ 
+-        #[cfg(not(any(eurydice, hax)))]
+-        debug_assert!(input.iter().all(|buf| buf.len() == input[0].len()));
+-
+         self.load_last::<RATE, DELIM>(input, start, len);
+         self.keccakf1600()
+     }

@@ -14,12 +14,28 @@ package assayBridge where
   ]
 
 -- The Assay framework at a pinned commit; Mathlib and VCVio come through it at its pins.
--- The translator's Lean library (Aeneas) joins with the first translation; docs/PLAN.md § 5.
 -- Keep `lean-toolchain` equal to Assay's, and pin `.github/workflows/lean4-build.yml` to the
 -- same commit.
 require assay from git "https://github.com/swva-technologies/assay" @ "f9fe6955b4490a194e4d5e3af6c8db4a33d5d031"
 
+-- The Lean library of the Aeneas translator, at the commit of the release that
+-- `translation/tools.sh` downloads. Its Lean and Mathlib pins must equal Assay's (docs/PLAN.md § 5).
+require aeneas from git "https://github.com/AeneasVerif/aeneas" @ "6aaefc2be07fd1dc53a4074c383c29b33ff369fb" / "backends/lean"
+
+/-- Hand-written Lean: the refinement layer and the proofs. -/
 @[default_target]
 lean_lib Bridge where
   srcDir := "."
   globs := #[.andSubmodules `Bridge]
+
+/-- Generated Lean, written by `scripts/translate.sh`, and the definitions of the external
+functions it calls. -/
+@[default_target]
+lean_lib Translated where
+  srcDir := "."
+  globs := #[.andSubmodules `Translated]
+
+/-- Tests of the translated code: NIST's vectors, and comparison with the models. -/
+lean_exe translation_tests where
+  root := `TranslationTests
+  srcDir := "tests"

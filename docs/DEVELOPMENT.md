@@ -1,20 +1,21 @@
 # Development
 
 How this repository is organised and the rules for changing it. The reasons for the route,
-and the order of work, are in [`PLAN.md`](PLAN.md). Items marked *planned* do not exist yet.
+and the order of work, are in [`PLAN.md`](PLAN.md).
 
 ## 1. Pins
 
 ```
 Mathlib, VCVio  →  assay  →  assay-bridge
-Mathlib         →  aeneas  ↗   (planned, milestone 1)
+Mathlib         →  aeneas  ↗
 ```
 
 - Assay is pinned at a commit in `lakefile.lean`. Lean, Mathlib and VCVio come through it.
 - `lean-toolchain` equals Assay's, and `.github/workflows/lean4-build.yml` calls Assay's
   reusable workflow at the same commit as the lakefile.
-- Aeneas's Lean library (*planned*) is pinned at an upstream commit whose Lean and Mathlib
-  pins equal Assay's. Charon is the commit that Aeneas commit names in `charon-pin`.
+- Aeneas's Lean library is pinned in `lakefile.lean` at an upstream commit whose Lean and
+  Mathlib pins equal Assay's. `translation/tools.sh` pins the release built from the same commit,
+  which contains Aeneas, Charon and the name of the Rust nightly that Charon needs.
 
 To move a pin, change Assay first, then this repository's lakefile, manifest, toolchain and
 workflow in one pull request. If Aeneas has no commit on Assay's toolchain, the bridge stays
@@ -25,26 +26,46 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | Path | Content |
 |---|---|
 | `Bridge.lean`, `Bridge/` | Hand-written Lean. `Bridge/Implementations.lean` lists the pinned implementations as data |
-| `Translated/` (*planned*) | Generated Lean, one directory per crate. Never edited by hand |
-| `translation/` (*planned*) | Per crate: the pin, the translator options, and source patches with the reason for each |
+| `Translated/` | Generated Lean, one directory per crate. Never edited by hand, except `FunsExternal.lean`, which is hand-written |
+| `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external functions Aeneas asks for |
 | `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies and keeps existing elan settings |
-| `scripts/translate.sh` (*planned*) | Fetches the pinned tools and source, applies the patches, writes `Translated/` |
-| `docs/PLAN.md` | Route, milestones, trusted base, open questions |
+| `scripts/translate.sh` | Fetches the pinned tools and source, applies the patches, writes `Translated/` |
+| `scripts/fetch_vectors.sh` | Fetches NIST's test vectors into `kat/`, SHA-256 verified |
+| `tests/TranslationTests.lean` | Runs the translated code on NIST's vectors and against the models |
+| `docs/PLAN.md` | Route, milestones, trusted base, decisions |
 
-## 3. Gates
+## 3. Translating
+
+To translate more functions of a crate, add them to `START_FROM` in its `crate.sh`. To add a
+crate, create `translation/<crate>/crate.sh` and list the crate in `Bridge/Implementations.lean`.
+Then:
+
+1. Run `scripts/translate.sh`. It stops on any error or unsupported construct. If the source must
+   change, write the smallest `source.patch`, state the reason at its top, and run the crate's own
+   tests with the patch applied.
+2. Compare `FunsExternal_Template.txt` with `Translated/<Module>/FunsExternal.lean` and define each
+   new function from its Rust source. Never copy an `axiom`.
+3. Run `lake build`. If the generated Lean does not compile, repair it in `output.patch`, again
+   with the reason at the top.
+4. Extend `tests/TranslationTests.lean`, and run `lake exe translation_tests --full` once.
+
+The `Translation` workflow repeats step 1 on every pull request and fails if a committed file
+changes.
+
+## 4. Gates
 
 CI calls `assay-gates.yml`: the build without warnings, no `sorry`, no `axiom` declarations,
 manifest drift, hypothesis consumption, the axiom audit, the headline statement freeze when
-`scripts/HeadlineStatements.lean` exists, and the naming rule. To run them locally after
-`lake build`:
+`scripts/HeadlineStatements.lean` exists, and the naming rule. It then runs the tests. To run the
+gates locally after `lake build`:
 
 ```bash
 A=.lake/packages/assay
-$A/gates/check_no_sorry.sh Bridge
-$A/gates/check_no_axiom_decls.sh Bridge
+$A/gates/check_no_sorry.sh Bridge Translated
+$A/gates/check_no_axiom_decls.sh Bridge Translated
 python3 $A/gates/check_manifest_drift.py
-python3 $A/gates/audit_hypothesis_consumption.py Bridge
-$A/gates/axiom_audit.sh Bridge
+python3 $A/gates/audit_hypothesis_consumption.py Bridge Translated
+$A/gates/axiom_audit.sh Bridge Translated
 $A/gates/check_naming.sh origin/main
 ```
 
@@ -56,7 +77,7 @@ The gates apply to generated code as well. Two consequences:
 - `bv_decide`, Aeneas's `bv_tac` and `native_decide` can add a native-evaluation axiom, which
   the axiom audit rejects. Prove bit identities by extensionality or with `decide +kernel`.
 
-## 4. Rules
+## 5. Rules
 
 - Use the latest stable dependencies. If a translator forces an older pin, record it in the
   plan and ask before adopting it.

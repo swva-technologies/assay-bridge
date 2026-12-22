@@ -14,16 +14,20 @@ to the translated code.
 
 ## Status
 
-The repository is a skeleton. It contains the plan, the build and the CI gates. It has
-**no translated code and no proofs**, and nothing here verifies any implementation yet.
+**Nothing is proved about any implementation yet.** The translation pipeline works, and the
+first translated functions run in Lean and pass NIST's test vectors.
 
 | Implementation | Covers | Status |
 |---|---|---|
-| `libcrux-sha3` (portable) | SHA-3 and SHAKE | planned, first target |
+| `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | translated and tested; proofs are next |
 | `fips205` | SLH-DSA (FIPS 205) | planned |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
-The route, the milestones, the trusted base and the open questions are in
+"Tested" means that the translation of the six one-shot functions (`sha224`, `sha256`, `sha384`,
+`sha512`, `shake128`, `shake256` of `libcrux_sha3::portable`) reproduces NIST's short, long and
+variable-output vectors and agrees with VCVio's Keccak on random inputs.
+
+The route, the milestones, the trusted base and the decisions are in
 [`docs/PLAN.md`](docs/PLAN.md). The design and working rules are in
 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
@@ -41,12 +45,19 @@ intermediate representation down to machine code. The full list is in
 ./scripts/setup_lean_env.sh     # elan and the Lean toolchain, SHA-256 verified
 source ~/.elan/env
 lake exe cache get              # Mathlib build cache
-lake build                      # the Bridge library
+lake build                      # the Bridge and Translated libraries
+./scripts/fetch_vectors.sh      # NIST's test vectors, SHA-256 verified
+lake exe translation_tests      # slow the first time: compiles Mathlib's C code
 ```
 
+`./scripts/translate.sh` regenerates `Translated/` from the pinned crate and translator. It needs
+Linux on x86-64 and rustup.
+
 CI runs Assay's shared gates (`assay-gates.yml`) at the Assay commit pinned in
-`lakefile.lean`.
+`lakefile.lean`, then the tests, and checks that regenerating the translation changes nothing.
 
 ## License
 
-MIT; see [`LICENSE`](LICENSE).
+MIT; see [`LICENSE`](LICENSE). The generated files under `Translated/` are derived from the crates
+they translate: `libcrux-sha3` is under the Apache License 2.0
+([copy](translation/libcrux-sha3/LICENSE)).

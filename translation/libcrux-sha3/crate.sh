@@ -1,0 +1,21 @@
+# The crate translated into Translated/LibcruxSha3, as published on crates.io. Sourced by
+# scripts/translate.sh. The archive's own Cargo.lock pins its dependencies.
+CRATE_NAME="libcrux-sha3"
+CRATE_VERSION="0.0.13"
+CRATE_SHA256="820f37a6e9c7ced5eeb3e8b48217ec0a23a950ca0ffadecfa0e55c837af36734"
+
+LEAN_MODULE="LibcruxSha3"
+LEAN_NAMESPACE="libcrux_sha3"
+
+# Default features: no SIMD. The functions below never dispatch to another backend.
+CARGO_FEATURES=()
+
+# The one-shot portable hash functions, and everything they call.
+START_FROM=(
+  "crate::portable::sha224"
+  "crate::portable::sha256"
+  "crate::portable::sha384"
+  "crate::portable::sha512"
+  "crate::portable::shake128"
+  "crate::portable::shake256"
+)

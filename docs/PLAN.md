@@ -1,6 +1,6 @@
 # Plan
 
-Status: **proposed, 2026-12-22**. No milestone after 0 starts before Adam approves this plan.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 and 1 are done; milestone 2 is next.
 
 ## Summary
 
@@ -16,8 +16,9 @@ Status: **proposed, 2026-12-22**. No milestone after 0 starts before Adam approv
 - **LMS/HSS, FAEST and SDitH come later**, each behind a condition in § 6. LESS is not
   scheduled: NIST did not advance it to the third round.
 
-Everything marked *trial* below was run on 2026-12-22 in a scratch directory. None of its
-output is in this repository.
+Everything marked *trial* below was run on 2026-12-22 in a scratch directory, before any
+milestone. None of its output is in this repository. § 6 records what each finished milestone
+found.
 
 ## 1. Goal and scope
 
@@ -205,32 +206,40 @@ Bridge/                 hand-written Lean
 Translated/<Crate>/     generated Lean; never edited
   Types.lean  Funs.lean
   FunsExternal.lean     hand-written models of external functions
-translation/<crate>/    pin, translator options, patches/
+translation/
+  tools.sh              the pinned translator
+  <crate>/              pin, functions to translate, patches, external functions asked for
 scripts/translate.sh    regenerates Translated/
+tests/                  tests that run the translated code
 ```
 
-`Translated` is a second Lake library, so generated files can turn off style linters without
-relaxing them for `Bridge`. Both are roots of every gate. `FunsExternal.lean` is the one
+`Translated` is a second Lake library. Generated files turn off the style linters they cannot
+satisfy themselves, so nothing is relaxed for `Bridge`. Both are roots of every gate. `FunsExternal.lean` is the one
 hand-written file under `Translated/`, because generated code imports it; it is part of the
 trusted base and is reviewed as such.
 
 ### 4.2 Generating and pinning
 
-`translation/<crate>/` records the source commit, the crate version, the target, features and
-profile, the functions to start from, and which items are opaque. Aeneas and Charon binaries
-are pinned by release and SHA-256, and the Rust nightly by the pin inside the Aeneas release.
-`scripts/translate.sh` does everything from those files, with no manual step.
+The source is the archive published on crates.io, because that is what users build. Each
+`translation/<crate>/crate.sh` records its version and SHA-256, the features, and the functions
+to start from. The archive contains the `Cargo.lock` that pins its dependencies. The Aeneas and
+Charon binaries are pinned by release and SHA-256 in `translation/tools.sh`, and the Rust nightly
+by the toolchain file inside that release. `scripts/translate.sh` does everything from those
+files, with no manual step, and treats any translator error as fatal.
 
-Two kinds of change are allowed, and both are files under `patches/` that state their reason:
+Two kinds of change are allowed. Each is a patch file that states its reason:
 
-- **Source patches**, only to reach the supported subset. Each is offered upstream, and the
-  crate's own tests must pass with it.
-- **Output patches**, only to repair Lean that does not compile. Each links an Aeneas issue and
-  is dropped when it is fixed. They are part of the trusted base.
+- **`source.patch`**, only to reach the supported subset. It is offered upstream when upstream
+  would gain from it, and the crate's own tests must pass with it.
+- **`output.patch`**, only to repair Lean that does not compile. It is part of the trusted base
+  and is dropped when Aeneas fixes the cause.
+
+Aeneas also writes a template listing the external functions it needs. The script commits it as
+`FunsExternal_Template.txt`, so a change in what must be modelled by hand shows up as a diff.
 
 ### 4.3 The no-diff check
 
-A CI job runs `scripts/translate.sh` from a clean checkout and fails if `git diff` is non-empty.
+A CI job runs `scripts/translate.sh` from a clean checkout and fails if a committed file changes.
 It is a separate workflow, because Assay's gates install no Rust. It runs on every pull request,
 so a stale translation cannot merge.
 
@@ -327,6 +336,23 @@ functions reproduce NIST's SHA-3 and SHAKE vectors and agree with VCVio's Keccak
 inputs. **Risks:** output patches multiply; generated names trip the naming rule. **Stop if**
 the translation needs edits that cannot be written as patches with a reason.
 
+**Done, 2026-12-22.** What it found:
+
+- The six one-shot functions of `libcrux_sha3::portable` translate with no errors after a
+  source patch that removes two debug assertions. A release build does not contain them.
+- One output patch is needed. Aeneas 6aaefc2 declares the const generic of two trait methods
+  implicit and then calls them without it. The patch adds the argument in four places.
+- Three external functions needed definitions, all of them `zeroize`.
+- The translation agrees with every short, long and variable-output vector NIST publishes for
+  the six functions, and with VCVio's Keccak on random inputs. NIST's Monte Carlo tests were not
+  run.
+- It takes about 20 ms per permutation, since Aeneas models slices as lists. CI therefore runs
+  every tenth long-message and variable-output vector. Milestone 4 must plan for this: one
+  SLH-DSA-SHAKE signature needs about 100,000 permutations at 128f and 2,100,000 at 128s, so
+  signing vectors need VCVio's faster hash behind the trait.
+- The tests need a native executable, which compiles all of Mathlib's C code once: 4 minutes on
+  4 cores, then cached.
+
 ### 2. Refinement layer and Keccak-f
 
 **Exit:** the translated permutation equals VCVio's `Keccak` permutation on every state; `Bridge/Refine` imports no
@@ -411,14 +437,14 @@ trial and a milestone list, or that recommends waiting.
 Aeneas's output is executable, so each translation is tested before anyone proves
 anything about it. This finds wrong external models, wrong options and bad patches cheaply.
 
-1. **Official vectors** through `Assay.Kat.Acvp` or `Assay.Kat.Runner`, with an adapter that
-   turns a panic or divergence into a failed test.
-2. **Differential runs** through `Assay.Kat.Differential`, with the compiled crate as the
+1. **Official vectors**, with a panic or divergence counted as a failed test. Signature schemes
+   go through `Assay.Kat.Acvp` or `Assay.Kat.Runner`; the hash functions use NIST's CAVP files.
+2. **Differential runs** for the schemes, through `Assay.Kat.Differential`, with the compiled crate as the
    reference process and the translation as the model, on random and modified inputs. A
    mismatch means the translation, or our model of the Rust library, is wrong.
 3. **Model against translation** on the same inputs, before the equivalence proof.
 
-CI runs a bounded sample, and a full run is recorded once per translation change. Tests stay
+CI runs a bounded sample. A full run is recorded in the pull request that changes a translation. Tests stay
 after the proof: they check the trusted parts, which no theorem covers.
 
 ## 8. Trusted base and assumptions
@@ -453,21 +479,20 @@ cover generated code too. This repository adds the no-diff check from milestone 
 it adds Lean's compiler and a native-code check to the trusted base, and Assay's results
 could no longer be quoted under one standard.
 
-## 10. Open questions for Adam
+## 10. Decisions
 
-1. **SLH-DSA target.** Is a proof about `fips205`, a crate already in use, worth doing now that
-   rust-pq and rind have verified their own? *Recommended: yes.* The alternative is to
-   stop at SHA-3 and put the effort into LMS/HSS or FAEST, where no comparable proof was found.
-2. **Upstream contact.** May the patch be offered to the `fips205` maintainer? If it is
-   declined, is a verified fork acceptable, in a repository you create, or should the target
-   change? *Recommended: offer it at milestone 4, and decide on a fork only if declined.*
-3. **Native proofs.** Keep the ban on `bv_decide`? *Recommended: yes.*
-4. **Public models.** This repository can depend only on public models. SLH-DSA has one in
-   VCVio. Which scheme's model should be public first, and when? This orders milestones 9 and 10.
-5. **LESS.** Is leaving it unscheduled right, now that NIST has not advanced it?
-   *Recommended: yes.*
-6. **Lean 4.37.** Should the move start in Assay and VCVio before milestone 1, or should
-   milestone 1 start on 4.36.0? *Recommended: start on 4.36.0, where all three agree.*
+Adam approved the plan with its recommendations on 2026-12-22:
+
+1. **SLH-DSA target.** `fips205` stays the target, although rust-pq and rind have verified their
+   own implementations.
+2. **Upstream contact.** The patch is offered to the `fips205` maintainer at milestone 4. A fork
+   is considered only if it is declined.
+3. **Native proofs.** `bv_decide` stays banned.
+4. **LESS** stays unscheduled.
+5. **Lean version.** Work starts on 4.36.0, where Assay, VCVio and Aeneas agree.
+
+Still open: which scheme's model becomes public first, and when. Adam will decide. This orders
+milestones 9 and 10.
 
 ## Appendix A. Sources
 
