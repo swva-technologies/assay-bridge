@@ -1,6 +1,6 @@
 # Plan
 
-Status: **approved by Adam, 2026-12-22**. Milestones 0 to 5 are done; milestone 6 is next.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 to 6 are done; milestone 7 is next.
 
 ## Summary
 
@@ -471,12 +471,34 @@ intermediate form.
 - `hash_verify` is not covered. It takes the digest and the hash function's identifier from the
   caller, where the model takes the message and also checks that the hash function is strong enough
   for the parameter set. The two agree only for the hash functions that the model accepts, so it needs
-  a statement of its own. It is proposed for milestone 6.
+  a statement of its own. Milestone 6 has it.
 
 ### 6. SLH-DSA key generation and signing, SHAKE
 
 **Exit:** the theorems of § 1.1 for six sets, from explicit seeds and randomizer, plus the
 RNG wrapper over a byte stream. **Risks:** recursive tree hashing needs termination proofs.
+
+**Done, 2026-12-22.** What it found:
+
+- The theorems are `Bridge.SlhDsa.keygen_shake_128s`, `sign_shake_128s`, `hash_sign_shake_128s`,
+  `hash_verify_shake_128s` and their siblings for the other five sets. As for verification, they
+  rest on the assumption that RustCrypto's `sha3` computes SHAKE256. They hold for every private key
+  of the crate's type, and every message, context, digest and hash identifier.
+- The proof is about 4,400 lines, a little over the estimate. A third of it states the results for
+  each of the six sets. The recursive tree hashing was no obstacle: the code recurses on the height,
+  as the model does.
+- The statement about random generators is more general than planned: it holds for every generator,
+  with the bytes that it returns as a hypothesis. A generator that reads a sequence of bytes is one
+  instance.
+- `hash_sign` and `hash_verify` take a digest and a hash identifier. The theorems cover every pair,
+  including those that the crate rejects. For a digest under one of the twelve hash functions that
+  the model names, the result is that of FIPS 205's Algorithms 23 and 25 on the message. The crate
+  leaves the check of the hash function's strength (FIPS 205 § 10.2) to its caller, as its
+  documentation says.
+- Reading a private key recomputes its public root and rejects a key whose root is wrong. The
+  theorem says exactly that.
+- `slh_keygen_internal_eq` and `slh_sign_internal_eq` hold for any hash functions that satisfy
+  `Refines` and `RefinesSecret`, so the first step of § 1.2 now covers all three algorithms.
 
 ### 7. Security corollaries
 

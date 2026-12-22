@@ -193,6 +193,15 @@ theorem u32_and_one (a : ℕ) : u32 a &&& 1#u32 = u32 (a % 2) := by
   have h : (1#u32 : Std.U32) = u32 (2 ^ 1 - 1) := eq_u32 rfl
   rw [h, u32_and_mask _ (by norm_num), pow_one]
 
+/-- `x ^ 1` on `u32`. -/
+theorem u32_xor_one (a : ℕ) : u32 a ^^^ 1#u32 = u32 (Nat.xor a 1) := by
+  have h : (1#u32 : Std.U32) = u32 1 := eq_u32 rfl
+  rw [h]
+  refine congrArg UScalar.mk (BitVec.eq_of_toNat_eq ?_)
+  change (BitVec.ofNat 32 a ^^^ BitVec.ofNat 32 1).toNat = (BitVec.ofNat 32 (a ^^^ 1)).toNat
+  rw [BitVec.toNat_xor, BitVec.toNat_ofNat, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
+    Nat.xor_mod_two_pow]
+
 /-- A `u32` below `2^32` is zero only if its value is. -/
 theorem u32_eq_zero {a : ℕ} (h : a < 2 ^ 32) : u32 a = 0#u32 ↔ a = 0 := by
   have h0 : (0#u32 : Std.U32) = u32 0 := eq_u32 rfl

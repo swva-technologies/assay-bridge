@@ -89,6 +89,86 @@ theorem checksum_loop_eq (s : Slice Std.U32) (ds : List ℕ) (t : List Std.U32)
     rw [take_next_done]
     simp only [bind_ok, uncurry_apply_pair]
 
+/-- **The digits of a message and its checksum** (steps 1 to 7 of Algorithms 7 and 8), as
+`wots_sign` and `wots_pk_from_sig` compute them: the results of their calls, in order. -/
+theorem wots_digits_eq (hlen : LEN.val = p.len) (hn : p.n ≤ 32) (hw : p.lgw = 4)
+    (hl2 : p.len2 = 3) (m : prims.Y) (ms : Slice Std.U8)
+    (hms : toBytes ms.val = (prims.yToBytes m).toList) :
+    ∃ (s₁ : Slice Std.U32) (back₁ : Slice Std.U32 → Array Std.U32 LEN) (o₁ : Slice Std.U32)
+      (c : ℕ) (b : Array Std.U8 2#usize) (s₂ : Slice Std.U32)
+      (back₂ : Slice Std.U32 → Array Std.U32 LEN) (o₂ : Slice Std.U32),
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U32)) (Array.repeat LEN 0#u32)
+        { start := 0#usize, «end» := usz (2 * p.n) } = ok (s₁, back₁) ∧
+      helpers.base_2b ms (u32 4) (u32 (2 * p.n)) s₁ = ok o₁ ∧
+      wots.wots_pk_from_sig_loop0 ⟨⟨(back₁ o₁).to_slice, 0⟩, usz (2 * p.n)⟩ 0#u32 =
+        ok (u32 c) ∧
+      helpers.to_byte (u32 (c * 2 ^ 4)) (u32 2) = ok b ∧
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U32)) (back₁ o₁)
+        { start := usz (2 * p.n) } = ok (s₂, back₂) ∧
+      helpers.base_2b b.to_slice (u32 4) (u32 3) s₂ = ok o₂ ∧
+      (back₂ o₂).val = (chainLengthsCore prims.core m).map u32 := by
+  have hl1 : p.len1 = 2 * p.n := by simp only [Params.len1, hw]; omega
+  have hle : p.len = 2 * p.n + 3 := by rw [Params.len, hl1, hl2]
+  have hw16 : p.w = 16 := by simp [Params.w, hw]
+  set ds := wotsMsgDigitsCore prims.core m with hds
+  have hdl : ds.length = 2 * p.n := by rw [hds, wotsMsgDigitsCore_length, hl1]
+  have hdlt : ∀ x ∈ ds, x < 16 := by
+    intro x hx
+    rw [← hw16]
+    exact wotsMsgDigitsCore_mem_lt prims.core m x hx
+  set c := WotsChecksum.wotsChecksumValue 16 ds with hcdef
+  have hc : c ≤ 2 * p.n * 15 := WotsChecksum.wotsChecksumValue_le hdl hdlt
+  have hcs : WotsEncoding.checksumDigits p ds = base2b (toByte (c * 2 ^ 4) 2) 4 3 := by
+    simp only [WotsEncoding.checksumDigits, WotsEncoding.checksumBytes,
+      WotsEncoding.shiftedChecksumValue, WotsEncoding.checksumShift,
+      WotsEncoding.checksumByteLength, WotsEncoding.checksumBitLength, hw, hl2, hw16, ← hcdef,
+      Nat.shiftLeft_eq]
+  -- The digits of the message.
+  set z : Array Std.U32 LEN := Array.repeat LEN 0#u32 with hz
+  have hzl : z.val.length = 2 * p.n + 3 := by rw [← hle, ← hlen]; simp
+  have h2N : (usz (2 * p.n)).val = 2 * p.n := usz_val (by omega)
+  have hmut := array_index_mut_range z 0#usize (usz (2 * p.n)) (by simp) (by omega)
+  have hmsl : ms.val.length = p.n := by
+    have h := congrArg List.length hms
+    simpa using h
+  obtain ⟨o₁, ho₁, hb₁⟩ := base_2b_eq ms (by omega) 4 (2 * p.n)
+    (by norm_num) (by norm_num) (u32 (2 * p.n))
+    (Slice.from (z.val.slice (0#usize : Std.Usize).val (usz (2 * p.n)).val) (by scalar_tac))
+    (by simp [List.slice, h2N]; omega) (by omega)
+  have ho₁' : o₁.val = ds.map u32 := by
+    rw [ho₁, hms, hds, wotsMsgDigitsCore, hl1, hw]
+  set msg₁ : Array Std.U32 LEN := Array.from (z.val.setSlice! (0#usize : Std.Usize).val o₁.val)
+    (by simp) with hmsg₁
+  have hmsg₁v : msg₁.val = ds.map u32 ++ z.val.drop (2 * p.n) := by
+    have := setSlice!_append [] z.val o₁.val (by rw [ho₁']; simp [hdl]; omega)
+    simp only [hmsg₁, Array.from_val]
+    simpa [ho₁', hdl] using this
+  have hsum := checksum_loop_eq msg₁.to_slice ds _
+    ((Array.val_to_slice _).trans hmsg₁v) hdlt (by omega)
+  rw [hdl, ← hcdef] at hsum
+  -- The digits of the checksum.
+  obtain ⟨b, hbv, hb⟩ := to_byte_two_eq (c * 2 ^ 4) (by omega)
+  obtain ⟨s₄, hs₄, hfrom⟩ := array_index_mut_from msg₁ (usz (2 * p.n)) (by omega)
+  have hs₄l : s₄.val.length = 3 := by
+    rw [hs₄, h2N, hmsg₁v]; simp [hdl]; omega
+  obtain ⟨o₂, ho₂, hb₂⟩ := base_2b_eq b.to_slice (by simp) 4 3 (by norm_num) (by norm_num)
+    (u32 3) s₄ hs₄l (by simp)
+  have ho₂' : o₂.val = (WotsEncoding.checksumDigits p ds).map u32 := by
+    rw [ho₂, hcs]; simp [hbv]
+  set msg₂ : Array Std.U32 LEN := Array.from (msg₁.val.setSlice! (usz (2 * p.n)).val o₂.val)
+    (by simp) with hmsg₂
+  have hmsg₂v : msg₂.val = (chainLengthsCore prims.core m).map u32 := by
+    have h3 : o₂.val.length = 3 := by rw [ho₂']; simp [hl2]
+    have := setSlice!_append (ds.map u32) (z.val.drop (2 * p.n)) o₂.val (by
+      rw [h3]; simp; omega)
+    simp only [hmsg₂, Array.from_val, h2N, hmsg₁v]
+    rw [List.length_map, hdl] at this
+    rw [this, h3, ho₂', List.drop_eq_nil_of_le (by simp; omega)]
+    simp [chainLengthsCore, WotsEncoding.fullDigits, hds]
+  exact ⟨_, _, o₁, c, b, s₄, _, o₂, hmut, hb₁, hsum, hb, hfrom, hb₂, hmsg₂v⟩
+
 /-! ## Addresses -/
 
 /-- The address with which `wots_pk_from_sig` is called: type `WOTS_HASH`, the key pair of `a`. -/
@@ -177,65 +257,12 @@ theorem wots_pk_from_sig_eq (R : Refines inst hs prims) (hlen : LEN.val = p.len)
     wots.wots_pk_from_sig inst hs ⟨encodeNodes R.node hlen sig⟩ (R.node m).to_slice
         (R.seed sd).to_slice (encodeAdrs (wotsHashAdrs a)) =
       ok (R.node (wotsPkFromSig prims sig m sd a)) := by
+  have hNu : N = usz p.n := eq_usz hN
+  obtain ⟨s₁, back₁, o₁, c, b, s₂, back₂, o₂, hmut, hb₁, hsum, hb, hfrom, hb₂, hmsg⟩ :=
+    wots_digits_eq (LEN := LEN) hlen hn hw hl2 m (R.node m).to_slice (by simp [R.node_val])
   have hl1 : p.len1 = 2 * p.n := by simp only [Params.len1, hw]; omega
   have hle : p.len = 2 * p.n + 3 := by rw [Params.len, hl1, hl2]
-  have hw16 : p.w = 16 := by simp [Params.w, hw]
-  have hNu : N = usz p.n := eq_usz hN
-  set ds := wotsMsgDigitsCore prims.core m with hds
-  have hdl : ds.length = 2 * p.n := by rw [hds, wotsMsgDigitsCore_length, hl1]
-  have hdlt : ∀ x ∈ ds, x < 16 := by
-    intro x hx
-    rw [← hw16]
-    exact wotsMsgDigitsCore_mem_lt prims.core m x hx
-  set c := WotsChecksum.wotsChecksumValue 16 ds with hcdef
-  have hc : c ≤ 2 * p.n * 15 := WotsChecksum.wotsChecksumValue_le hdl hdlt
-  have hcs : WotsEncoding.checksumDigits p ds = base2b (toByte (c * 2 ^ 4) 2) 4 3 := by
-    simp only [WotsEncoding.checksumDigits, WotsEncoding.checksumBytes,
-      WotsEncoding.shiftedChecksumValue, WotsEncoding.checksumShift,
-      WotsEncoding.checksumByteLength, WotsEncoding.checksumBitLength, hw, hl2, hw16, ← hcdef,
-      Nat.shiftLeft_eq]
-  -- The digits of the message.
-  set z : Array Std.U32 LEN := Array.repeat LEN 0#u32 with hz
-  have hzl : z.val.length = 2 * p.n + 3 := by rw [← hle, ← hlen]; simp
-  have h2N : (usz (2 * p.n)).val = 2 * p.n := usz_val (by omega)
-  have hmut := array_index_mut_range z 0#usize (usz (2 * p.n)) (by simp) (by omega)
-  have hby : toBytes (R.node m).to_slice.val = (prims.yToBytes m).toList := by
-    simp [R.node_val]
-  obtain ⟨o₁, ho₁, hb₁⟩ := base_2b_eq (R.node m).to_slice (by simp; omega) 4 (2 * p.n)
-    (by norm_num) (by norm_num) (u32 (2 * p.n))
-    (Slice.from (z.val.slice (0#usize : Std.Usize).val (usz (2 * p.n)).val) (by scalar_tac))
-    (by simp [List.slice, h2N]; omega) (by simp; omega)
-  have ho₁' : o₁.val = ds.map u32 := by
-    rw [ho₁, hby, hds, wotsMsgDigitsCore, hl1, hw]
-  set msg₁ : Array Std.U32 LEN := Array.from (z.val.setSlice! (0#usize : Std.Usize).val o₁.val)
-    (by simp) with hmsg₁
-  have hmsg₁v : msg₁.val = ds.map u32 ++ z.val.drop (2 * p.n) := by
-    have := setSlice!_append [] z.val o₁.val (by rw [ho₁']; simp [hdl]; omega)
-    simp only [hmsg₁, Array.from_val]
-    simpa [ho₁', hdl] using this
-  have hsum := checksum_loop_eq msg₁.to_slice ds _
-    ((Array.val_to_slice _).trans hmsg₁v) hdlt (by omega)
-  rw [hdl, ← hcdef] at hsum
-  -- The digits of the checksum.
-  obtain ⟨b, hbv, hb⟩ := to_byte_two_eq (c * 2 ^ 4) (by omega)
-  obtain ⟨s₄, hs₄, hfrom⟩ := array_index_mut_from msg₁ (usz (2 * p.n)) (by omega)
-  have hs₄l : s₄.val.length = 3 := by
-    rw [hs₄, h2N, hmsg₁v]; simp [hdl]; omega
-  obtain ⟨o₂, ho₂, hb₂⟩ := base_2b_eq b.to_slice (by simp) 4 3 (by norm_num) (by norm_num)
-    (u32 3) s₄ hs₄l (by simp)
-  have ho₂' : o₂.val = (WotsEncoding.checksumDigits p ds).map u32 := by
-    rw [ho₂, hcs]; simp [hbv]
-  set msg₂ : Array Std.U32 LEN := Array.from (msg₁.val.setSlice! (usz (2 * p.n)).val o₂.val)
-    (by simp) with hmsg₂
-  have hmsg₂v : msg₂.val = (chainLengthsCore prims.core m).map u32 := by
-    have h3 : o₂.val.length = 3 := by rw [ho₂']; simp [hl2]
-    have := setSlice!_append (ds.map u32) (z.val.drop (2 * p.n)) o₂.val (by
-      rw [h3]; simp; omega)
-    simp only [hmsg₂, Array.from_val, h2N, hmsg₁v]
-    rw [List.length_map, hdl] at this
-    rw [this, h3, ho₂', List.drop_eq_nil_of_le (by simp; omega)]
-    simp [chainLengthsCore, WotsEncoding.fullDigits, hds]
-  obtain ⟨a', ha', hloop⟩ := wots_tops_eq R hlen (by omega) hw sd a ha m sig msg₂ hmsg₂v
+  obtain ⟨a', ha', hloop⟩ := wots_tops_eq R hlen (by omega) hw sd a ha m sig (back₂ o₂) hmsg
   -- The run of the code.
   have h2 : (2#u32 : Std.U32) = u32 2 := eq_u32 rfl
   have h2' : (2#usize : Std.Usize) = usz 2 := eq_usz rfl
@@ -245,13 +272,12 @@ theorem wots_pk_from_sig_eq (R : Refines inst hs prims) (hlen : LEN.val = p.len)
   have hpk : (1#u32 : Std.U32) = u32 AddrType.wotsPk.toCode := eq_u32 rfl
   have hpk' : types.WOTS_PK = u32 AddrType.wotsPk.toCode := by unfold types.WOTS_PK; exact hpk
   simp only [wots.wots_pk_from_sig, try_from_usize hN (show p.n < 2 ^ 32 by omega), bind_ok,
-    core.result.Result.unwrap, clone_adrs, lift, h2, u32_mul, h2n, ← hz]
+    core.result.Result.unwrap, clone_adrs, lift, h2, u32_mul, h2n]
   rw [hmut]
   simp only [bind_ok, uncurry_apply_pair, lgw_eq, len2_eq]
   rw [hb₁]
   simp only [bind_ok, core.slice.Slice.iter]
   refine (bind_ok _ _).trans ?_
-  rw [← hmsg₁]
   refine (congrArg (· >>= _) hsum).trans ((bind_ok _ _).trans ?_)
   simp only [u32_and_mask _ (show 3 ≤ 32 by norm_num), h8, u32_mul, h7,
     u32_sub (show 3 * 4 % 2 ^ 3 ≤ 8 by norm_num),

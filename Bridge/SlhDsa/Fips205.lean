@@ -1,6 +1,6 @@
 module
 
-public import Bridge.SlhDsa.Wire
+public import Bridge.SlhDsa.Model
 
 /-!
 # `fips205` verifies like the model
@@ -18,17 +18,6 @@ SHAKE256, and that call is modelled as VCVio's SHAKE256 (`Translated/Fips205/Fun
 open Aeneas Aeneas.Std Result SLHDSA SLHDSA.Concrete Bridge.Refine fips205
 
 namespace Bridge.SlhDsa
-
-/-- The nodes of an approved parameter set are byte vectors, so their equality is decidable. -/
-instance decidableEqApprovedNode : (set : FipsParameterSet) → DecidableEq (approvedPrimitives set).Y
-  | .SLHDSA_SHA2_128s | .SLHDSA_SHA2_128f | .SLHDSA_SHA2_192s | .SLHDSA_SHA2_192f
-  | .SLHDSA_SHA2_256s | .SLHDSA_SHA2_256f => inferInstanceAs (DecidableEq (sha2Primitives _).Y)
-  | .SLHDSA_SHAKE_128s | .SLHDSA_SHAKE_128f | .SLHDSA_SHAKE_192s | .SLHDSA_SHAKE_192f
-  | .SLHDSA_SHAKE_256s | .SLHDSA_SHAKE_256f => inferInstanceAs (DecidableEq (shakePrimitives _).Y)
-
-/-- `slh_verify`, FIPS 205's Algorithm 24, on byte strings in VCVio's model of a parameter set. -/
-def modelVerify (set : FipsParameterSet) (pk msg sig ctx : List UInt8) : Bool :=
-  verifyBytes set.validatedParams (approvedPrimitives set) (approvedWireCodec set) pk msg sig ctx
 
 /-! ## SLH-DSA-SHAKE-128s -/
 
