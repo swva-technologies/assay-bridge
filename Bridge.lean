@@ -16,6 +16,9 @@ public import Bridge.Refine.Loop
 public import Bridge.Refine.Nat
 public import Bridge.Refine.Slice
 public import Bridge.Refine.Word
+public import Bridge.Sha2.Blocks256
+public import Bridge.Sha2.Compress256
+public import Bridge.Sha2.Sha256
 public import Bridge.SlhDsa.Address
 public import Bridge.SlhDsa.AuthPath
 public import Bridge.SlhDsa.Bytes
