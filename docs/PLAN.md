@@ -1,6 +1,6 @@
 # Plan
 
-Status: **approved by Adam, 2026-12-22**. Milestones 0 and 1 are done; milestone 2 is next.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 to 2 are done; milestone 3 is next.
 
 ## Summary
 
@@ -359,6 +359,20 @@ the translation needs edits that cannot be written as patches with a reason.
 Keccak module. **Risks:** no `bv_tac` (§ 2.2), so the chi and rotation steps need
 hand-written lemmas; elaboration time on long monadic bodies.
 
+**Done, 2026-12-22.** What it found:
+
+- The theorem is `Bridge.Keccak.lanes_keccakf1600`, with no hypotheses.
+- The proof is about 600 lines, not 4,000–6,000. `simp` evaluates each step mapping on 25 named
+  lanes in a few seconds, so none of the three risks came up: no bit-level lemma beyond rotation
+  is needed, because the code and the model combine the same words with the same operations.
+- The estimates for later milestones stay as they are until milestone 3 shows whether loops over
+  byte slices are as cheap.
+- The refinement layer holds only what this proof uses: `u64`, arrays of fixed length, and loops
+  over a range. Bytes, slices and byte order (§ 4.4) come with milestone 3, which is their first
+  user.
+- VCVio does not expose the step mappings on its lane structure to other packages, so the proof
+  has its own lane-by-lane round and proves it equal to VCVio's public `round`.
+
 ### 3. SHA-3 and SHAKE
 
 **Exit:** for every input and output length that fits in `usize`, the translated SHA3-256,
@@ -473,7 +487,8 @@ it does not happen, so builds with and without overflow checks agree.
 
 Assay's reusable workflow at the pinned commit: no warnings, no `sorry`, no `axiom`, manifest
 drift, hypothesis consumption, the axiom audit, the headline freeze and the naming rule. They
-cover generated code too. This repository adds the no-diff check from milestone 1.
+cover generated code too. This repository adds the no-diff check from milestone 1 and the import
+layering of `Bridge/Refine` from milestone 2.
 
 **The audit stays strict.** Allowing `bv_decide` would make bit-level proofs much shorter, but
 it adds Lean's compiler and a native-code check to the trusted base, and Assay's results

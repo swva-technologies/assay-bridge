@@ -1,6 +1,13 @@
 module
 
 public import Bridge.Implementations
+public import Bridge.Keccak.Permutation
+public import Bridge.Keccak.Round
+public import Bridge.Keccak.State
+public import Bridge.Keccak.Steps
+public import Bridge.Refine.Array
+public import Bridge.Refine.Loop
+public import Bridge.Refine.Word
 
 /-!
 # Bridge
