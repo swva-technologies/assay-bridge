@@ -37,6 +37,7 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | `scripts/fetch_vectors.sh` | Fetches NIST's test vectors into `kat/`, SHA-256 verified |
 | `tests/TranslationTests.lean` | Runs the translated code on NIST's vectors and against the models |
 | `tests/AcvpTests.lean` | Runs the translated SLH-DSA on NIST's ACVP vectors |
+| `.github/workflows/full-vectors.yml` | The weekly run of both test programs with `--full` (§ 5) |
 | `scripts/HeadlineStatements.lean` | The headline theorems restated in full, so that a changed claim breaks the build |
 | `docs/API_SURFACE.md` | Headline theorems and their status |
 | `docs/PLAN.md` | Route, milestones, trusted base, decisions |
@@ -130,6 +131,17 @@ lake env lean scripts/HeadlineStatements.lean
 $A/gates/check_naming.sh origin/main
 scripts/check_layering.sh
 ```
+
+The tests on a pull request are a sample. The `Full NIST vectors` workflow runs both test programs
+with `--full` every Sunday, with one job per SLH-DSA parameter set, because a job on a GitHub-hosted
+runner may take at most 6 hours.
+
+- To run it on a branch, for example after a change to a translation, start it by hand under
+  Actions. A pull request that changes the workflow file runs it too.
+- If a scheduled run does not pass, it opens an issue, or comments on the one that is open.
+- GitHub disables the schedule of a public repository after 60 days without activity. Enable it
+  again under Actions.
+- A new parameter set needs a line in the workflow's matrix.
 
 The gates apply to generated code as well. Two consequences:
 

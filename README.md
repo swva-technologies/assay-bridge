@@ -94,7 +94,9 @@ lake exe acvp_tests             # a sample of NIST's SLH-DSA vectors; --full run
 Linux on x86-64 and rustup.
 
 CI runs Assay's shared gates (`assay-gates.yml`) at the Assay commit pinned in
-`lakefile.lean`, then the layering check and the tests, and checks that regenerating the translation changes nothing.
+`lakefile.lean`, then the layering check and the tests, and checks that regenerating the
+translation changes nothing. Those tests are a sample of NIST's vectors. The `Full NIST vectors`
+workflow runs all of them every Sunday.
 
 ## License
 
