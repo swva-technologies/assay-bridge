@@ -1,0 +1,509 @@
+# Plan
+
+Status: **proposed, 2026-12-22**. No milestone after 0 starts before Adam approves this plan.
+
+## Summary
+
+- **Primary route: Charon and Aeneas**, from portable Rust source to Lean. It is the only route
+  that is mature for cryptography, targets Lean, and today shares Assay's exact Lean and
+  Mathlib pins.
+- **No secondary route now.** Eurydice (Rust to C) is the option to add if a C consumer
+  appears, and LNSym if an AArch64 kernel matters.
+- **First target: SHAKE in `libcrux-sha3`**, then **SLH-DSA in the `fips205` crate**.
+- **SLH-DSA has been done elsewhere.** Two public projects already prove Rust SLH-DSA correct
+  through Aeneas (§ 2.3). What remains open is a proof about a crate people already use,
+  connected to the model Assay builds on.
+- **LMS/HSS, FAEST and SDitH come later**, each behind a condition in § 6. LESS is not
+  scheduled: NIST did not advance it to the third round.
+
+Everything marked *trial* below was run on 2026-12-22 in a scratch directory. None of its
+output is in this repository.
+
+## 1. Goal and scope
+
+### 1.1 The theorems
+
+For each covered implementation there are three functional theorems. For signing:
+
+```lean
+theorem sign_eq_model (sk msg ctx rnd : …) (h : InputsFit sk msg ctx rnd) :
+    Translated.sign sk msg ctx rnd = .ok (encode (Model.sign (decode sk) msg ctx rnd))
+```
+
+and the same for key generation, from its seeds, and for verification, whose result is the
+model's verdict on *every* byte string, including malformed ones.
+
+- The equation is in Aeneas's result monad. Equality with `.ok` therefore also says that the
+  function terminates and does not panic, overflow or index out of bounds.
+- `InputsFit` holds only machine limits, such as a message length that fits in `usize`. It
+  must be satisfiable and as weak as the code allows.
+- Randomness is an explicit argument. The wrapper that draws it from an RNG is covered
+  separately, by modelling the RNG as a byte stream, as Assay's harness does.
+
+### 1.2 How security carries over
+
+The model's bounds are in the random-oracle model, where the hash is an oracle. The code
+calls a fixed hash. The transfer therefore has two steps, which should not be merged:
+
+1. **Any hash.** The scheme code is generic in its hash functions (a Rust trait). Prove
+   `translated[H] = model[H]` for every deterministic `H` satisfying the trait's contract. The
+   model's bound for a random `H` then holds for the translated code run with that `H`, by
+   rewriting along the equation.
+2. **The real hash.** Prove that the hash crate computes SHAKE256 or SHA-2, so the translated
+   code at the real hash is the model at `approvedPrimitives`.
+
+Between the two lies the usual random-oracle heuristic. No theorem removes it, and each
+security corollary must say so. For the SLH-DSA SHAKE sets the bound to transfer is
+`SLHDSA.Security.wireStrongAdvantage_le_securityBound_validatedParams` in VCVio's
+`HashSig/SLHDSA/Security/Wire.lean`, or its hedged counterpart. It is stated for a fixed
+context and a query-bounded adversary, and the corollary inherits both.
+
+### 1.3 Not covered
+
+- **Side channels.** Nothing here shows that code is constant-time.
+- **SIMD, assembly and runtime dispatch.** Only the portable configuration is translated. A
+  build that selects an AVX2 or Neon backend runs code outside the theorem.
+- **Compilation below MIR**, meaning rustc's code generation, LLVM, the linker and the CPU.
+- **Erasure of secrets.** `zeroize` calls are modelled as having no effect on results.
+- **State persistence** for LMS/HSS. The theorem will say which leaf a signature uses and what
+  the next state is, not that the caller stores it.
+- **FFI wrappers, key-encoding formats and the quality of the RNG.**
+
+## 2. Route survey
+
+As of 2026-12-22. Commits are those read for this survey; sources are in Appendix A.
+
+### 2.1 Routes to Lean
+
+| Route | State | Verdict |
+|---|---|---|
+| **Charon + Aeneas** | Main at Lean 4.36.0, last commit 2026-12-20. Used for SymCrypt's SHA-3 and ML-KEM, which run in Windows Insider builds [2] | **Primary** |
+| **hax** 0.5.1 | Its recommended Lean backend *is* Charon + Aeneas; its older direct Lean backend is labelled legacy. F\* is the backend marked stable | Same translator plus contracts and a fork of the Lean library. Not needed |
+| **LNSym** | AArch64 machine code; Lean 4.35.0. Proofs cover SHA-512, AES-GCM parts and small programs | Later option for one kernel |
+| **C, in Lean** | Now possible: ProofCert (Lean 4.35.0) proves C functions against a Lean port of CompCert's C semantics. CompCert4Lean ports the compiler. Both date from late 2026 | Promising but new. Revisit if a C-only target matters |
+| **C, in Rocq** (VST, CompCert) | Mature | Theorems would be in another prover, so Assay's could not be applied |
+| **Eurydice** (Rust to C) | Active. Its guarantee is informal | A way to ship C from verified Rust, with a larger trusted base |
+| **Lean as the artifact** | Lean compiles to C with a runtime and a garbage collector | Nobody deploys it, and it gives no control over timing |
+| **Verified compiler from a Lean DSL** | Fiat-Crypto and Jasmin are Rocq projects. The Lean counterparts found (`trust-lean`, `catcrypt-compiler`, `lean-jasmin`) are early | A research project of its own |
+
+### 2.2 Aeneas in detail
+
+**Rust subset.** Safe Rust with loops, traits, slices, arrays, iterators and closures. From the
+README and the trial, it rejects:
+
+- `unsafe`, raw pointers, interior mutability and concurrency;
+- function pointers (`Arrow types are not supported yet`);
+- `return` or `?` inside nested loops, and `break` to an outer loop;
+- most nested borrows, and types that instantiate a generic with `&mut`;
+- in practice, crates built on `typenum`, `hybrid-array` and the `digest` traits.
+
+SIMD intrinsics have no built-in model. SymCrypt wraps each one and supplies a Rust or Lean
+model, tested against hardware [1].
+
+**Pins.** Aeneas moved to Lean 4.31.0 on 2026-07-06, 4.35.0 on 2026-10-15 and 4.36.0 on
+2026-11-20, so it skipped three stable releases. It bumps Charon about twice a week, and each
+bump can change the generated Lean.
+
+**Standard library.** Models are hand-written in `Aeneas/Std`. Functions without one become
+`axiom`s in a template file, which this project must replace with definitions. Outside its
+tests the library declares six axioms (atomics, `Pin`, `PanicInfo`, and one lemma about
+`get_unchecked`).
+
+**Proof automation.** `step` and `step*` (formerly `progress`) walk through monadic code,
+`scalar_tac` proves bounds, and `bv_tac` and `bvify` handle bit vectors. In the trial `step*`
+and `scalar_tac` used only Lean's standard axioms. `bv_tac` on a goal that needs its SAT
+solver added a native axiom, **which Assay's axiom audit rejects**. Keccak and SHA-2 bit
+identities therefore need another proof. Bit extensionality worked for the SHA-2 majority
+identity.
+
+### 2.3 Precedents
+
+| Project | What it proves | Size | Toolchain |
+|---|---|---|---|
+| SymCrypt [1, 2] | SHA-3, ML-KEM, AES-GCM and others, with SIMD | 16,680 lines of Rust; 206,907 of hand- or agent-written Lean | Lean 4.31.0 on the public branch |
+| provencrypt [3] | SHA3-256 in `libcrux-iot-sha3` | about 15,700 lines of Lean | Lean 4.31.0 |
+| rust-pq [4] | All 12 SLH-DSA sets: correctness, link to VCVio's scheme, security, source-level leakage | about 25,000 lines in its specification and core proof directories | Lean 4.36.0 |
+| rind [5] | SLH-DSA (12 sets), ML-KEM, ML-DSA and more, down to assembly | not counted | Lean 4.36.0 |
+
+SymCrypt's proofs use `native_decide` and `bv_decide` [1]. rust-pq states that its core proofs use
+only the three standard axioms, which is evidence that the stricter gate is workable. The claims
+about rust-pq and rind are theirs: neither was rebuilt for this survey.
+
+### 2.4 Candidate implementations
+
+Downloads are crates.io totals on 2026-12-22. "Trial" is the result with Aeneas `6aaefc2`.
+
+| Scheme | Crate | Licence | Maintenance and code | Trial |
+|---|---|---|---|---|
+| SHA-3 | `libcrux-sha3` 0.0.13 | Apache-2.0 | 7.2M downloads, active. The crate forbids `unsafe`; SIMD is in separate modules. Pre-release by its own account | `portable::shake256`: 1,472 lines of Lean; the only untranslated bodies are two debug-assertion closures |
+| SHA-3 | `keccak` 0.2.4 | Apache-2.0/MIT | 233M downloads, active; `unsafe` in its SIMD backends | Fails on function pointers. The portable permutation alone did not finish in 200 s |
+| SHA-2 | `libcrux-sha2` 0.0.11 | Apache-2.0 | Active; portable code generated from HACL\* | SHA-256 and SHA-512 translate with no errors: 3,406 lines, 14 external functions |
+| SLH-DSA | **`fips205` 0.5.0** | MIT/Apache-2.0 | 1.2M downloads, active, no `unsafe`, states constant-time key generation and signing at source level, no audit found | Fails as published. After a patch of about 200 lines, no Aeneas errors (§ 2.5) |
+| SLH-DSA | `slh-dsa` 0.2.0 | Apache-2.0/MIT | 2.4M downloads, active, no `unsafe`, unaudited | Fails with 721 internal errors, from `hybrid-array` and `typenum` |
+| LMS/HSS | `hbs-lms` 0.1.1 | Apache-2.0 | 45K downloads, last release 2024-09-08, last commit written 2024-09-30 and merged 2025-11-17, no `unsafe` | Verification only: 1,700 lines, three nested-borrow errors |
+| LMS | `lms-signature` 0.1.0-rc.2 | Apache-2.0/MIT | 14K downloads, active repository, no HSS found | Fails, for the same reason as `slh-dsa` |
+| FAEST | `faest` 0.3.0 | Apache-2.0/MIT | 10K downloads, active, tracks specification version 3; `unsafe` SIMD backends beside portable code | Fails: over 1,900 errors, then out of memory at 15 GB |
+| SDitH | none found | | The team publishes C (reference and AVX2). Version 3.0 is dated 2026-08-31 | |
+| LESS | `less` 0.1.0 | MIT | 227 downloads, no repository listed | Not tried |
+
+`oqs` (liboqs-rust) wraps the C library, so it offers no Rust to translate. libcrux has no
+SLH-DSA, LMS, FAEST, SDitH or LESS crate.
+
+### 2.5 What the trial showed
+
+1. **One pin works.** A scratch package requiring Assay `f9fe695` and Aeneas `6aaefc2` resolved
+   to one Mathlib (`fc4f59e`) and built `Assay.Kat`, `Assay.SecurityLevel` and `Aeneas` together.
+2. **Translated code runs.** SHAKE256 from `libcrux-sha3` matched VCVio's `Keccak.shake256` on
+   18 combinations of input and output length, including the rate boundaries, and depends only
+   on the three standard axioms.
+3. **Generated Lean needs small repairs.** The SHAKE256 output had three type errors, all
+   where a trait method has a const generic, and the two assertion closures had to be filled
+   in. The definitions for external functions were stubs, good enough to run but not reviewed.
+4. **`fips205` is close.** It keeps its hash functions in a struct of function pointers. The
+   patch turns that struct into a trait and moves one inner loop of FORS signing into its own
+   function. The crate's own tests passed for the two sets tried. Aeneas then translated the internal key
+   generation, signing and verification of SHAKE-128s with no errors, into 2,456 lines, with
+   the SHAKE calls left opaque. That Lean does **not** compile yet. The errors seen are
+   const-generic arguments, shifts by an `i32`, and a missing `Iterator::zip` model.
+
+## 3. Decision
+
+**Aeneas on portable Rust source**, weighed as follows.
+
+| Criterion | Assessment |
+|---|---|
+| Automation and maturity | The best available in Lean, with published proofs of the same primitives |
+| Trusted base | Charon, Aeneas and the Rust library models are trusted. Larger than LNSym's or CompCert's, smaller than Eurydice's |
+| Latest stable Lean and Mathlib | Equal to Assay today; it can lag by months (§ 5) |
+| Coverage | Good for hash-based schemes. FAEST needs a different or restructured crate. SDitH needs a Rust implementation |
+| Deployed artifact | Yes for `libcrux-sha3`. For `fips205`, only if the patch is accepted upstream |
+
+**Why `fips205` over the alternatives.** `slh-dsa` is used more, but making it translatable would
+mean modelling `typenum`, `hybrid-array` and `digest`, or rewriting it. rust-pq is already proved,
+so covering it again would add little; its public proofs are a useful guide and cross-check.
+`fips205` has real users, plain arrays and no proof that this survey found.
+
+**The hash seam.** `fips205` calls RustCrypto's `sha3` and `sha2` crates, which do not translate.
+The trait from the patch also lets the scheme run on `libcrux-sha3`. So there are two honest
+claims:
+
+- `fips205` on verified SHAKE: a theorem with no hash assumption, about a configuration that
+  upstream would have to offer;
+- `fips205` as shipped: the same theorem, with "RustCrypto's `sha3` computes SHAKE256" as an
+  explicit hypothesis.
+
+## 4. Architecture
+
+### 4.1 Layout
+
+```
+Bridge/                 hand-written Lean
+  Implementations.lean  pinned crates as data
+  Refine/               machine words, slices, loops (reusable, no scheme content)
+  Keccak/  Sha2/        shared primitives
+  SlhDsa/  …            one directory per scheme
+Translated/<Crate>/     generated Lean; never edited
+  Types.lean  Funs.lean
+  FunsExternal.lean     hand-written models of external functions
+translation/<crate>/    pin, translator options, patches/
+scripts/translate.sh    regenerates Translated/
+```
+
+`Translated` is a second Lake library, so generated files can turn off style linters without
+relaxing them for `Bridge`. Both are roots of every gate. `FunsExternal.lean` is the one
+hand-written file under `Translated/`, because generated code imports it; it is part of the
+trusted base and is reviewed as such.
+
+### 4.2 Generating and pinning
+
+`translation/<crate>/` records the source commit, the crate version, the target, features and
+profile, the functions to start from, and which items are opaque. Aeneas and Charon binaries
+are pinned by release and SHA-256, and the Rust nightly by the pin inside the Aeneas release.
+`scripts/translate.sh` does everything from those files, with no manual step.
+
+Two kinds of change are allowed, and both are files under `patches/` that state their reason:
+
+- **Source patches**, only to reach the supported subset. Each is offered upstream, and the
+  crate's own tests must pass with it.
+- **Output patches**, only to repair Lean that does not compile. Each links an Aeneas issue and
+  is dropped when it is fixed. They are part of the trusted base.
+
+### 4.3 The no-diff check
+
+A CI job runs `scripts/translate.sh` from a clean checkout and fails if `git diff` is non-empty.
+It is a separate workflow, because Assay's gates install no Rust. It runs on every pull request,
+so a stale translation cannot merge.
+
+### 4.4 The refinement layer
+
+Each layer relates generated code to the next and is proved once:
+
+| Generated | Assay or VCVio | Content |
+|---|---|---|
+| `Std.U8` … `Std.U64` | `UInt8` … `UInt64`, `BitVec` | Conversions that commute with `+`, `^^^`, `&&&`, shifts, rotations and byte order |
+| `Slice U8`, `Array U8 n` | `ByteArray`, `List Byte`, `Bytes n` | Conversions, sub-slices, updates, `copy_from_slice`, concatenation |
+| `loop` over a range or iterator | `Nat.fold`, `List.foldl`, `Fin` recursion | One rule per loop shape, from an invariant to an equation with `.ok` |
+| Scheme structs | the model's keys and signatures | An encoding per type, and its inverse on well-formed values |
+
+Proofs go through a pure intermediate function that has the code's structure and the model's
+types: code equals intermediate by `step*`, and intermediate equals model by ordinary Lean.
+This is the structure SymCrypt uses, and it keeps Aeneas's types out of the second half.
+
+### 4.5 What could move into Assay
+
+Lemmas that mention no Aeneas type: `ByteArray` slicing and block lemmas (next to
+`Assay.Kat.Bytes`), Keccak and SHA-2 reformulations (VCVio's `Algorithms`), and an ACVP or
+`.rsp` adapter for models that return `Result`. Nothing that imports Aeneas moves.
+
+VCVio's `Interop/Aeneas` already lifts Rust programs into its oracle monad, with rules for
+panics and divergence. The bridge should reuse it if a corollary needs that lift. It is not
+required for § 1.1, and it pins hax and a fork of Aeneas, so it is not a dependency for now.
+
+## 5. Toolchain strategy
+
+**Today there is no conflict.** Assay, VCVio (upstream and the fork) and Aeneas are all on Lean
+4.36.0 with Mathlib `fc4f59e`.
+
+**Flag:** 4.36.0 is not the latest stable release. Lean and Mathlib 4.37.1 are out. The bridge
+follows Assay, which follows VCVio, so it cannot move first. A pull request adding 4.37 support
+to Aeneas exists (#1655) but is not in its main branch.
+
+| Option | For | Against |
+|---|---|---|
+| **A. Shared pin**: one Lake package; Aeneas at an upstream commit on Assay's toolchain | One set of theorems, no copies, prebuilt library | The bridge waits when Aeneas lags |
+| B. Fork of the Aeneas Lean library, ported to Assay's toolchain | Never waits | Tactic code is hard to port; the library must still match the translator |
+| C. Specification-only package without Mathlib, shared by both sides | Tolerates Mathlib drift | Lean's own version must still match, and Aeneas needs Mathlib. Assay's theorems would be out of reach |
+
+**Recommendation: A, with B as a time-limited fallback.**
+
+- The bridge's pin is Assay's pin. Aeneas is the newest upstream main commit on that Lean and
+  Mathlib.
+- When Assay moves first, the bridge stays on the last Assay commit both support. Assay never
+  waits for the bridge.
+- If the gap exceeds one stable Lean release or blocks a milestone, port the library on a
+  temporary fork and offer the port upstream. The repository for that fork would be Adam's to
+  create.
+- Aeneas moves only when needed, not with every nightly, because each move can change generated
+  code.
+
+## 6. Milestones
+
+One pull request each, against `main`, with every gate passing locally first. Where a
+milestone's proof is too large to review at once, it is split at a proved boundary, and each
+part merges on its own.
+
+**How effort is estimated.** In lines of hand-written Lean, since that is what the precedents
+report. SymCrypt has about 12 lines of Lean per line of Rust; `libcrux-sha3`'s portable path
+and `fips205`'s core are about 1,000 and 2,000 lines. For calendar time, the only published figure found
+is SymCrypt's: an additional algorithm takes "about a week of agent time plus a few days of
+human review", for a team that built the tool. Expect the first proofs here to be slower.
+
+| # | Milestone | Size (lines of Lean) | Depends on |
+|---|---|---|---|
+| 0 | Skeleton and plan | this pull request | |
+| 1 | Translation pipeline, SHAKE running | 500 | approval |
+| 2 | Refinement layer and Keccak-f | 4,000–6,000 | 1 |
+| 3 | SHA-3 and SHAKE | 4,000–8,000 | 2 |
+| 4 | SLH-DSA translated and passing ACVP | 500–1,000 | 1 |
+| 5 | SLH-DSA verification, SHAKE | 8,000–12,000 | 3, 4 |
+| 6 | SLH-DSA key generation and signing, SHAKE | 6,000–10,000 | 5 |
+| 7 | Security corollaries | 1,000–2,000 | 6 |
+| 8 | SHA-2 and the six SHA-2 sets | 8,000–12,000 | 6 |
+| 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
+| 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
+
+### 0. Skeleton and plan
+
+**Exit:** the package builds on Assay, CI runs the shared gates without warnings, and this plan
+is approved.
+
+### 1. Translation pipeline, SHAKE running
+
+Add Aeneas to the lakefile, `scripts/translate.sh`, the no-diff workflow, and the translation of
+`libcrux-sha3`'s portable SHA-3 and SHAKE functions, with reviewed definitions for its external functions.
+
+**Exit:** regeneration gives no diff in CI; all gates pass on both libraries; the translated
+functions reproduce NIST's SHA-3 and SHAKE vectors and agree with VCVio's Keccak on random
+inputs. **Risks:** output patches multiply; generated names trip the naming rule. **Stop if**
+the translation needs edits that cannot be written as patches with a reason.
+
+### 2. Refinement layer and Keccak-f
+
+**Exit:** the translated permutation equals VCVio's `Keccak` permutation on every state; `Bridge/Refine` imports no
+Keccak module. **Risks:** no `bv_tac` (§ 2.2), so the chi and rotation steps need
+hand-written lemmas; elaboration time on long monadic bodies.
+
+### 3. SHA-3 and SHAKE
+
+**Exit:** for every input and output length that fits in `usize`, the translated SHA3-256,
+SHA3-512, SHAKE128 and SHAKE256 return VCVio's bytes. The theorems are frozen in
+`scripts/HeadlineStatements.lean`, and `docs/API_SURFACE.md` records their status. **Risks:** absorption and
+squeezing at block boundaries, which is where provencrypt spent much of its proof.
+
+### 4. SLH-DSA translated and passing ACVP
+
+Bring the `fips205` patch to a form its maintainer could accept and offer it upstream, after Adam
+agrees to the contact. Translate it at SHAKE-128s and run it through `Assay.Kat.Acvp`.
+
+**Exit:** the generated Lean compiles; ACVP key-generation, signing and verification vectors for
+SHAKE-128s pass, sampled if needed and with the sample stated; the crate's own tests pass with the patch.
+**Risks:** the maintainer declines the patch (question 2); interpreted signing at `128s` may be
+too slow for CI, in which case CI samples signing at `128f`.
+
+### 5. SLH-DSA verification, SHAKE
+
+The code is const-generic, so prove it for any valid parameters, then instantiate SHAKE-128s
+and the other five SHAKE sets. Verification comes first because it handles untrusted input
+and is the smaller half.
+
+**Exit:** for every public key, message, context and signature byte string, the translated
+verdict equals the verdict of VCVio's `HashSig` model, for six sets. **Risks:** the model is
+stated with recursive trees and the code with loops, so WOTS+, XMSS and FORS each need an
+intermediate form.
+
+### 6. SLH-DSA key generation and signing, SHAKE
+
+**Exit:** the theorems of § 1.1 for six sets, from explicit seeds and randomizer, plus the
+RNG wrapper over a byte stream. **Risks:** recursive tree hashing needs termination proofs.
+
+### 7. Security corollaries
+
+**Exit:** the two steps of § 1.2 as separate theorems, each naming its hypotheses, and a
+reviewed paragraph on what may be claimed publicly. **Risk:** the model's oracle and the
+trait's functions split their inputs differently, so the encoding must be shown to agree.
+
+### 8. SHA-2 and the six SHA-2 sets
+
+**Exit:** SHA-256 and SHA-512 from `libcrux-sha2` equal VCVio's; HMAC and MGF1 as `fips205` uses
+them equal the model's; § 1.1 for the six SHA-2 sets. The random-oracle corollary stays limited to
+the SHAKE sets unless the model gains a bound for SHA-2.
+
+### 9. LMS/HSS
+
+**Starts when** a public Assay model of LMS/HSS exists. Repeat the crate survey first: `hbs-lms` is the only crate found with
+both LMS and HSS, but its last release is from September 2024 and it has had almost no commits since. Verification comes first, as
+that is what secure-boot code runs.
+
+**Exit:** verification equals the model on all byte strings for the parameter sets of SP 800-208
+that the crate supports; signing equals the model and advances the state by one leaf. **Risks:**
+nested borrows need source changes, and an inactive crate may not accept them.
+
+### 10. FAEST or SDitH
+
+**Starts when** a public Assay model exists for the version the implementation follows. The first
+pull request is a report, not a proof. Known obstacles:
+
+- **VOLE:** batch commitments over large seed trees, and matrix transposition over bytes. The
+  proofs in `Assay.Vole` are about functions and fields, so each needs a byte-level form.
+- **Field arithmetic:** `F_2^128` to `F_2^256`, multiplied by carry-less instructions or by
+  bit-sliced portable code. Without `bv_tac` the portable code needs algebraic proofs.
+  `Assay.BinaryField` supplies the target.
+- **SIMD:** the fast paths are intrinsics. A theorem about the portable path covers only builds that select it.
+- **Translatability:** `faest` fails today in the same way as `slh-dsa`, at a larger scale. SDitH has no Rust
+  implementation, so it would have to be written, or proved in C.
+- **Moving targets:** both are in NIST's third round, which NIST expects to last about two years.
+
+**Exit:** a report that names one scheme, one implementation and one commit, with a translation
+trial and a milestone list, or that recommends waiting.
+
+## 7. Testing before proofs
+
+Aeneas's output is executable, so each translation is tested before anyone proves
+anything about it. This finds wrong external models, wrong options and bad patches cheaply.
+
+1. **Official vectors** through `Assay.Kat.Acvp` or `Assay.Kat.Runner`, with an adapter that
+   turns a panic or divergence into a failed test.
+2. **Differential runs** through `Assay.Kat.Differential`, with the compiled crate as the
+   reference process and the translation as the model, on random and modified inputs. A
+   mismatch means the translation, or our model of the Rust library, is wrong.
+3. **Model against translation** on the same inputs, before the equivalence proof.
+
+CI runs a bounded sample, and a full run is recorded once per translation change. Tests stay
+after the proof: they check the trusted parts, which no theorem covers.
+
+## 8. Trusted base and assumptions
+
+An end-to-end claim relies on all of the following.
+
+| Item | What could be wrong | Mitigation |
+|---|---|---|
+| Lean's kernel and the axioms `propext`, `Classical.choice`, `Quot.sound` | A kernel bug | The axiom audit; replay with an independent checker as a scheduled job |
+| Prebuilt Mathlib and Aeneas libraries | A bad binary, which `lake build` does not recheck | Pinned commits; build Aeneas from source in the scheduled job |
+| Charon | MIR translated wrongly | § 7 |
+| Aeneas | A wrong functional translation. The method is proved on paper, the tool is not | § 7 |
+| Aeneas's Rust library models, and ours in `FunsExternal.lean` | A model that differs from Rust | Definitions only; review; differential tests |
+| Source and output patches | A patch that changes behaviour | Kept small, reasoned, offered upstream; the crate's tests |
+| rustc from MIR down, LLVM, linker, CPU | Miscompilation | None here |
+| One MIR for two compilers | Charon uses a pinned nightly, users another rustc | Differential tests with the stable compiler |
+| The configuration | A user enables SIMD or other features | Each theorem names its target, features and profile |
+| The model | Assay's or VCVio's model differs from the standard | Official vectors; the model's own proofs |
+| The hash as a random oracle | The standard heuristic | Stated in every security corollary |
+| Computational assumptions | They may be false | Named in the model's theorems |
+
+Overflow needs no assumption: the translation treats it as failure, and the theorems show that
+it does not happen, so builds with and without overflow checks agree.
+
+## 9. Gates
+
+Assay's reusable workflow at the pinned commit: no warnings, no `sorry`, no `axiom`, manifest
+drift, hypothesis consumption, the axiom audit, the headline freeze and the naming rule. They
+cover generated code too. This repository adds the no-diff check from milestone 1.
+
+**The audit stays strict.** Allowing `bv_decide` would make bit-level proofs much shorter, but
+it adds Lean's compiler and a native-code check to the trusted base, and Assay's results
+could no longer be quoted under one standard.
+
+## 10. Open questions for Adam
+
+1. **SLH-DSA target.** Is a proof about `fips205`, a crate already in use, worth doing now that
+   rust-pq and rind have verified their own? *Recommended: yes.* The alternative is to
+   stop at SHA-3 and put the effort into LMS/HSS or FAEST, where no comparable proof was found.
+2. **Upstream contact.** May the patch be offered to the `fips205` maintainer? If it is
+   declined, is a verified fork acceptable, in a repository you create, or should the target
+   change? *Recommended: offer it at milestone 4, and decide on a fork only if declined.*
+3. **Native proofs.** Keep the ban on `bv_decide`? *Recommended: yes.*
+4. **Public models.** This repository can depend only on public models. SLH-DSA has one in
+   VCVio. Which scheme's model should be public first, and when? This orders milestones 9 and 10.
+5. **LESS.** Is leaving it unscheduled right, now that NIST has not advanced it?
+   *Recommended: yes.*
+6. **Lean 4.37.** Should the move start in Assay and VCVio before milestone 1, or should
+   milestone 1 start on 4.36.0? *Recommended: start on 4.36.0, where all three agree.*
+
+## Appendix A. Sources
+
+Read on 2026-12-22 unless noted. Web pages may have been served from a cache up to eleven weeks
+older.
+
+1. S. Ho et al., *Scaling Verification of Cryptographic Software with Aeneas, Rust, and Lean*,
+   draft technical report, September 2026. <https://arxiv.org/abs/2609.15648>
+2. Microsoft Research, *Verifying Rust cryptography in SymCrypt, from standards to code*,
+   2026-07-13. <https://www.microsoft.com/en-us/research/blog/verifying-rust-cryptography-in-symcrypt-from-standards-to-code/>
+   Code: <https://github.com/microsoft/SymCrypt>, branch `feature/verifiedcrypto`, `c2e575a`.
+3. *SHA-3 with hax 0.4*, 2026-10-12. <https://pereq.eu/blog/sha3-hax-0-4/>
+   Code: <https://github.com/cryspen/provencrypt>, `9f7380e`.
+4. <https://github.com/danrobinson/rust-pq>, `456f185`, 2026-12-03.
+5. <https://github.com/kixel-ai/rind>, `b46f6a5`, 2026-12-22; `proofs/docs/slhdsa.md`.
+6. <https://github.com/AeneasVerif/aeneas>, `6aaefc2`, 2026-12-20, release
+   `nightly-2026.12.21-6aaefc2`; pull request #1655, seen by title only.
+   <https://github.com/AeneasVerif/charon>, pinned at `bea3fcc`.
+   S. Ho and J. Protzenko, ICFP 2022. <https://arxiv.org/abs/2206.07185>
+7. <https://github.com/cryspen/hax>, `44918ab`, 2026-12-21; release notes of `cargo-hax` 0.5.0.
+8. <https://github.com/leanprover/LNSym>, `9dbef10`, 2026-11-28.
+9. <https://github.com/facebookresearch/proofcert>, `554a866`, 2026-12-18.
+   <https://github.com/Certora/clean>, `123f7f7`, 2026-09-08 (experimental, non-commercial licence).
+10. *CompCert4Lean*. <https://arxiv.org/abs/2611.21084>; <https://github.com/fanlong/compcert4lean>,
+    `0dff26a`, whose README says that proof completion is in progress.
+11. <https://github.com/AeneasVerif/eurydice>, `96487a1`, 2026-12-15.
+12. Found by search and judged from the listing only: <https://github.com/lambdaclass/trust-lean>,
+    <https://github.com/spitters/catcrypt-compiler>, <https://github.com/gdahia/lean-jasmin>.
+13. Crates: <https://github.com/integritychain/fips205> `927c39c`;
+    <https://github.com/RustCrypto/signatures> `6d6cb06`; <https://github.com/RustCrypto/sponges> `b8020aa`;
+    <https://github.com/cryspen/libcrux> `ba253df`; <https://github.com/ait-crypto/faest-rs> `0cc2680`;
+    <https://github.com/Fraunhofer-AISEC/hbs-lms-rust> `7063cc8`;
+    <https://github.com/open-quantum-safe/liboqs-rust> `53517f1`. Versions, dates and downloads from the
+    crates.io API.
+14. NIST, *NIST advances 9 candidates to the 3rd round*, 2026-05-14.
+    <https://csrc.nist.gov/News/2026/nist-advances-9-candidates-to-the-3rd-round-of-pqc>
+    Reasons, including for LESS: NIST IR 8610.
+    <https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8610.pdf>
+15. SDitH versions: <https://sdith.org/resources.html>
