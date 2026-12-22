@@ -231,7 +231,7 @@ theorem u32_div {a b : ℕ} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) (h0 : b ≠ 0) :
 /-- `a / b` on `usize`. -/
 theorem usz_div {a b : ℕ} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) (h0 : b ≠ 0) :
     (usz a / usz b : Result Std.Usize) = ok (usz (a / b)) := by
-  obtain ⟨c, hc, h⟩ := div_eq (usz a) (usz b) (by rwa [usz_val hb])
+  obtain ⟨c, hc, h⟩ := div_eq (usz a) (usz b) ((usz_val hb).symm ▸ h0)
   rw [h, eq_usz hc, usz_val ha, usz_val hb]
 
 /-- `a.div_ceil(b)` on `u32`. -/

@@ -26,8 +26,9 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | Path | Content |
 |---|---|
 | `Bridge.lean`, `Bridge/` | Hand-written Lean. `Bridge/Implementations.lean` lists the pinned implementations as data |
-| `Bridge/Refine/` | The refinement layer: machine words, arrays, byte order, slices and loops in general, and faster compiled code for Aeneas's arrays (`Compile.lean`). Imports only Mathlib, Aeneas and itself (`scripts/check_layering.sh`) |
+| `Bridge/Refine/` | The refinement layer: machine words, arrays, byte order, integers named by natural numbers (`Nat.lean`), slices and loops in general, and faster compiled code for Aeneas's arrays (`Compile.lean`). Imports only Mathlib, Aeneas and itself (`scripts/check_layering.sh`) |
 | `Bridge/Keccak/` | Keccak, SHA-3 and SHAKE. The permutation: `State.lean` (the two forms of the state), `Round.lean` (a round lane by lane, equal to VCVio's), `Steps.lean` (each step of the code), `Permutation.lean` (the theorem). The sponge: `Sponge.lean` (the model's sponge block by block, without translated code), `Absorb.lean` and `Squeeze.lean` (the two phases of the code), `Hash.lean` (the theorems for the six functions) |
+| `Bridge/SlhDsa/` | SLH-DSA verification. Data: `Bytes.lean`, `Address.lean`. Hash functions: `Hash.lean` (`Refines`, what a proof needs from the hash, and `Sizes`, the limits on the parameters), `Shake.lean` (SHAKE satisfies `Refines`). One file per algorithm: `Digits.lean`, `Climb.lean` (a Merkle path as a loop, without translated code), `Wots.lean`, `Xmss.lean`, `Fors.lean`, `Hypertree.lean`, `Verify.lean`. Byte strings: `Parse.lean` (reading a signature), `Wire.lean` (the code's format is the model's). `Fips205.lean` has the theorems for the six sets |
 | `Translated/` | Generated Lean, one directory per crate. Never edited by hand, except `TypesExternal.lean` and `FunsExternal.lean`, which are hand-written |
 | `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external types and functions Aeneas asks for |
 | `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies, keeps existing elan settings, and does not cut off the first download of the packages |
@@ -77,7 +78,15 @@ structure and the model's types:
    If the body can fail on states that do not occur, such as a slice that is too short, use
    `loop_range_eq_foldl_of_inv`. Describe a write to part of a buffer with `Bridge.Refine.overwrite`:
    `overwrite_overwrite` joins consecutive writes.
+   For a loop over anything but a range, or with several variables, use
+   `Bridge.Refine.loop_of_states`: give the state after `i` rounds as a function of `i`, with its
+   full type. Name machine integers by their value, `u32 n` or `usz n`: the lemmas of
+   `Bridge/Refine/Nat.lean` then compute with `n`.
 2. **The pure function equals the model.** This half mentions neither `Result` nor Aeneas's types.
+
+Prove a scheme's algorithms for any hash functions that satisfy a contract, as
+`Bridge.SlhDsa.Refines` does, and for any parameters within stated limits. The parameter sets are
+then instances, whose limits `decide` checks.
 
 State results as an equation with `ok`, which says at once that the code does not panic, does not
 diverge, and returns that value. A definition of the model can only be unfolded if VCVio or
