@@ -19,8 +19,12 @@ translated portable `sha224`, `sha256`, `sha384`, `sha512`, `shake128` and `shak
 same bytes as VCVio's SHA-3 and SHAKE, and never panic. The SHA-3 functions need a digest buffer of
 the right length; there are no other hypotheses.
 
-**SLH-DSA in `fips205` is proved for the six SHAKE parameter sets.** The translated functions never
-panic, and return what VCVio's model of FIPS 205 returns:
+**SHA-256 and SHA-512 of `libcrux-sha2` are proved.** For every message of fewer than `2^32` bytes,
+the translated portable `sha256` and `sha512` return the same digest as VCVio's SHA-256 and SHA-512.
+The crate itself panics on longer messages.
+
+**SLH-DSA in `fips205` is proved for all twelve parameter sets, SHAKE and SHA-2.** The translated
+functions never panic, and return what VCVio's model of FIPS 205 returns:
 
 - **key generation**, for every three seeds;
 - **signing**, for every private key, message and context, deterministic or with the randomizer
@@ -28,30 +32,37 @@ panic, and return what VCVio's model of FIPS 205 returns:
 - **verification**, for every public key, message, signature and context;
 - the **pre-hash** variants `hash_sign` and `hash_verify`, for every digest and hash identifier.
 
-One assumption: `fips205` calls RustCrypto's `sha3` crate for its hash, and that call is modelled as
-VCVio's SHAKE256.
+One assumption: `fips205` calls RustCrypto's `sha3` and `sha2` crates for its hash functions, and
+those calls are modelled as VCVio's SHAKE256, SHA-256 and SHA-512. For the SHA-2 sets the proof
+covers the rest of the hashing that FIPS 205 § 11.2 specifies: the padded `F`, `H` and `T_l`, `PRF`,
+`PRF_msg` through HMAC, and `H_msg` through MGF1.
 
-**Its unforgeability carries over, under the random-oracle heuristic.** As a signature scheme with
-key generation from uniform seeds, hedged signing and a fixed context, the crate's public functions
-are VCVio's random-oracle model of SLH-DSA with every oracle query answered by SHAKE256. VCVio bounds
-the strong unforgeability of that random-oracle scheme against adversaries with a bounded number of
-queries. That the bound also holds with SHAKE256 in place of the oracle is the random-oracle
-heuristic, which no theorem proves; the plan (§ 7) says what may be claimed.
+**Its unforgeability carries over, under the random-oracle heuristic,** for the six SHAKE sets. As
+a signature scheme with key generation from uniform seeds, hedged signing and a fixed context, the
+crate's public functions are VCVio's random-oracle model of SLH-DSA with every oracle query answered
+by SHAKE256. VCVio bounds the strong unforgeability of that random-oracle scheme against adversaries
+with a bounded number of queries. That the bound also holds with SHAKE256 in place of the oracle is
+the random-oracle heuristic, which no theorem proves; the plan (§ 7) says what may be claimed.
+VCVio has no such bound for the SHA-2 sets yet.
 
 | Implementation | Covers | Status |
 |---|---|---|
 | `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | proved, and tested on NIST's vectors |
+| `libcrux-sha2` 0.0.11 (portable) | SHA-256 and SHA-512 | proved, and tested on NIST's vectors |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | key generation, signing and verification proved, assuming that the `sha3` crate computes SHAKE256, and tested on NIST's vectors; the model's unforgeability bound carried over in the random-oracle model |
+| `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHA-2 parameter sets | key generation, signing and verification proved, assuming that the `sha2` crate computes SHA-256 and SHA-512, and tested on NIST's vectors |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
 "Tested on NIST's vectors" means that the Lean translation, when run, reproduces them:
 
 - for SHA-3 and SHAKE, NIST's short, long and variable-output vectors. The translation also agrees
   with VCVio's Keccak on random inputs;
-- for SLH-DSA, NIST's ACVP vectors for key generation, signing and verification with the SHAKE
-  parameter sets. The hash inside is VCVio's SHAKE256, because `fips205` takes its hash from
-  another crate that is not translated. The source is version 0.5.0 with
-  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...5f8d1013bcea5ba2a5c22d2cd163ff5daf959c92),
+- for SHA-2, NIST's short and long vectors for SHA-224, SHA-256, SHA-384 and SHA-512. The
+  translation also agrees with VCVio's SHA-2 on random inputs;
+- for SLH-DSA, NIST's ACVP vectors for key generation, signing and verification with all twelve
+  parameter sets. The hash functions inside are VCVio's SHAKE256, SHA-256 and SHA-512, because
+  `fips205` takes them from other crates that are not translated. The source is version 0.5.0 with
+  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...171a5bf1a536793b74294400f4d8b70a8e4fce8c),
   made in [our fork](https://github.com/swva-technologies/fips205) so that it can be translated.
   They do not change any result.
 
@@ -88,7 +99,7 @@ CI runs Assay's shared gates (`assay-gates.yml`) at the Assay commit pinned in
 ## License
 
 MIT; see [`LICENSE`](LICENSE). The generated files under `Translated/` are derived from the crates
-they translate: `libcrux-sha3` is under the Apache License 2.0
-([copy](translation/libcrux-sha3/LICENSE)), and `fips205` is under the MIT license
+they translate: `libcrux-sha3` and `libcrux-sha2` are under the Apache License 2.0
+([copy](translation/libcrux-sha3/LICENSE), [copy](translation/libcrux-sha2/LICENSE)), and `fips205` is under the MIT license
 ([copy](translation/fips205/LICENSE-MIT)) or the Apache License 2.0
 ([copy](translation/fips205/LICENSE-APACHE)).

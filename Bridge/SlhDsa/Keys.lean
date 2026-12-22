@@ -6,9 +6,10 @@ public import Bridge.SlhDsa.Sign
 /-!
 # Keys as byte strings
 
-`into_bytes` and `try_from_bytes` of the two key types, for any parameters whose hash functions
-are SHAKE: they are the model's wire format of keys, FIPS 205's Figures 15 and 16. Reading a
-private key also recomputes its public root and rejects the key if the root differs.
+`into_bytes` and `try_from_bytes` of the two key types, for any parameters and any family of
+hash functions on byte strings (`ByteHashes`): they are the model's wire format of keys, FIPS
+205's Figures 15 and 16. Reading a private key also recomputes its public root and rejects the key
+if the root differs.
 -/
 
 @[expose] public section
@@ -17,7 +18,7 @@ open Aeneas Aeneas.Std Result SLHDSA SLHDSA.Concrete Bridge.Refine fips205
 
 namespace Bridge.SlhDsa
 
-variable {N PL SL : Std.Usize} {p : Params}
+variable {N PL SL : Std.Usize} {p : Params} {B : ByteHashes p}
 
 /-- A checked product of `usize` values that is a `usize` value. -/
 theorem usize_mul_eq {a b c : Std.Usize} (h : a.val * b.val = c.val) :
@@ -34,18 +35,18 @@ theorem bytes_ext {n : Std.Usize} {a b : Array Std.U8 n} (h : toBytes a.val = to
   rw [← ofBytes_toBytes a.val, h, ofBytes_toBytes]
 
 /-- A public key of the code and its bytes in the model's wire format. -/
-theorem flatMap_publicKey (hn : N.val = p.n) (pk : PublicKeyCore (shakePrimitives p).core) :
+theorem flatMap_publicKey (hn : N.val = p.n) (pk : PublicKeyCore B.prims.core) :
     [encodeBytes hn pk.pkSeed, encodeBytes hn pk.pkRoot].flatMap (·.val) =
-      ofBytes (encodePublicKey (shakeWireCodec p) pk) := by
+      ofBytes (encodePublicKey B.codec pk) := by
   rw [encodePublicKey_eq, ofBytes_append]
   simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
   exact congrArg₂ _ (encodeBytes_val hn _) (encodeBytes_val hn _)
 
 /-- A private key of the code and its bytes in the model's wire format. -/
-theorem flatMap_secretKey (hn : N.val = p.n) (sk : SecretKeyCore (shakePrimitives p).core) :
+theorem flatMap_secretKey (hn : N.val = p.n) (sk : SecretKeyCore B.prims.core) :
     [encodeBytes hn sk.skSeed, encodeBytes hn sk.skPrf, encodeBytes hn sk.pkSeed,
       encodeBytes hn sk.pkRoot].flatMap (·.val) =
-      ofBytes (encodeSecretKey (shakeWireCodec p) sk) := by
+      ofBytes (encodeSecretKey B.codec sk) := by
   rw [encodeSecretKey_eq, ofBytes_append, ofBytes_append, ofBytes_append]
   simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc]
   exact congrArg₂ _ (encodeBytes_val hn _) (congrArg₂ _ (encodeBytes_val hn _)
@@ -53,8 +54,8 @@ theorem flatMap_secretKey (hn : N.val = p.n) (sk : SecretKeyCore (shakePrimitive
 
 /-- `into_bytes` of a public key writes its two halves. -/
 theorem public_key_into_bytes_eq (hn : N.val = p.n) (hn32 : p.n < 2 ^ 29) (hPL : PL.val = 2 * p.n)
-    (L : Std.Usize) (hL : L.val = 2 * p.n) (pk : PublicKeyCore (shakePrimitives p).core) :
-    ∃ out : Array Std.U8 PL, toBytes out.val = encodePublicKey (shakeWireCodec p) pk ∧
+    (L : Std.Usize) (hL : L.val = 2 * p.n) (pk : PublicKeyCore B.prims.core) :
+    ∃ out : Array Std.U8 PL, toBytes out.val = encodePublicKey B.codec pk ∧
       (do
         let i ← L / 2#usize
         let (s, index_mut_back) ← core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -97,8 +98,8 @@ theorem secret_key_offsets (hn32 : p.n < 2 ^ 27) (L : Std.Usize) (hL : L.val = 4
 
 /-- `into_bytes` of a private key writes its four parts. -/
 theorem secret_key_into_bytes_eq (hn : N.val = p.n) (hn32 : p.n < 2 ^ 27) (hSL : SL.val = 4 * p.n)
-    (L : Std.Usize) (hL : L.val = 4 * p.n) (sk : SecretKeyCore (shakePrimitives p).core) :
-    ∃ out : Array Std.U8 SL, toBytes out.val = encodeSecretKey (shakeWireCodec p) sk ∧
+    (L : Std.Usize) (hL : L.val = 4 * p.n) (sk : SecretKeyCore B.prims.core) :
+    ∃ out : Array Std.U8 SL, toBytes out.val = encodeSecretKey B.codec sk ∧
       (do
         let i1 ← L / 4#usize
         let (s, index_mut_back) ← core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -173,7 +174,7 @@ theorem encodeSk_injective {T : Type} {K LEN M : Std.Usize} {inst : hashers.Hash
   simpa using h
 
 /-- Public keys with the same encoding are equal. -/
-theorem public_key_injective (hn : N.val = p.n) {pk pk' : PublicKeyCore (shakePrimitives p).core}
+theorem public_key_injective (hn : N.val = p.n) {pk pk' : PublicKeyCore B.prims.core}
     (h : (⟨encodeBytes hn pk.pkSeed, encodeBytes hn pk.pkRoot⟩ : types.SlhPublicKey N) =
       ⟨encodeBytes hn pk'.pkSeed, encodeBytes hn pk'.pkRoot⟩) : pk = pk' := by
   rw [types.SlhPublicKey.mk.injEq] at h
@@ -184,7 +185,7 @@ theorem public_key_injective (hn : N.val = p.n) {pk pk' : PublicKeyCore (shakePr
 section Secret
 
 variable {T : Type} {A D H HP K LEN M : Std.Usize} {vp : ValidatedParams}
-variable {inst : hashers.Hashers T K LEN M N} {hs : T}
+variable {inst : hashers.Hashers T K LEN M N} {hs : T} {B : ByteHashes vp.params}
 
 /-- Whether the public root in a private key is that of its seeds, on byte strings: the check that
 the crate makes when it reads a private key. -/
@@ -208,14 +209,14 @@ theorem secretKeyConsistent_iff (prims : Primitives vp.params) [DecidableEq prim
 
 /-- `try_from_bytes` of a private key splits it into its four parts, and accepts it if its public
 root is that of its seeds. -/
-theorem secret_key_try_from_bytes_eq (R : Refines inst hs (shakePrimitives vp.params))
+theorem secret_key_try_from_bytes_eq (R : Refines inst hs B.prims)
     (Q : RefinesSecret R) (S : Sizes vp.params A D H HP K LEN M N)
     (hnode : R.node = encodeBytes S.n_val) (hseed : R.seed = encodeBytes S.n_val)
     (hskSeed : Q.skSeed = encodeBytes S.n_val) (hskPrf : Q.skPrf = encodeBytes S.n_val)
     (hSL : SL.val = 4 * vp.params.n) (L : Std.Usize) (hL : L.val = 4 * vp.params.n)
     (ba : Array Std.U8 SL) :
-    ∃ sk : SecretKeyCore (shakePrimitives vp.params).core,
-      decodeSecretKey (shakeWireCodec vp.params) (toBytes ba.val) = .ok sk ∧
+    ∃ sk : SecretKeyCore B.prims.core,
+      decodeSecretKey B.codec (toBytes ba.val) = .ok sk ∧
       (do
         let (s, to_slice_mut_back) ← lift (Array.to_slice_mut (Array.repeat N 0#u8))
         let i1 ← L / 4#usize
@@ -251,7 +252,7 @@ theorem secret_key_try_from_bytes_eq (R : Refines inst hs (shakePrimitives vp.pa
                pk_seed := to_slice_mut_back2 s8, pk_root := to_slice_mut_back3 s11 } :
               types.SlhPrivateKey N))
         else ok (core.result.Result.Err (toStr "Corrupted key"))) =
-        ok (if secretKeyConsistent vp (shakePrimitives vp.params) (shakeWireCodec vp.params)
+        ok (if secretKeyConsistent vp B.prims B.codec
             (toBytes ba.val) then .Ok (encodeSk Q sk) else .Err (toStr "Corrupted key")) := by
   have hn := S.n_val
   have hn' := S.n_le
@@ -279,7 +280,7 @@ theorem secret_key_try_from_bytes_eq (R : Refines inst hs (shakePrimitives vp.pa
   obtain ⟨w₂, hw₂, c₂, d₂⟩ := copy_part_eq hn b₂
     (by rw [hb₂, List.length_take, List.length_drop]; omega)
   obtain ⟨w₃, hw₃, c₃, d₃⟩ := copy_part_eq hn b₃ (by rw [hb₃, List.length_drop]; omega)
-  have hsk : decodeSecretKey (shakeWireCodec vp.params) (toBytes ba.val) =
+  have hsk : decodeSecretKey B.codec (toBytes ba.val) =
       .ok ⟨w₀, w₁, w₂, w₃⟩ := by
     rw [decodeSecretKey_eq_ok_iff, encodeSecretKey_eq]
     change _ = w₀.toList ++ w₁.toList ++ w₂.toList ++ w₃.toList
@@ -296,13 +297,13 @@ theorem secret_key_try_from_bytes_eq (R : Refines inst hs (shakePrimitives vp.pa
   refine ⟨⟨w₀, w₁, w₂, w₃⟩, hsk, ?_⟩
   have hkey := slh_keygen_internal_eq Q S w₀ w₁ w₂
   rw [hskSeed, hskPrf, hseed] at hkey
-  have hcons := secretKeyConsistent_iff (vp := vp) (shakePrimitives vp.params)
-    (shakeWireCodec vp.params) _ _ hsk
+  have hcons := secretKeyConsistent_iff (vp := vp) B.prims
+    B.codec _ _ hsk
   simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair, hi1, hi2, hi3, h0, e₀, e₁, e₂,
     e₃, c₀, c₁, c₂, c₃, d₀, d₁, d₂, d₃, eq_bytes]
   refine (congrArg (· >>= _) hkey).trans ((bind_ok _ _).trans ?_)
   simp only [encodeSk, hnode, hskSeed, hskPrf, hseed, uncurry_apply_pair]
-  by_cases h : (GeneralScheme.keygenInternal vp (shakePrimitives vp.params) w₀ w₁ w₂).2.pkRoot = w₃
+  by_cases h : (GeneralScheme.keygenInternal vp B.prims w₀ w₁ w₂).2.pkRoot = w₃
   · rw [ite_eq_left (hcons.mpr h)]
     exact ite_eq_left (decide_eq_true (congrArg (encodeBytes hn) h))
   · rw [ite_eq_right (mt hcons.mp h)]

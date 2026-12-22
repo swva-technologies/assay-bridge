@@ -1,5 +1,6 @@
 module
 
+public import Bridge.SlhDsa.ByteHashes
 public import Bridge.SlhDsa.Shake
 public import Bridge.SlhDsa.Verify
 public import HashSig.SLHDSA.Concrete.Codec
@@ -10,8 +11,8 @@ public import HashSig.SLHDSA.External
 
 The crate's public functions take keys and signatures as byte arrays. Here the wire format that
 `Bridge.SlhDsa.Parse` reads is shown to be the model's canonical encoding, FIPS 205's Figures 16
-and 17, and `verify` is followed from its byte arguments to its verdict, for any parameters whose
-hash functions are SHAKE.
+and 17, and `verify` is followed from its byte arguments to its verdict, for any parameters and any
+family of hash functions on byte strings (`ByteHashes`: SHAKE or SHA-2).
 -/
 
 @[expose] public section
@@ -57,10 +58,10 @@ theorem flatMap_signatureNodes {N : Std.Usize} {vp : ValidatedParams} {prims : P
     simp only [hnode]
 
 /-- Every byte string of the right length is the encoding of a signature. -/
-theorem exists_encodeSignature (vp : ValidatedParams) (raw : List UInt8)
+theorem exists_encodeSignature (vp : ValidatedParams) (B : ByteHashes vp.params) (raw : List UInt8)
     (h : raw.length = vp.params.signatureBytes) :
-    ∃ sig, raw = encodeSignature vp (shakeWireCodec vp.params) sig := by
-  obtain ⟨sig, hsig⟩ := (signatureCodec vp (shakeWireCodec vp.params)).equiv.surjective
+    ∃ sig, raw = encodeSignature vp B.codec sig := by
+  obtain ⟨sig, hsig⟩ := (signatureCodec vp B.codec).equiv.surjective
     ⟨raw.toArray, by simpa using h⟩
   exact ⟨sig, by simp [encodeSignature, WireCodec.encode, hsig, Vector.toList]⟩
 
@@ -106,14 +107,14 @@ theorem context_length_eq (ctx : Slice Std.U8) (h : ctx.val.length ≤ 255) :
 section Verify
 
 variable {T : Type} {A D H HP K LEN M N PL SL : Std.Usize} {vp : ValidatedParams}
-variable {inst : hashers.Hashers T K LEN M N} {hs : T}
+variable {inst : hashers.Hashers T K LEN M N} {hs : T} {B : ByteHashes vp.params}
 
 /-- `try_from_bytes` splits a public key into its two halves. -/
 theorem public_key_try_from_bytes_eq (hn : N.val = vp.params.n) (hPL : PL.val = 2 * vp.params.n)
     (L : Std.Usize) (hL : L.val = 2 * vp.params.n) (hn32 : vp.params.n < 2 ^ 31)
     (ba : Array Std.U8 PL) :
-    ∃ pk : PublicKeyCore (shakePrimitives vp.params).core,
-      decodePublicKey (shakeWireCodec vp.params) (toBytes ba.val) = .ok pk ∧
+    ∃ pk : PublicKeyCore B.prims.core,
+      decodePublicKey B.codec (toBytes ba.val) = .ok pk ∧
       (do
         let (s, to_slice_mut_back) ← lift (Array.to_slice_mut (Array.repeat N 0#u8))
         let i ← L / 2#usize
@@ -154,26 +155,26 @@ theorem public_key_try_from_bytes_eq (hn : N.val = vp.params.n) (hPL : PL.val = 
       simp
 
 /-- Reading a signature and verifying it, for any encoded message. -/
-theorem deserialize_verify_eq (R : Refines inst hs (shakePrimitives vp.params))
+theorem deserialize_verify_eq (R : Refines inst hs B.prims)
     (S : Sizes vp.params A D H HP K LEN M N) (hnode : R.node = encodeBytes S.n_val)
     (hseed : R.seed = encodeBytes S.n_val) (hSL : SL.val = vp.params.signatureBytes)
     (hSL' : vp.params.signatureBytes < 2 ^ 32)
-    (pk : PublicKeyCore (shakePrimitives vp.params).core) (sig_bytes : Array Std.U8 SL) :
-    ∃ (sig : GeneralScheme.SignatureCore vp (shakePrimitives vp.params).core)
+    (pk : PublicKeyCore B.prims.core) (sig_bytes : Array Std.U8 SL) :
+    ∃ (sig : GeneralScheme.SignatureCore vp B.prims.core)
       (esig : types.SlhDsaSig A D HP K LEN N),
-      decodeSignature vp (shakeWireCodec vp.params) (toBytes sig_bytes.val) = .ok sig ∧
+      decodeSignature vp B.codec (toBytes sig_bytes.val) = .ok sig ∧
       helpers.SlhDsaSig.deserialize A D HP K LEN N sig_bytes.to_slice = ok esig ∧
       ∀ mp, slh.slh_verify H inst hs mp esig
         ⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩ =
-        ok (GeneralScheme.verifyInternal vp (shakePrimitives vp.params) (messageBytes mp) sig
+        ok (GeneralScheme.verifyInternal vp B.prims (messageBytes mp) sig
           pk) := by
-  obtain ⟨sig, hsig⟩ := exists_encodeSignature vp (toBytes sig_bytes.val) (by simp [hSL])
+  obtain ⟨sig, hsig⟩ := exists_encodeSignature vp B (toBytes sig_bytes.val) (by simp [hSL])
   have hwire : sig_bytes.to_slice.val =
-      (signatureNodes (prims := shakePrimitives vp.params) R.node sig).flatMap (·.val) := by
-    rw [flatMap_signatureNodes (shakeWireCodec vp.params) R.node
+      (signatureNodes (prims := B.prims) R.node sig).flatMap (·.val) := by
+    rw [flatMap_signatureNodes B.codec R.node
       (fun y => by rw [hnode]; exact encodeBytes_val S.n_val y), ← hsig, ofBytes_toBytes,
       Array.val_to_slice]
-  have hlen : (signatureNodes (prims := shakePrimitives vp.params) R.node sig).length *
+  have hlen : (signatureNodes (prims := B.prims) R.node sig).length *
       vp.params.n = vp.params.signatureBytes := by
     rw [← length_flatMap (fun x : Array Std.U8 N => x.val) vp.params.n
       (fun x => by simp [S.n_val]), ← hwire]
@@ -188,13 +189,13 @@ theorem deserialize_verify_eq (R : Refines inst hs (shakePrimitives vp.params))
   rw [slh.slh_verify, hpk', slh_verify_internal_eq R S]
 
 /-- **`verify` on byte strings is the model's verification**, for any parameters within `Sizes`
-whose hash functions are SHAKE. -/
-theorem verify_eq (R : Refines inst hs (shakePrimitives vp.params))
+and any family of hash functions on byte strings. -/
+theorem verify_eq (R : Refines inst hs B.prims)
     (S : Sizes vp.params A D H HP K LEN M N) (hnode : R.node = encodeBytes S.n_val)
     (hseed : R.seed = encodeBytes S.n_val) (hSL : SL.val = vp.params.signatureBytes)
     (hSL' : vp.params.signatureBytes < 2 ^ 32) (pkb : List UInt8)
-    (pk : PublicKeyCore (shakePrimitives vp.params).core)
-    (hpk : decodePublicKey (shakeWireCodec vp.params) pkb = .ok pk)
+    (pk : PublicKeyCore B.prims.core)
+    (hpk : decodePublicKey B.codec pkb = .ok pk)
     (m ctx : Slice Std.U8) (sig_bytes : Array Std.U8 SL) :
     (if Slice.len ctx > 255#usize then ok false else do
       let s ← lift (Array.to_slice sig_bytes)
@@ -206,13 +207,13 @@ theorem verify_eq (R : Refines inst hs (shakePrimitives vp.params))
       let mp ← lift (Array.to_slice (Array.make 4#usize [s1, s2, ctx, m]))
       slh.slh_verify H inst hs mp sig
         ⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩) =
-      ok (verifyBytes vp (shakePrimitives vp.params) (shakeWireCodec vp.params) pkb
+      ok (verifyBytes vp B.prims B.codec pkb
         (toBytes m.val) (toBytes sig_bytes.val) (toBytes ctx.val)) := by
   obtain ⟨sig, esig, hsig, hdes, hver⟩ :=
     deserialize_verify_eq R S hnode hseed hSL hSL' pk sig_bytes
-  have hmodel : verifyBytes vp (shakePrimitives vp.params) (shakeWireCodec vp.params) pkb
+  have hmodel : verifyBytes vp B.prims B.codec pkb
       (toBytes m.val) (toBytes sig_bytes.val) (toBytes ctx.val) =
-      External.verifyPure vp (shakePrimitives vp.params) (toBytes m.val) sig (toBytes ctx.val)
+      External.verifyPure vp B.prims (toBytes m.val) sig (toBytes ctx.val)
         pk := verifyBytes_eq _ _ _ _ _ _ _ _ _ hpk hsig
   have hc : (Slice.len ctx > 255#usize) ↔ 255 < ctx.val.length := by
     simp [Slice.len, UScalar.lt_equiv]

@@ -44,6 +44,8 @@ fetch_zip "$cavp/sha3/sha-3bytetestvectors.zip" \
   cd07701af2e47f5cc889d642528b4bf11f8b6eb55797c7307a96828ed8d8fc8c cavp/sha3
 fetch_zip "$cavp/sha3/shakebytetestvectors.zip" \
   debfebc3157b3ceea002b84ca38476420389a3bf7e97dc5f53ea4689a16de4c7 cavp/shake
+fetch_zip "$cavp/shs/shabytetestvectors.zip" \
+  929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8 cavp/sha2
 fetch_acvp SLH-DSA-keyGen-FIPS205 \
   d7c53a1b6450087047b57aae83a5a51a0ac89ecdb23ebe071e83fbb69ae9d920
 fetch_acvp SLH-DSA-sigGen-FIPS205 \

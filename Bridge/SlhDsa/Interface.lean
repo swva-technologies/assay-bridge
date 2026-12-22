@@ -6,8 +6,8 @@ public import Bridge.SlhDsa.Model
 # The public functions on byte strings
 
 The bodies of the crate's key generation, signing and verification functions, for any parameters
-whose hash functions are SHAKE, are the functions of `Bridge.SlhDsa.Model`. The functions of each
-parameter set are instances of these bodies.
+and any family of hash functions on byte strings (`ByteHashes`), are the functions of
+`Bridge.SlhDsa.Model`. The functions of each parameter set are instances of these bodies.
 -/
 
 @[expose] public section
@@ -28,32 +28,33 @@ section Interface
 
 variable {T G : Type} {A D H HP K LEN M N SL : Std.Usize} {vp : ValidatedParams}
   {inst : hashers.Hashers T K LEN M N} {hs : T} {rngInst : rand_core.CryptoRngCore G}
+  {B : ByteHashes vp.params}
 
 /-! ## Key generation -/
 
 /-- `keygen_internal` on the bytes of the seeds. -/
-theorem keygen_bytes_eq (R : Refines inst hs (shakePrimitives vp.params)) (Q : RefinesSecret R)
+theorem keygen_bytes_eq (R : Refines inst hs B.prims) (Q : RefinesSecret R)
     (S : Sizes vp.params A D H HP K LEN M N)
     (hnode : R.node = encodeBytes S.n_val) (hseed : R.seed = encodeBytes S.n_val)
     (hskSeed : Q.skSeed = encodeBytes S.n_val) (hskPrf : Q.skPrf = encodeBytes S.n_val)
     (skSeed skPrf pkSeed : Array Std.U8 N) :
-    ∃ (pk : PublicKeyCore (shakePrimitives vp.params).core)
-      (sk : SecretKeyCore (shakePrimitives vp.params).core),
+    ∃ (pk : PublicKeyCore B.prims.core)
+      (sk : SecretKeyCore B.prims.core),
       slh.slh_keygen_internal D H HP inst hs skSeed skPrf pkSeed =
         ok (⟨encodeBytes S.n_val sk.skSeed, encodeBytes S.n_val sk.skPrf,
           encodeBytes S.n_val sk.pkSeed, encodeBytes S.n_val sk.pkRoot⟩,
           ⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩) ∧
-      keygenBytes vp (shakePrimitives vp.params) (shakeWireCodec vp.params) (toBytes skSeed.val)
+      keygenBytes vp B.prims B.codec (toBytes skSeed.val)
         (toBytes skPrf.val) (toBytes pkSeed.val) =
-        some (encodePublicKey (shakeWireCodec vp.params) pk,
-          encodeSecretKey (shakeWireCodec vp.params) sk) := by
+        some (encodePublicKey B.codec pk,
+          encodeSecretKey B.codec sk) := by
   obtain ⟨a, rfl⟩ := (encodeBytes S.n_val).surjective skSeed
   obtain ⟨b, rfl⟩ := (encodeBytes S.n_val).surjective skPrf
   obtain ⟨c, rfl⟩ := (encodeBytes S.n_val).surjective pkSeed
   have hkey := slh_keygen_internal_eq Q S a b c
   rw [hskSeed, hskPrf, hseed] at hkey
-  refine ⟨(GeneralScheme.keygenInternal vp (shakePrimitives vp.params) a b c).1,
-    (GeneralScheme.keygenInternal vp (shakePrimitives vp.params) a b c).2, hkey.trans ?_, ?_⟩
+  refine ⟨(GeneralScheme.keygenInternal vp B.prims a b c).1,
+    (GeneralScheme.keygenInternal vp B.prims a b c).2, hkey.trans ?_, ?_⟩
   · simp only [encodeSk, encodePk, hnode, hseed, hskSeed, hskPrf]
     rfl
   · have hd : ∀ v : Bytes vp.params.n, (WireCodec.bytes vp.params.n).decode
@@ -80,22 +81,22 @@ def resultBytes (r : core.result.Result (Array Std.U8 SL) Str) : Option (List UI
   | .Err _ => none
 
 /-- Signing and writing the signature, for any encoded message. -/
-theorem sign_serialize_eq (R : Refines inst hs (shakePrimitives vp.params)) (Q : RefinesSecret R)
+theorem sign_serialize_eq (R : Refines inst hs B.prims) (Q : RefinesSecret R)
     (S : Sizes vp.params A D H HP K LEN M N) (hnode : R.node = encodeBytes S.n_val)
     (hSL : SL.val = vp.params.signatureBytes) (hSL' : vp.params.signatureBytes < 2 ^ 32)
-    (mp : Slice (Slice Std.U8)) (sk : SecretKeyCore (shakePrimitives vp.params).core)
-    (y : (shakePrimitives vp.params).Y) :
+    (mp : Slice (Slice Std.U8)) (sk : SecretKeyCore B.prims.core)
+    (y : B.prims.Y) :
     ∃ (sig : types.SlhDsaSig A D HP K LEN N) (out : Array Std.U8 SL),
       slh.slh_sign_internal A D H HP inst hs mp (encodeSk Q sk) (R.node y) = ok (.Ok sig) ∧
       helpers.SlhDsaSig.serialize SL sig = ok out ∧
-      toBytes out.val = encodeSignature vp (shakeWireCodec vp.params)
-        (GeneralScheme.signInternal vp (shakePrimitives vp.params) (messageBytes mp) sk y) := by
+      toBytes out.val = encodeSignature vp B.codec
+        (GeneralScheme.signInternal vp B.prims (messageBytes mp) sk y) := by
   have hk := S.k_le
   have hd := S.d_le
-  set sig := GeneralScheme.signInternal vp (shakePrimitives vp.params) (messageBytes mp) sk y
-  have hwire := flatMap_signatureNodes (shakeWireCodec vp.params) R.node
+  set sig := GeneralScheme.signInternal vp B.prims (messageBytes mp) sk y
+  have hwire := flatMap_signatureNodes B.codec R.node
     (fun y => by rw [hnode]; exact encodeBytes_val S.n_val y) sig
-  have hlen : (signatureNodes (prims := shakePrimitives vp.params) R.node sig).length *
+  have hlen : (signatureNodes (prims := B.prims) R.node sig).length *
       vp.params.n = SL.val := by
     rw [← length_flatMap (fun x : Array Std.U8 N => x.val) vp.params.n
       (fun x => by simp [S.n_val]), hwire, length_ofBytes, encodeSignature_length, hSL]
@@ -104,29 +105,29 @@ theorem sign_serialize_eq (R : Refines inst hs (shakePrimitives vp.params)) (Q :
   exact ⟨_, out, slh_sign_internal_eq Q S mp sk y, hout, by rw [hval, hwire, toBytes_ofBytes]⟩
 
 /-- Signing with a generator and writing the signature, for any encoded message. -/
-theorem sign_with_rng_serialize_eq (R : Refines inst hs (shakePrimitives vp.params))
+theorem sign_with_rng_serialize_eq (R : Refines inst hs B.prims)
     (Q : RefinesSecret R) (S : Sizes vp.params A D H HP K LEN M N)
     (hnode : R.node = encodeBytes S.n_val) (hseed : R.seed = encodeBytes S.n_val)
     (hSL : SL.val = vp.params.signatureBytes) (hSL' : vp.params.signatureBytes < 2 ^ 32)
-    (mp : Slice (Slice Std.U8)) (sk : SecretKeyCore (shakePrimitives vp.params).core)
+    (mp : Slice (Slice Std.U8)) (sk : SecretKeyCore B.prims.core)
     {rng rng' : G} {hedged : Bool} {rnd : Option (List UInt8)}
     (hrnd : Randomizer rngInst vp.params.n rng hedged rnd rng') :
-    ∃ (y : (shakePrimitives vp.params).Y) (sig : types.SlhDsaSig A D HP K LEN N)
+    ∃ (y : B.prims.Y) (sig : types.SlhDsaSig A D HP K LEN N)
       (out : Array Std.U8 SL),
       slh.slh_sign_with_rng A D H HP rngInst inst rng hs mp (encodeSk Q sk) hedged =
         ok (.Ok sig, rng') ∧
       helpers.SlhDsaSig.serialize SL sig = ok out ∧
-      toBytes out.val = encodeSignature vp (shakeWireCodec vp.params)
-        (GeneralScheme.signInternal vp (shakePrimitives vp.params) (messageBytes mp) sk y) ∧
-      ((rnd = none ∧ y = shakeRandomizerOfPkSeed vp.params sk.pkSeed) ∨
-        ∃ r, rnd = some r ∧ (shakeWireCodec vp.params).y.decode r = .ok y) := by
+      toBytes out.val = encodeSignature vp B.codec
+        (GeneralScheme.signInternal vp B.prims (messageBytes mp) sk y) ∧
+      ((rnd = none ∧ y = B.randomizer sk.pkSeed) ∨
+        ∃ r, rnd = some r ∧ B.codec.y.decode r = .ok y) := by
   cases rnd with
   | none =>
     obtain ⟨rfl, rfl⟩ := hrnd
     obtain ⟨sig, out, h₁, h₂, h₃⟩ := sign_serialize_eq (SL := SL) R Q S hnode hSL hSL' mp sk
-      (shakeRandomizerOfPkSeed vp.params sk.pkSeed)
+      (B.randomizer sk.pkSeed)
     refine ⟨_, sig, out, ?_, h₂, h₃, .inl ⟨rfl, rfl⟩⟩
-    have he : (encodeSk Q sk).pk_seed = R.node (shakeRandomizerOfPkSeed vp.params sk.pkSeed) := by
+    have he : (encodeSk Q sk).pk_seed = R.node (B.randomizer sk.pkSeed) := by
       rw [encodeSk, hnode, hseed]; rfl
     rw [slh_sign_with_rng_false, he, h₁, bind_ok]
   | some r =>
@@ -142,14 +143,14 @@ theorem sign_with_rng_serialize_eq (R : Refines inst hs (shakePrimitives vp.para
 
 /-- **`try_sign_with_rng` is `signBytes`**, for every key, message and context and every generator.
 With a context that is too long it returns an error and does not call the generator. -/
-theorem try_sign_eq (R : Refines inst hs (shakePrimitives vp.params))
+theorem try_sign_eq (R : Refines inst hs B.prims)
     (Q : RefinesSecret R) (S : Sizes vp.params A D H HP K LEN M N)
     (hnode : R.node = encodeBytes S.n_val) (hseed : R.seed = encodeBytes S.n_val)
     (hSL : SL.val = vp.params.signatureBytes) (hSL' : vp.params.signatureBytes < 2 ^ 32)
     {F : Type} (f : core.ops.function.FnOnce F (types.SlhDsaSig A D HP K LEN N) (Array Std.U8 SL))
     (c : F) (hf : ∀ x, f.call_once c x = helpers.SlhDsaSig.serialize SL x)
-    (skb : List UInt8) (sk : SecretKeyCore (shakePrimitives vp.params).core)
-    (hsk : decodeSecretKey (shakeWireCodec vp.params) skb = .ok sk) (m ctx : Slice Std.U8)
+    (skb : List UInt8) (sk : SecretKeyCore B.prims.core)
+    (hsk : decodeSecretKey B.codec skb = .ok sk) (m ctx : Slice Std.U8)
     {rng rng' : G} {hedged : Bool} {rnd : Option (List UInt8)}
     (hrnd : Randomizer rngInst vp.params.n rng hedged rnd rng') :
     ∃ r : core.result.Result (Array Std.U8 SL) Str,
@@ -165,8 +166,8 @@ theorem try_sign_eq (R : Refines inst hs (shakePrimitives vp.params))
         ok (r, rng1)
       else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)) =
         ok (r, if ctx.val.length ≤ 255 then rng' else rng) ∧
-      resultBytes r = signBytes vp (shakePrimitives vp.params) (shakeWireCodec vp.params)
-        (shakeRandomizerOfPkSeed vp.params) skb (toBytes m.val) (toBytes ctx.val) rnd := by
+      resultBytes r = signBytes vp B.prims B.codec
+        (B.randomizer) skb (toBytes m.val) (toBytes ctx.val) rnd := by
   have hc : (Slice.len ctx < 256#usize) ↔ ctx.val.length ≤ 255 := by
     rw [UScalar.lt_equiv]
     change ctx.val.length < 256 ↔ _
@@ -192,14 +193,14 @@ theorem try_sign_eq (R : Refines inst hs (shakePrimitives vp.params))
 
 /-- **`try_hash_sign_with_rng` is `hashSignBytes`** on a digest that `preHashAccepts` accepts, and
 an error otherwise. -/
-theorem try_hash_sign_eq (R : Refines inst hs (shakePrimitives vp.params))
+theorem try_hash_sign_eq (R : Refines inst hs B.prims)
     (Q : RefinesSecret R) (S : Sizes vp.params A D H HP K LEN M N)
     (hnode : R.node = encodeBytes S.n_val) (hseed : R.seed = encodeBytes S.n_val)
     (hSL : SL.val = vp.params.signatureBytes) (hSL' : vp.params.signatureBytes < 2 ^ 32)
     {F : Type} (f : core.ops.function.FnOnce F (types.SlhDsaSig A D HP K LEN N) (Array Std.U8 SL))
     (c : F) (hf : ∀ x, f.call_once c x = helpers.SlhDsaSig.serialize SL x)
-    (skb : List UInt8) (sk : SecretKeyCore (shakePrimitives vp.params).core)
-    (hsk : decodeSecretKey (shakeWireCodec vp.params) skb = .ok sk) (hash ctx oid : Slice Std.U8)
+    (skb : List UInt8) (sk : SecretKeyCore B.prims.core)
+    (hsk : decodeSecretKey B.codec skb = .ok sk) (hash ctx oid : Slice Std.U8)
     {rng rng' : G} {hedged : Bool} {rnd : Option (List UInt8)}
     (hrnd : Randomizer rngInst vp.params.n rng hedged rnd rng') :
     ∃ r : core.result.Result (Array Std.U8 SL) Str,
@@ -225,8 +226,8 @@ theorem try_hash_sign_eq (R : Refines inst hs (shakePrimitives vp.params))
         ok (r, if ctx.val.length ≤ 255 ∧ preHashAccepts (toBytes oid.val) (toBytes hash.val) = true
           then rng' else rng) ∧
       resultBytes r = (if preHashAccepts (toBytes oid.val) (toBytes hash.val) then
-        hashSignBytes vp (shakePrimitives vp.params) (shakeWireCodec vp.params)
-          (shakeRandomizerOfPkSeed vp.params) (callerDigest (toBytes oid.val) (toBytes hash.val))
+        hashSignBytes vp B.prims B.codec
+          (B.randomizer) (callerDigest (toBytes oid.val) (toBytes hash.val))
           skb [] (toBytes ctx.val) rnd
         else none) := by
   have hc : (Slice.len ctx < 256#usize) ↔ ctx.val.length ≤ 255 := by
@@ -264,12 +265,12 @@ theorem try_hash_sign_eq (R : Refines inst hs (shakePrimitives vp.params))
 
 /-- **`hash_verify` is `hashVerifyBytes`** on a digest that `preHashAccepts` accepts, and rejects
 every other. -/
-theorem hash_verify_eq (R : Refines inst hs (shakePrimitives vp.params))
+theorem hash_verify_eq (R : Refines inst hs B.prims)
     (S : Sizes vp.params A D H HP K LEN M N) (hnode : R.node = encodeBytes S.n_val)
     (hseed : R.seed = encodeBytes S.n_val) (hSL : SL.val = vp.params.signatureBytes)
     (hSL' : vp.params.signatureBytes < 2 ^ 32) (pkb : List UInt8)
-    (pk : PublicKeyCore (shakePrimitives vp.params).core)
-    (hpk : decodePublicKey (shakeWireCodec vp.params) pkb = .ok pk)
+    (pk : PublicKeyCore B.prims.core)
+    (hpk : decodePublicKey B.codec pkb = .ok pk)
     (hash ctx oid : Slice Std.U8) (sig_bytes : Array Std.U8 SL) :
     (if Slice.len ctx > 255#usize then ok false else do
       let r ← check_pre_hash hash oid
@@ -285,12 +286,12 @@ theorem hash_verify_eq (R : Refines inst hs (shakePrimitives vp.params))
         slh.slh_verify H inst hs mp sig
           ⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩) =
       ok (preHashAccepts (toBytes oid.val) (toBytes hash.val) &&
-        hashVerifyBytes vp (shakePrimitives vp.params) (shakeWireCodec vp.params)
+        hashVerifyBytes vp B.prims B.codec
           (callerDigest (toBytes oid.val) (toBytes hash.val)) pkb [] (toBytes sig_bytes.val)
           (toBytes ctx.val)) := by
   obtain ⟨sig, esig, hsig, hdes, hver⟩ :=
     deserialize_verify_eq R S hnode hseed hSL hSL' pk sig_bytes
-  have hmodel := hashVerifyBytes_eq vp (shakePrimitives vp.params) (shakeWireCodec vp.params)
+  have hmodel := hashVerifyBytes_eq vp B.prims B.codec
     (callerDigest (toBytes oid.val) (toBytes hash.val)) pkb [] (toBytes sig_bytes.val)
     (toBytes ctx.val) pk sig hpk hsig
   have hc : (Slice.len ctx > 255#usize) ↔ 255 < ctx.val.length := by
