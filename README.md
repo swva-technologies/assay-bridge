@@ -31,10 +31,17 @@ panic, and return what VCVio's model of FIPS 205 returns:
 One assumption: `fips205` calls RustCrypto's `sha3` crate for its hash, and that call is modelled as
 VCVio's SHAKE256.
 
+**Its unforgeability carries over, under the random-oracle heuristic.** As a signature scheme with
+key generation from uniform seeds, hedged signing and a fixed context, the crate's public functions
+are VCVio's random-oracle model of SLH-DSA with every oracle query answered by SHAKE256. VCVio bounds
+the strong unforgeability of that random-oracle scheme against adversaries with a bounded number of
+queries. That the bound also holds with SHAKE256 in place of the oracle is the random-oracle
+heuristic, which no theorem proves; the plan (§ 7) says what may be claimed.
+
 | Implementation | Covers | Status |
 |---|---|---|
 | `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | proved, and tested on NIST's vectors |
-| `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | key generation, signing and verification proved, assuming that the `sha3` crate computes SHAKE256, and tested on NIST's vectors |
+| `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | key generation, signing and verification proved, assuming that the `sha3` crate computes SHAKE256, and tested on NIST's vectors; the model's unforgeability bound carried over in the random-oracle model |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
 "Tested on NIST's vectors" means that the Lean translation, when run, reproduces them:

@@ -12,6 +12,8 @@ Run with `lake env lean scripts/HeadlineStatements.lean` (CI does).
 In the status vocabulary of `docs/API_SURFACE.md`, the theorems about `libcrux-sha3` are **Proved**
 and those about `fips205` are **Proved for modelled SHAKE256**. The only hypotheses say
 what is given: the bytes that a random generator returns, and which message a digest is of.
+The unforgeability statements at the end are about the random-oracle scheme: that the bound
+carries over to SHAKE256 is the random-oracle heuristic, which they name and do not prove.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -641,3 +643,273 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 64#usize) (messag
           (bytes context.val)) :=
   let ⟨key, hk, h⟩ := Bridge.SlhDsa.hash_verify_shake_256f pk hash signature context oid
   ⟨key, hk, h.trans (congrArg ok (slhHashVerify_eq _ _ _ _ _ _ hhash hoid))⟩
+
+/-! ## Unforgeability -/
+
+/-- A byte string of length `n` as a Rust array of length `N`. -/
+def array {N : Usize} {n : ℕ} (h : N.val = n) (v : Vector UInt8 n) : Array U8 N :=
+  Array.from (v.toList.map fun x => (⟨x.toBitVec⟩ : U8)) (by simp [h])
+
+/-- A Rust array of length `N` as a byte string of length `n`. -/
+def vector {N : Usize} {n : ℕ} (h : N.val = n) (a : Array U8 N) : Vector UInt8 n :=
+  ⟨(bytes a.val).toArray, by simp [bytes, h]⟩
+
+/-- VCVio's random-oracle SLH-DSA over SHAKE256 (`SLHDSA.Security.shakeRomScheme`, with hedged
+signing), with the crate's formats: public keys and signatures are byte strings in FIPS 205's
+encoding, private keys are the crate's type, and messages are slices, signed with the context `ctx`
+as FIPS 205's pure `slh_sign` does. -/
+noncomputable def romScheme (set : SLHDSA.FipsParameterSet) {N : Usize}
+    (hn : N.val = set.params.n) (ctx : SLHDSA.Security.PureContext) :
+    SignatureAlg (OracleComp (unifSpec + SLHDSA.Security.shakeSpec set.validatedParams))
+      (Slice U8) (List UInt8) (fips205.types.SlhPrivateKey N) (List UInt8) :=
+  let vp := set.validatedParams
+  let alg := SLHDSA.Security.shakeRomScheme vp (fun _ => $ᵗ (SLHDSA.Security.shakeCore vp).Y)
+    ($ᵗ (SLHDSA.Security.shakeCore vp).PkSeed)
+  let pkCodec := (SLHDSA.publicKeyCodec (SLHDSA.Concrete.shakeWireCodec vp.params)).canonicalEncoding
+  let sigCodec :=
+    (SLHDSA.signatureCodec vp (SLHDSA.Concrete.shakeWireCodec vp.params)).canonicalEncoding
+  { keygen := (fun keys => (pkCodec.encode keys.1,
+      ⟨array hn keys.2.skSeed, array hn keys.2.skPrf, array hn keys.2.pkSeed,
+        array hn keys.2.pkRoot⟩)) <$> alg.keygen
+    sign := fun pk sk msg => sigCodec.encode <$> alg.sign (pkCodec.read pk)
+      ⟨vector hn sk.sk_seed, vector hn sk.sk_prf, vector hn sk.pk_seed, vector hn sk.pk_root⟩
+      (ctx.encode (bytes msg.val))
+    verify := fun pk msg sig => match pkCodec.decode pk, sigCodec.decode sig with
+      | some pk, some sig => alg.verify pk (ctx.encode (bytes msg.val)) sig
+      | _, _ => pure false }
+
+/-- `romScheme` is the scheme that the theorems of this repository name. -/
+theorem romScheme_eq (set : SLHDSA.FipsParameterSet) {N : Usize} (hn : N.val = set.params.n)
+    (ctx : SLHDSA.Security.PureContext) :
+    romScheme set hn ctx = Bridge.SlhDsa.romWireScheme set.validatedParams hn ctx := by
+  apply SignatureAlg.ext
+  · simp only [romScheme, Bridge.SlhDsa.romWireScheme, Bridge.withSecretKey, SignatureAlg.Wire.scheme,
+      Functor.map_map]
+    rfl
+  · rfl
+  · funext pk msg sig
+    simp only [romScheme, Bridge.SlhDsa.romWireScheme, Bridge.withSecretKey,
+      SignatureAlg.Wire.scheme]
+    cases (SLHDSA.publicKeyCodec _).canonicalEncoding.decode pk <;>
+      cases (SLHDSA.signatureCodec _ _).canonicalEncoding.decode sig <;> rfl
+
+/-- The value of a call that returns, and `d` otherwise. -/
+noncomputable def value {α : Type} (r : Result α) (d : α) : α :=
+  open Classical in if h : ∃ x, r = ok x then h.choose else d
+
+/-- A byte string as a Rust array of length `n`, if it has that length. -/
+def array? (n : Usize) (l : List UInt8) : Option (Array U8 n) :=
+  if h : l.length = n.val then some (Array.from (l.map fun x => (⟨x.toBitVec⟩ : U8)) (by simp [h]))
+  else none
+
+/-- The crate's public functions of a parameter set as a signature scheme, with the context `ctx`:
+key generation draws three seeds uniformly and calls `keygen_from_seed` (`keygen`) and the public
+key's `into_bytes` (`publicKeyBytes`); signing draws `n` uniformly random bytes and calls
+`try_sign_with_rng` (`sign`) for hedged signing, with a generator that returns them; verification
+calls `try_from_bytes` (`readPublicKey`) and `verify`, and rejects byte strings of the wrong length,
+which the crate's types rule out. The defaults (an empty key, an empty signature, `false`) are those
+of calls that do not return, and the theorems below show that every call returns. -/
+noncomputable def crateScheme (set : SLHDSA.FipsParameterSet) {N PL SL : Usize} {PK : Type}
+    (hn : N.val = set.params.n)
+    (keygen : Array U8 N → Array U8 N → Array U8 N → Result (PK × fips205.types.SlhPrivateKey N))
+    (publicKeyBytes : PK → Result (Array U8 PL))
+    (readPublicKey : Array U8 PL → Result (core.result.Result PK Str))
+    (sign : fips205.types.SlhPrivateKey N → (ℕ → UInt8) → Slice U8 → Slice U8 → Bool →
+      Result (core.result.Result (Array U8 SL) Str × (ℕ → UInt8)))
+    (verify : PK → Slice U8 → Array U8 SL → Slice U8 → Result Bool)
+    (ctx : SLHDSA.Security.PureContext) :
+    SignatureAlg ProbComp (Slice U8) (List UInt8) (fips205.types.SlhPrivateKey N) (List UInt8) :=
+  let ctxSlice : Slice U8 := Slice.from (ctx.bytes.map fun x => (⟨x.toBitVec⟩ : U8))
+    (by have := ctx.length_le; simp only [List.length_map]; scalar_tac)
+  let zero := Array.repeat N 0#u8
+  { keygen := do
+      let pkSeed ← $ᵗ Vector UInt8 set.params.n
+      let skSeed ← $ᵗ Vector UInt8 set.params.n
+      let skPrf ← $ᵗ Vector UInt8 set.params.n
+      pure (value (do
+          let (keyP, keyS) ← keygen (array hn skSeed) (array hn skPrf) (array hn pkSeed)
+          let pk ← publicKeyBytes keyP
+          ok (bytes pk.val, keyS))
+        ([], ⟨zero, zero, zero, zero⟩))
+    sign := fun _ key msg => do
+      let rnd ← $ᵗ Vector UInt8 set.params.n
+      pure (match (value (sign key (fun i => rnd.toList.getD i 0) msg ctxSlice true)
+          (.Err (toStr ""), fun _ => 0)).1 with
+        | .Ok sig => bytes sig.val
+        | .Err _ => [])
+    verify := fun pk msg sig => pure (match array? PL pk, array? SL sig with
+      | some pk, some sig =>
+        value (readPublicKey pk >>= fun r => match r with
+          | .Ok key => verify key msg sig ctxSlice
+          | .Err _ => ok false) false
+      | _, _ => false) }
+
+/-- `crateScheme` is the scheme that the theorems of this repository name. -/
+theorem crateScheme_eq (set : SLHDSA.FipsParameterSet) {N PL SL : Usize} {PK : Type}
+    (hn : N.val = set.params.n) keygen publicKeyBytes readPublicKey sign verify
+    (ctx : SLHDSA.Security.PureContext) :
+    crateScheme set (PL := PL) (SL := SL) (PK := PK) hn keygen publicKeyBytes readPublicKey sign
+        verify ctx =
+      Bridge.SlhDsa.Api.scheme ⟨keygen, publicKeyBytes, readPublicKey, sign, verify⟩
+        set.validatedParams hn ctx := rfl
+
+-- `fips205` 0.5.0 with our changes, under the random-oracle heuristic: for every context, the
+-- crate's public functions, as a signature scheme with hedged signing, are VCVio's random-oracle
+-- SLH-DSA with every query answered by SHAKE256; and against every adversary that makes at most
+-- `qh` oracle queries and `qs` signing queries, the random-oracle scheme's strong unforgeability
+-- advantage is at most VCVio's bound. One statement per SHAKE parameter set.
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (romScheme .SLHDSA_SHAKE_128s (N := 16#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateScheme .SLHDSA_SHAKE_128s (by decide)
+        fips205.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify ctx =
+      (romScheme .SLHDSA_SHAKE_128s (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl (SLHDSA.Security.shakeAnswer _))) ∧
+    SignatureAlg.strongUnforgeableAdvantage
+        (SLHDSA.Security.shakeRuntime SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128s.validatedParams) adv ≤
+      SLHDSA.Security.byteBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128s.validatedParams qh qs +
+        SLHDSA.Security.honestAdrsCount SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128s.validatedParams / 2 ^ 256 *
+          SLHDSA.Security.weakSeedFactor SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128s.validatedParams
+            (SLHDSA.Security.everySeedBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128s.validatedParams qh
+              qs) := by
+  rw [crateScheme_eq]
+  revert adv
+  rw [romScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_shake_128s ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (romScheme .SLHDSA_SHAKE_128f (N := 16#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateScheme .SLHDSA_SHAKE_128f (by decide)
+        fips205.slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify ctx =
+      (romScheme .SLHDSA_SHAKE_128f (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl (SLHDSA.Security.shakeAnswer _))) ∧
+    SignatureAlg.strongUnforgeableAdvantage
+        (SLHDSA.Security.shakeRuntime SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128f.validatedParams) adv ≤
+      SLHDSA.Security.byteBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128f.validatedParams qh qs +
+        SLHDSA.Security.honestAdrsCount SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128f.validatedParams / 2 ^ 256 *
+          SLHDSA.Security.weakSeedFactor SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128f.validatedParams
+            (SLHDSA.Security.everySeedBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_128f.validatedParams qh
+              qs) := by
+  rw [crateScheme_eq]
+  revert adv
+  rw [romScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_shake_128f ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (romScheme .SLHDSA_SHAKE_192s (N := 24#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateScheme .SLHDSA_SHAKE_192s (by decide)
+        fips205.slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify ctx =
+      (romScheme .SLHDSA_SHAKE_192s (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl (SLHDSA.Security.shakeAnswer _))) ∧
+    SignatureAlg.strongUnforgeableAdvantage
+        (SLHDSA.Security.shakeRuntime SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192s.validatedParams) adv ≤
+      SLHDSA.Security.byteBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192s.validatedParams qh qs +
+        SLHDSA.Security.honestAdrsCount SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192s.validatedParams / 2 ^ 256 *
+          SLHDSA.Security.weakSeedFactor SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192s.validatedParams
+            (SLHDSA.Security.everySeedBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192s.validatedParams qh
+              qs) := by
+  rw [crateScheme_eq]
+  revert adv
+  rw [romScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_shake_192s ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (romScheme .SLHDSA_SHAKE_192f (N := 24#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateScheme .SLHDSA_SHAKE_192f (by decide)
+        fips205.slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify ctx =
+      (romScheme .SLHDSA_SHAKE_192f (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl (SLHDSA.Security.shakeAnswer _))) ∧
+    SignatureAlg.strongUnforgeableAdvantage
+        (SLHDSA.Security.shakeRuntime SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192f.validatedParams) adv ≤
+      SLHDSA.Security.byteBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192f.validatedParams qh qs +
+        SLHDSA.Security.honestAdrsCount SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192f.validatedParams / 2 ^ 256 *
+          SLHDSA.Security.weakSeedFactor SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192f.validatedParams
+            (SLHDSA.Security.everySeedBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_192f.validatedParams qh
+              qs) := by
+  rw [crateScheme_eq]
+  revert adv
+  rw [romScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_shake_192f ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (romScheme .SLHDSA_SHAKE_256s (N := 32#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateScheme .SLHDSA_SHAKE_256s (by decide)
+        fips205.slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify ctx =
+      (romScheme .SLHDSA_SHAKE_256s (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl (SLHDSA.Security.shakeAnswer _))) ∧
+    SignatureAlg.strongUnforgeableAdvantage
+        (SLHDSA.Security.shakeRuntime SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256s.validatedParams) adv ≤
+      SLHDSA.Security.byteBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256s.validatedParams qh qs +
+        SLHDSA.Security.honestAdrsCount SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256s.validatedParams / 2 ^ 256 *
+          SLHDSA.Security.weakSeedFactor SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256s.validatedParams
+            (SLHDSA.Security.everySeedBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256s.validatedParams qh
+              qs) := by
+  rw [crateScheme_eq]
+  revert adv
+  rw [romScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_shake_256s ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (romScheme .SLHDSA_SHAKE_256f (N := 32#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateScheme .SLHDSA_SHAKE_256f (by decide)
+        fips205.slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify ctx =
+      (romScheme .SLHDSA_SHAKE_256f (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl (SLHDSA.Security.shakeAnswer _))) ∧
+    SignatureAlg.strongUnforgeableAdvantage
+        (SLHDSA.Security.shakeRuntime SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256f.validatedParams) adv ≤
+      SLHDSA.Security.byteBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256f.validatedParams qh qs +
+        SLHDSA.Security.honestAdrsCount SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256f.validatedParams / 2 ^ 256 *
+          SLHDSA.Security.weakSeedFactor SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256f.validatedParams
+            (SLHDSA.Security.everySeedBoundHedged SLHDSA.FipsParameterSet.SLHDSA_SHAKE_256f.validatedParams qh
+              qs) := by
+  rw [crateScheme_eq]
+  revert adv
+  rw [romScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_shake_256f ctx adv hadv
