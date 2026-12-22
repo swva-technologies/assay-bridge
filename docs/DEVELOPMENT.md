@@ -26,12 +26,16 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | Path | Content |
 |---|---|
 | `Bridge.lean`, `Bridge/` | Hand-written Lean. `Bridge/Implementations.lean` lists the pinned implementations as data |
+| `Bridge/Refine/` | The refinement layer: machine words, arrays and loops in general. Imports only Mathlib, Aeneas and itself (`scripts/check_layering.sh`) |
+| `Bridge/Keccak/` | The Keccak permutation: `State.lean` (the two forms of the state), `Round.lean` (a round lane by lane, equal to VCVio's), `Steps.lean` (each step of the code), `Permutation.lean` (the theorem) |
 | `Translated/` | Generated Lean, one directory per crate. Never edited by hand, except `FunsExternal.lean`, which is hand-written |
 | `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external functions Aeneas asks for |
 | `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies and keeps existing elan settings |
 | `scripts/translate.sh` | Fetches the pinned tools and source, applies the patches, writes `Translated/` |
 | `scripts/fetch_vectors.sh` | Fetches NIST's test vectors into `kat/`, SHA-256 verified |
 | `tests/TranslationTests.lean` | Runs the translated code on NIST's vectors and against the models |
+| `scripts/HeadlineStatements.lean` | The headline theorems restated in full, so that a changed claim breaks the build |
+| `docs/API_SURFACE.md` | Headline theorems and their status |
 | `docs/PLAN.md` | Route, milestones, trusted base, decisions |
 
 ## 3. Translating
@@ -52,11 +56,30 @@ Then:
 The `Translation` workflow repeats step 1 on every pull request and fails if a committed file
 changes.
 
-## 4. Gates
+## 4. Proving
+
+A proof about translated code has two halves, joined at a pure function that has the code's
+structure and the model's types:
+
+1. **Code equals the pure function.** On an input of the form `encode A`, the code returns `ok` of
+   an encoded result. Evaluate straight-line code with `simp` and equations such as
+   `Bridge.Refine.index_make`. Turn a `for` loop into a fold with
+   `Bridge.Refine.loop_range_eq_foldl`, using `next_of_lt` and `next_of_not_lt` for the iterator.
+2. **The pure function equals the model.** This half mentions neither `Result` nor Aeneas's types.
+
+State results as an equation with `ok`, which says at once that the code does not panic, does not
+diverge, and returns that value. A definition of the model can only be unfolded if VCVio or
+Assay exposes its body; `VCVio.Algorithms.Keccak.round` and `f1600` are exposed, the step mappings
+on `Keccak.State` are not.
+
+A headline theorem goes into `scripts/HeadlineStatements.lean` and `docs/API_SURFACE.md` in the
+pull request that proves it.
+
+## 5. Gates
 
 CI calls `assay-gates.yml`: the build without warnings, no `sorry`, no `axiom` declarations,
-manifest drift, hypothesis consumption, the axiom audit, the headline statement freeze when
-`scripts/HeadlineStatements.lean` exists, and the naming rule. It then runs the tests. To run the
+manifest drift, hypothesis consumption, the axiom audit, the headline statement freeze, and the
+naming rule. It then runs this repository's layering check and the tests. To run the
 gates locally after `lake build`:
 
 ```bash
@@ -66,7 +89,9 @@ $A/gates/check_no_axiom_decls.sh Bridge Translated
 python3 $A/gates/check_manifest_drift.py
 python3 $A/gates/audit_hypothesis_consumption.py Bridge Translated
 $A/gates/axiom_audit.sh Bridge Translated
+lake env lean scripts/HeadlineStatements.lean
 $A/gates/check_naming.sh origin/main
+scripts/check_layering.sh
 ```
 
 The gates apply to generated code as well. Two consequences:
@@ -77,7 +102,7 @@ The gates apply to generated code as well. Two consequences:
 - `bv_decide`, Aeneas's `bv_tac` and `native_decide` can add a native-evaluation axiom, which
   the axiom audit rejects. Prove bit identities by extensionality or with `decide +kernel`.
 
-## 5. Rules
+## 6. Rules
 
 - Use the latest stable dependencies. If a translator forces an older pin, record it in the
   plan and ask before adopting it.

@@ -14,12 +14,13 @@ to the translated code.
 
 ## Status
 
-**Nothing is proved about any implementation yet.** The translation pipeline works, and the
-first translated functions run in Lean and pass NIST's test vectors.
+**The Keccak permutation of `libcrux-sha3` is proved.** On every state, the translated portable
+`keccakf1600` returns the same 25 lanes as VCVio's Keccak-f[1600]. The hash functions built on it
+are translated and pass NIST's test vectors, but are not proved yet.
 
 | Implementation | Covers | Status |
 |---|---|---|
-| `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | translated and tested; proofs are next |
+| `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | permutation proved; the hash functions are tested, and their proofs are next |
 | `fips205` | SLH-DSA (FIPS 205) | planned |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
@@ -27,14 +28,14 @@ first translated functions run in Lean and pass NIST's test vectors.
 `sha512`, `shake128`, `shake256` of `libcrux_sha3::portable`) reproduces NIST's short, long and
 variable-output vectors and agrees with VCVio's Keccak on random inputs.
 
-The route, the milestones, the trusted base and the decisions are in
+The exact statements are in [`docs/API_SURFACE.md`](docs/API_SURFACE.md). The route, the milestones, the trusted base and the decisions are in
 [`docs/PLAN.md`](docs/PLAN.md). The design and working rules are in
 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
-## What a result here will not say
+## What a result here does not say
 
-A theorem in this repository will be about the Lean translation of a crate's portable
-Rust source. It will not cover timing or other side channels, hand-written SIMD or
+A theorem in this repository is about the Lean translation of a crate's portable
+Rust source. It does not cover timing or other side channels, hand-written SIMD or
 assembly paths, the erasure of secrets from memory, or the compiler from Rust's
 intermediate representation down to machine code. The full list is in
 [`docs/PLAN.md` § 8](docs/PLAN.md#8-trusted-base-and-assumptions).
@@ -54,7 +55,7 @@ lake exe translation_tests      # slow the first time: compiles Mathlib's C code
 Linux on x86-64 and rustup.
 
 CI runs Assay's shared gates (`assay-gates.yml`) at the Assay commit pinned in
-`lakefile.lean`, then the tests, and checks that regenerating the translation changes nothing.
+`lakefile.lean`, then the layering check and the tests, and checks that regenerating the translation changes nothing.
 
 ## License
 
