@@ -44,4 +44,36 @@ theorem update_eq (t : Array α n) (i : Usize) (x : α) (hi : i.val < n.val) :
   have h : i.val < t.val.length := by simpa using hi
   simp only [Array.update, Array.getElem?_Usize_eq, List.getElem?_eq_getElem h]
 
+/-! ## Arrays filled entry by entry -/
+
+/-- An array filled with `d`, the first `i` entries of which are those of `l`. -/
+def filled (n : Usize) (l : List α) (d : α) (i : ℕ) : Array α n :=
+  Array.from ((List.range n.val).map fun j => if j < i then l.getD j d else d) (by simp)
+
+/-- Before the first write the array is constant. -/
+theorem filled_zero (l : List α) (d : α) : filled n l d 0 = Array.repeat n d := by
+  apply Aeneas.Std.Array.ext
+  simp [filled, Array.repeat_val]
+
+/-- After the last write the array is the list. -/
+theorem filled_val (l : List α) (d : α) (i : ℕ) (h : l.length = n.val) (hi : i = n.val) :
+    (filled n l d i).val = l := by
+  subst hi
+  apply List.ext_getElem
+  · simp [h]
+  · intro j h₁ h₂
+    simp [filled, List.getD_eq_getElem?_getD, h₂, h ▸ h₂]
+
+/-- Writing the next entry. -/
+theorem update_filled (l : List α) (d : α) (i : Usize) (hi : i.val < n.val) :
+    Array.update (filled n l d i.val) i (l.getD i.val d) = ok (filled n l d (i.val + 1)) := by
+  rw [update_eq _ _ _ hi]
+  refine congrArg ok (Aeneas.Std.Array.ext _ _ (List.ext_getElem (by simp) ?_))
+  intro j h₁ h₂
+  simp only [filled, Array.from_val, List.getElem_set, List.getElem_map, List.getElem_range]
+  by_cases h : i.val = j
+  · subst h; simp
+  · have : j < i.val ↔ j < i.val + 1 := by omega
+    simp [h, this]
+
 end Bridge.Refine

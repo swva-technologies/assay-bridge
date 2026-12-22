@@ -135,6 +135,20 @@ theorem next_usz_done (e : ℕ) :
       ok (none, ⟨usz e, usz e⟩) :=
   next_of_not_lt _ _ (lt_irrefl _)
 
+/-- `next` on a range up to a const generic parameter, not finished. -/
+theorem next_usz_param {E : Usize} {i e : ℕ} (hE : E.val = e) (h : i < e) (he : e < 2 ^ 32) :
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize ⟨usz i, E⟩ =
+      ok (some (usz i), ⟨usz (i + 1), E⟩) := by
+  rw [eq_usz hE]
+  exact next_usz h he
+
+/-- `next` on a finished range up to a const generic parameter. -/
+theorem next_usz_param_done {E : Usize} {e : ℕ} (hE : E.val = e) :
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize ⟨usz e, E⟩ =
+      ok (none, ⟨usz e, E⟩) := by
+  rw [eq_usz hE]
+  exact next_usz_done e
+
 /-- `s.iter().take(n).next()` before the end: the entry at the position of the iterator. -/
 theorem take_next {α : Type u} (s : Slice α) (i n : ℕ) (d : α) (hi : i < s.val.length)
     (hn : n + 1 < 2 ^ 32) :

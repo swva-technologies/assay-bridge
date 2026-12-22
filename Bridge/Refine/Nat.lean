@@ -188,6 +188,16 @@ theorem u64_and_mask (a : ℕ) {k : ℕ} (hk : k ≤ 64) :
     u64 a &&& u64 (2 ^ k - 1) = u64 (a % 2 ^ k) :=
   congrArg UScalar.mk (ofNat_and_mask 64 a hk)
 
+/-- The lowest bit of a `u32`. -/
+theorem u32_and_one (a : ℕ) : u32 a &&& 1#u32 = u32 (a % 2) := by
+  have h : (1#u32 : Std.U32) = u32 (2 ^ 1 - 1) := eq_u32 rfl
+  rw [h, u32_and_mask _ (by norm_num), pow_one]
+
+/-- A `u32` below `2^32` is zero only if its value is. -/
+theorem u32_eq_zero {a : ℕ} (h : a < 2 ^ 32) : u32 a = 0#u32 ↔ a = 0 := by
+  have h0 : (0#u32 : Std.U32) = u32 0 := eq_u32 rfl
+  rw [h0, u32_inj h (by norm_num)]
+
 /-- `u32::MAX >> (32 - k)` is the mask of `k` ones, for `0 < k ≤ 32`. -/
 theorem u32_max_shr {k : ℕ} (h0 : 0 < k) (hk : k ≤ 32) :
     Std.U32.wrapping_shr core.num.U32.MAX (u32 (32 - k)) = u32 (2 ^ k - 1) := by

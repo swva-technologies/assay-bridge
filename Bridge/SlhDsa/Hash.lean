@@ -1,5 +1,6 @@
 module
 
+public import Bridge.Refine.Array
 public import Bridge.SlhDsa.Address
 public import HashSig.SLHDSA.Primitives
 
@@ -34,6 +35,19 @@ structure InDomain (a : SLHDSA.Adrs) : Prop where
 def encodeNodes {Y : Type} {N : Std.Usize} (node : Y ≃ Array Std.U8 N) {m : ℕ} {X : Std.Usize}
     (h : X.val = m) (v : Vector Y m) : Array (Array Std.U8 N) X :=
   Array.from (v.toList.map node) (by simp [h])
+
+/-- The entries of an array of nodes. -/
+@[simp] theorem encodeNodes_val {Y : Type} {N : Std.Usize} (node : Y ≃ Array Std.U8 N) {m : ℕ}
+    {X : Std.Usize} (h : X.val = m) (v : Vector Y m) :
+    (encodeNodes node h v).val = v.toList.map node := by
+  rw [encodeNodes, Array.from_val]
+
+/-- Reading an array of nodes. -/
+theorem index_encodeNodes {Y : Type} {N : Std.Usize} (node : Y ≃ Array Std.U8 N) {m : ℕ}
+    {X : Std.Usize} (h : X.val = m) (v : Vector Y m) (i : Std.Usize) (hi : i.val < m) :
+    Array.index_usize (encodeNodes node h v) i = ok (node v[i.val]) := by
+  rw [index_eq _ _ (node v[i.val]) (by omega)]
+  simp [List.getD_eq_getElem?_getD, hi]
 
 /-- The bytes of a message given in parts. -/
 def messageBytes (m : Slice (Slice Std.U8)) : List UInt8 := m.val.flatMap fun s => toBytes s.val

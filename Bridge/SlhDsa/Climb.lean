@@ -79,4 +79,19 @@ theorem climb_eq_foldl (nodeHash : ℕ → ℕ → Y → Y → Y) (idx : ℕ) (n
       simp [List.getD_eq_getElem?_getD, List.getElem?_append_left this]
     · simp
 
+/-- The climb over the first `k` levels, siblings read with the default value `d`. -/
+def climbTo (nodeHash : ℕ → ℕ → Y → Y → Y) (idx : ℕ) (node : Y) (auth : List Y) (d : Y) :
+    ℕ → Y
+  | 0 => node
+  | k + 1 => climbStep nodeHash idx k (climbTo nodeHash idx node auth d k) (auth.getD k d)
+
+/-- The climb over all levels. -/
+theorem climb_eq_climbTo (nodeHash : ℕ → ℕ → Y → Y → Y) (idx : ℕ) (node : Y) (auth : List Y)
+    (d : Y) : climb nodeHash idx node auth = climbTo nodeHash idx node auth d auth.length := by
+  rw [climb_eq_foldl nodeHash idx node auth d]
+  generalize auth.length = n
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [List.range_succ, List.foldl_append, ih]; rfl
+
 end Bridge.SlhDsa
