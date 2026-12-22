@@ -24,12 +24,15 @@ public import Bridge.Sha2.Sha256
 public import Bridge.Sha2.Sha512
 public import Bridge.SlhDsa.Address
 public import Bridge.SlhDsa.AuthPath
+public import Bridge.SlhDsa.ByteHashes
 public import Bridge.SlhDsa.Bytes
 public import Bridge.SlhDsa.Climb
 public import Bridge.SlhDsa.Digest
 public import Bridge.SlhDsa.Digits
 public import Bridge.SlhDsa.Fips205
 public import Bridge.SlhDsa.Fips205Security
+public import Bridge.SlhDsa.Fips205Sha2
+public import Bridge.SlhDsa.Fips205Sha2Sign
 public import Bridge.SlhDsa.Fips205Sign
 public import Bridge.SlhDsa.Fors
 public import Bridge.SlhDsa.ForsSign

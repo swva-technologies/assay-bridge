@@ -30,7 +30,8 @@ open VCVio.Algorithms.Sha2
 namespace Bridge.SlhDsa
 
 /-- A list of four elements. -/
-theorem exists_eq_of_length_four (l : List Std.U8) (h : l.length = 4) : ∃ a b c d, l = [a, b, c, d] := by
+theorem exists_eq_of_length_four (l : List Std.U8) (h : l.length = 4) :
+    ∃ a b c d, l = [a, b, c, d] := by
   match l, h with
   | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
 

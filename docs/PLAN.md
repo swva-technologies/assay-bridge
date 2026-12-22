@@ -1,6 +1,7 @@
 # Plan
 
-Status: **approved by Adam, 2026-12-22**. Milestones 0 to 7 are done; milestone 8 is next.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 to 8 are done; milestones 9 and 10
+wait for a public model.
 
 ## Summary
 
@@ -555,6 +556,37 @@ random generator, side channels, or the compiled binary (§ 1.3).
 them equal the model's; § 1.1 for the six SHA-2 sets. The random-oracle corollary stays limited to
 the SHAKE sets unless the model gains a bound for SHA-2.
 
+**Done, 2026-12-22.** What it found:
+
+- `Bridge.Sha2.sha256_eq` and `sha512_eq`: on every message of fewer than `2^32` bytes,
+  `libcrux-sha2`'s portable `sha256` and `sha512` return VCVio's digest. The crate converts the
+  length to a `u32` and panics on longer messages, so the hypothesis is the crate's own limit.
+  Translating the crate needed a source patch: HACL\*'s `unroll_for!` makes 64 or 80 copies of a
+  round, which exhaust Charon's stack, and Aeneas does not translate a loop inside a loop. The patch
+  writes the copies as loops and the inner loops as functions, with the same statements in the same
+  order. As for Keccak, every bit identity is proved without `bv_decide`.
+- `fips205` 0.5.0 computes HMAC and MGF1 itself, but its HMAC called RustCrypto's `sha2` hasher
+  directly, and `H_msg` copied the message into a fixed array of slices. The fork routes every call
+  through `sha2_256`, and in categories 3 and 5 also `sha2_512`, which hash a list of slices and a
+  list of message parts into an output buffer, and splits HMAC's padding and MGF1's blocks into
+  functions of their own. Only `sha2_256` and `sha2_512` are then modelled, as VCVio's SHA-256 and
+  SHA-512. The crate's tests pass with the change.
+- `Bridge/SlhDsa/Sha2.lean` proves that `hashers::sha2_cat_1` and `hashers::sha2_cat_3_5` compute
+  the model's `sha2Primitives`: the compressed address `ADRSc`, `F`, `H` and `T_l` with their
+  padding to the SHA-256 or SHA-512 block, `PRF`, `PRF_msg` through the crate's HMAC, and `H_msg`
+  through its MGF1. Two conditions appear, both true for every set: the model's checked `PRF` and
+  address key agree with the crate on the addresses of `InDomain`, as for SHAKE; and in categories
+  3 and 5 the crate's `T_l` always uses SHA-512, while the model uses SHA-256 for a list of one
+  node, so the lists must have more than one node (`len` and `k` are never 1).
+- The proofs of milestones 5 and 6 about byte strings, keys and the public functions used only
+  that the SHAKE bundle's seeds and nodes are byte vectors with the identity codec. They are now
+  stated for any such family (`Bridge.SlhDsa.ByteHashes`), and the SHA-2 sets reuse them:
+  `verify_sha2_128s`, `keygen_sha2_128s`, `sign_sha2_128s`, `hash_sign_sha2_128s`,
+  `hash_verify_sha2_128s` and their siblings (status **Proved for modelled SHA-256 and SHA-512**).
+- VCVio has no unforgeability bound for the SHA-2 sets, so milestone 7 has no counterpart here.
+- The step is about 5,600 lines: 2,700 for SHA-2, 1,200 for the crate's hash functions, 1,600 for
+  the statements of the six sets, and the rest for the shared shape. This is within the estimate.
+
 ### 9. LMS/HSS
 
 **Starts when** a public Assay model of LMS/HSS exists. Repeat the crate survey first: `hbs-lms` is the only crate found with
@@ -610,7 +642,8 @@ An end-to-end claim relies on all of the following.
 | Charon | MIR translated wrongly | § 7 |
 | Aeneas | A wrong functional translation. The method is proved on paper, the tool is not | § 7 |
 | Aeneas's Rust library models, and ours in `FunsExternal.lean` | A model that differs from Rust | Definitions only; review; differential tests |
-| `hashers::shake::shake256` in `fips205`, modelled as VCVio's SHAKE256 | RustCrypto's `sha3` computes something else | An explicit assumption of every theorem about `fips205`; the crate's own known-answer tests |
+| `hashers::shake::shake256` in `fips205`, modelled as VCVio's SHAKE256 | RustCrypto's `sha3` computes something else | An explicit assumption of every theorem about the SHAKE sets of `fips205`; the crate's own known-answer tests |
+| `sha2_256` and `sha2_512` in `fips205`'s `hashers::sha2_cat_1` and `sha2_cat_3_5`, modelled as VCVio's SHA-256 and SHA-512 | RustCrypto's `sha2` computes something else | An explicit assumption of every theorem about the SHA-2 sets of `fips205`; the crate's own known-answer tests |
 | Source and output patches | A patch that changes behaviour | Kept small, reasoned, offered upstream; the crate's tests |
 | rustc from MIR down, LLVM, linker, CPU | Miscompilation | None here |
 | One MIR for two compilers | Charon uses a pinned nightly, users another rustc | Differential tests with the stable compiler |
