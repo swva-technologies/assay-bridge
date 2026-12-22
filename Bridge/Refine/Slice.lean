@@ -1,6 +1,7 @@
 module
 
 public import Aeneas
+import all Aeneas.Std.Array.Core
 
 /-!
 # Reading and writing sub-slices
@@ -146,5 +147,77 @@ theorem slice_eq_map (l : List α) (a b : ℕ) (d : α) (hb : b ≤ l.length) :
   intro k h₁ h₂
   have hk : k < b - a := by simpa using h₂
   simp [List.slice, List.getD_eq_getElem?_getD, show a + k < l.length by omega]
+
+/-! ## Ranges of arrays and slices, by their entries -/
+
+/-- `&a[x..y]` for an array, inside the bounds. -/
+theorem array_index_range {n : Usize} (t : Array α n) (a b : Usize) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ n.val) :
+    ∃ s : Slice α, s.val = (t.val.drop a.val).take (b.val - a.val) ∧
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice α)) t ⟨a, b⟩ = ok s := by
+  refine ⟨Slice.from (t.to_slice.val.slice a.val b.val) (by scalar_tac), ?_, ?_⟩
+  · simp [List.slice]
+  · simp only [core.array.Array.index, core.ops.index.IndexSlice]
+    exact index_range t.to_slice a b hab (by simpa using hb)
+
+/-- `&a[x..]` for an array, inside the bounds. -/
+theorem array_index_from {n : Usize} (t : Array α n) (a : Usize) (ha : a.val ≤ n.val) :
+    ∃ s : Slice α, s.val = t.val.drop a.val ∧
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeFromUsizeSlice α)) t ⟨a⟩ = ok s := by
+  have h : a.val ≤ t.to_slice.length := by simpa using ha
+  refine ⟨t.to_slice.drop a, by simp [Slice.drop], ?_⟩
+  · simp only [core.array.Array.index, core.ops.index.IndexSlice, core.slice.index.Slice.index,
+      core.slice.index.SliceIndexRangeFromUsizeSlice.index]
+    rw [ite_eq_left h]
+
+/-- `&mut a[x..]` for an array, inside the bounds. -/
+theorem array_index_mut_from {n : Usize} (t : Array α n) (a : Usize) (ha : a.val ≤ n.val) :
+    ∃ s : Slice α, s.val = t.val.drop a.val ∧
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeFromUsizeSlice α)) t ⟨a⟩ =
+        ok (s, fun s' => Array.from (t.val.setSlice! a.val s'.val) (by simp)) := by
+  have h : a ≤ t.to_slice.length := by simpa using ha
+  refine ⟨t.to_slice.drop a, by simp [Slice.drop], ?_⟩
+  · simp only [core.array.Array.index_mut, core.ops.index.IndexMutSlice,
+      core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut]
+    rw [ite_eq_left h]
+    simp only [bind_tc_ok]
+    refine congrArg ok (Prod.ext rfl (funext fun s' => ?_))
+    apply Aeneas.Std.Array.ext
+    simp [Array.from_slice]
+
+/-- Writing `x` right after the prefix `p`. -/
+theorem setSlice!_append (p q x : List α) (h : x.length ≤ q.length) :
+    (p ++ q).setSlice! p.length x = p ++ x ++ q.drop x.length := by
+  have h1 : min x.length q.length = x.length := by omega
+  simp [List.setSlice!, List.drop_append, h1]
+
+/-! ## Copies -/
+
+/-- Cloning a list whose entries are copied unchanged. -/
+theorem list_clone_eq {f : α → Result α} (h : ∀ x, f x = ok x) (l : List α) :
+    List.clone f l = ok ⟨l, rfl⟩ := by
+  unfold List.clone
+  induction l with
+  | nil => rfl
+  | cons x l ih => simp [List.mapM_with_length, ih, h, pure]
+
+/-- `Clone` for an array whose entries are copied unchanged. -/
+theorem array_clone_eq {n : Usize} (inst : core.clone.Clone α) (h : ∀ x, inst.clone x = ok x)
+    (a : Array α n) : core.array.CloneArray.clone inst a = ok a := by
+  simp only [core.array.CloneArray.clone, Array.clone, list_clone_eq h, bind_tc_ok]
+  exact congrArg ok (Aeneas.Std.Array.ext _ _ (by simp))
+
+/-- `Clone` for `[u8; N]`. -/
+@[simp] theorem clone_bytes {n : Usize} (a : Array U8 n) :
+    core.array.CloneArray.clone core.clone.CloneU8 a = ok a :=
+  array_clone_eq _ (fun _ => rfl) a
+
+/-- `Clone` for `[[u8; N]; M]`. -/
+@[simp] theorem clone_nested_bytes {m n : Usize} (a : Array (Array U8 n) m) :
+    core.array.CloneArray.clone (core.clone.CloneArray n core.clone.CloneU8) a = ok a :=
+  array_clone_eq _ clone_bytes a
 
 end Bridge.Refine

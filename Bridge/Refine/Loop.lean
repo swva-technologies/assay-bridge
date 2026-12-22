@@ -1,13 +1,15 @@
 module
 
-public import Aeneas
+public import Bridge.Refine.Nat
 
 /-!
-# Loops over a range
+# Loops
 
 Aeneas translates `for i in a..b` into `loop` over a pair of the remaining range and the state.
 `loop_range_eq_foldl` turns such a loop into a `List.foldl` over the indices, once its body is
-known on one index.
+known on one index. `loop_of_states` covers every other shape: given the state before each
+iteration, it is enough to check one iteration and the exit. The iterators that occur as part of
+the state are evaluated by the lemmas at the end.
 -/
 
 @[expose] public section
@@ -80,5 +82,105 @@ theorem loop_range_eq_foldl {σ : Type u} {τ : Type v}
       ok (enc ((List.range' a.val (e.val - a.val)).foldl f t)) :=
   loop_range_eq_foldl_of_inv body enc f (fun _ => True) a e
     (fun i t _ hi _ => ⟨trivial, hcont i t hi⟩) hdone t trivial
+
+/-- **Loop rule for a known sequence of states.** If the body goes from state `s i` to state
+`s (i + 1)` for each `i < n`, and leaves the loop from state `s n` with result `r`, the loop started
+in `s 0` succeeds with `r`. -/
+theorem loop_of_states {σ : Type u} {β : Type v} (body : σ → Result (ControlFlow σ β))
+    (s : ℕ → σ) (n : ℕ) (r : β) (hcont : ∀ i < n, body (s i) = ok (cont (s (i + 1))))
+    (hdone : body (s n) = ok (done r)) : loop body (s 0) = ok r := by
+  suffices h : ∀ k ≤ n, loop body (s (n - k)) = ok r by simpa using h n le_rfl
+  intro k
+  induction k with
+  | zero => intro _; rw [loop, Nat.sub_zero, hdone]; simp
+  | succ k ih =>
+    intro hk
+    rw [loop, hcont _ (by omega), show n - (k + 1) + 1 = n - k by omega]
+    simpa using ih (by omega)
+
+/-! ## Iterators -/
+
+/-- `next` on a `u32` range that is not finished. -/
+theorem next_u32 {i e : ℕ} (h : i < e) (he : e < 2 ^ 32) :
+    core.iter.range.IteratorRange.next core.iter.range.StepU32 ⟨u32 i, u32 e⟩ =
+      ok (some (u32 i), ⟨u32 (i + 1), u32 e⟩) := by
+  have hi : (u32 i).val = i := u32_val (h.trans he)
+  have he' : (u32 e).val = e := u32_val he
+  have hmax : i < U32.max := by scalar_tac
+  have hs : UScalar.ofNatCore (ty := .U32) (i + 1) (by scalar_tac) = u32 (i + 1) :=
+    eq_u32 (by simp)
+  simp [core.iter.range.IteratorRange.next, core.iter.range.StepU32,
+    core.iter.range.UScalarStep, core.iter.range.UScalarStep.forward_checked,
+    core.cmp.impls.PartialOrdU32.lt, h, hi, he', hmax, hs]
+
+/-- `next` on a finished `u32` range. -/
+theorem next_u32_done (e : ℕ) :
+    core.iter.range.IteratorRange.next core.iter.range.StepU32 ⟨u32 e, u32 e⟩ =
+      ok (none, ⟨u32 e, u32 e⟩) := by
+  simp [core.iter.range.IteratorRange.next, core.iter.range.StepU32,
+    core.iter.range.UScalarStep, core.cmp.impls.PartialOrdU32.lt]
+
+/-- `next` on a `usize` range that is not finished. -/
+theorem next_usz {i e : ℕ} (h : i < e) (he : e < 2 ^ 32) :
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize ⟨usz i, usz e⟩ =
+      ok (some (usz i), ⟨usz (i + 1), usz e⟩) := by
+  have hi : (usz i).val = i := usz_val (h.trans he)
+  have he' : (usz e).val = e := usz_val he
+  obtain ⟨i', hi', hn⟩ := next_of_lt (usz i) (usz e) (by omega)
+  rw [hn, eq_usz hi', hi]
+
+/-- `next` on a finished `usize` range. -/
+theorem next_usz_done (e : ℕ) :
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize ⟨usz e, usz e⟩ =
+      ok (none, ⟨usz e, usz e⟩) :=
+  next_of_not_lt _ _ (lt_irrefl _)
+
+/-- `s.iter().take(n).next()` before the end: the entry at the position of the iterator. -/
+theorem take_next {α : Type u} (s : Slice α) (i n : ℕ) (d : α) (hi : i < s.val.length)
+    (hn : n + 1 < 2 ^ 32) :
+    core.iter.adapters.take.IteratorTake.next (core.iter.traits.iterator.IteratorSliceIter α)
+      ⟨⟨s, i⟩, usz (n + 1)⟩ = ok (some (s.val.getD i d), ⟨⟨s, i + 1⟩, usz n⟩) := by
+  have h1 : (usz (n + 1)).val = n + 1 := usz_val hn
+  have h2 : (usz (n + 1) - 1#usize : Result Std.Usize) = ok (usz n) := by
+    change UScalar.sub _ _ = _
+    have h0 : ¬ (usz (n + 1)).val < (1#usize).val := by rw [h1]; simp
+    rw [UScalar.sub, ite_eq_right h0, h1]
+    rfl
+  simp only [core.iter.adapters.take.IteratorTake.next, h1, h2,
+    core.slice.iter.IteratorSliceIter.next]
+  simp [List.getD_eq_getElem?_getD, hi]
+  rfl
+
+/-- `s.iter().take(n).next()` after `n` entries. -/
+theorem take_next_done {α : Type u} (s : Slice α) (i : ℕ) :
+    core.iter.adapters.take.IteratorTake.next (core.iter.traits.iterator.IteratorSliceIter α)
+      ⟨⟨s, i⟩, usz 0⟩ = ok (none, ⟨⟨s, i⟩, usz 0⟩) := by
+  have h1 : (usz 0).val = 0 := usz_val (by norm_num)
+  simp only [core.iter.adapters.take.IteratorTake.next, h1, ite_true]
+
+/-- How `next` on an `IterMut` at position `i` puts a new entry back. -/
+def putBack {α : Type u} (i : ℕ) (it : core.slice.iter.IterMut α) :
+    Option α → core.slice.iter.IterMut α
+  | none => it
+  | some x => { it with slice := it.slice.setAtNat i x }
+
+/-- `next` on an `IterMut` before the end: the entry, and the function that puts a new one. -/
+theorem iterMut_next {α : Type u} (s : Slice α) (i : ℕ) (d : α) (hi : i < s.val.length) :
+    core.slice.iter.IteratorIterMut.next ⟨s, i⟩ =
+      ok (some (s.val.getD i d), ⟨s, i + 1⟩, putBack i) := by
+  have h3 : i < s.len := by simpa using hi
+  have hx : s.val.getD i d = s.val[i] := by
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
+    rfl
+  simp only [core.slice.iter.IteratorIterMut.next, h3, ↓reduceDIte, hx]
+  refine congrArg ok (Prod.ext rfl (Prod.ext rfl ?_))
+  funext it x
+  cases x <;> rfl
+
+/-- `next` on an `IterMut` at the end. -/
+theorem iterMut_next_done {α : Type u} (s : Slice α) :
+    core.slice.iter.IteratorIterMut.next ⟨s, s.val.length⟩ =
+      ok (none, ⟨s, s.val.length⟩, fun it _ => it) := by
+  simp [core.slice.iter.IteratorIterMut.next]
 
 end Bridge.Refine
