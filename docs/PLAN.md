@@ -1,6 +1,6 @@
 # Plan
 
-Status: **approved by Adam, 2026-12-22**. Milestones 0 to 2 are done; milestone 3 is next.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 to 3 are done; milestone 4 is next.
 
 ## Summary
 
@@ -379,6 +379,22 @@ hand-written lemmas; elaboration time on long monadic bodies.
 SHA3-512, SHAKE128 and SHAKE256 return VCVio's bytes. The theorems are frozen in
 `scripts/HeadlineStatements.lean`, and `docs/API_SURFACE.md` records their status. **Risks:** absorption and
 squeezing at block boundaries, which is where provencrypt spent much of its proof.
+
+**Done, 2026-12-22.** What it found:
+
+- The theorems are `Bridge.Keccak.sha224_eq`, `sha256_eq`, `sha384_eq`, `sha512_eq`, `shake128_eq`
+  and `shake256_eq`. All six functions are covered, since they are instances of one theorem,
+  `keccak1_eq`, about the sponge at any rate that is a multiple of 8. The only hypothesis is the
+  digest length of the four SHA-3 functions.
+- The proof is about 1,400 lines, not 4,000–8,000. A quarter is about the model alone: VCVio's
+  sponge works byte by byte and the code word by word.
+- Block boundaries are cheap once both sides are functions of the byte index: a write to the
+  output is `Bridge.Refine.overwrite`, and consecutive writes join into one.
+- The proof covers the length arithmetic. The code uses wrapping operations for its indices, and
+  the proof shows that none of them wraps, for 32-bit and 64-bit `usize`.
+- Milestones 2 and 3 took about a seventh and a third of their lowest estimates, so the later
+  estimates are probably high too. They are revised after milestone 4, which shows what the
+  translated `fips205` looks like.
 
 ### 4. SLH-DSA translated and passing ACVP
 

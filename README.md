@@ -14,18 +14,18 @@ to the translated code.
 
 ## Status
 
-**The Keccak permutation of `libcrux-sha3` is proved.** On every state, the translated portable
-`keccakf1600` returns the same 25 lanes as VCVio's Keccak-f[1600]. The hash functions built on it
-are translated and pass NIST's test vectors, but are not proved yet.
+**SHA-3 and SHAKE of `libcrux-sha3` are proved.** For every message and every output length, the
+translated portable `sha224`, `sha256`, `sha384`, `sha512`, `shake128` and `shake256` return the
+same bytes as VCVio's SHA-3 and SHAKE, and never panic. The SHA-3 functions need a digest buffer of
+the right length; there are no other hypotheses.
 
 | Implementation | Covers | Status |
 |---|---|---|
-| `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | permutation proved; the hash functions are tested, and their proofs are next |
-| `fips205` | SLH-DSA (FIPS 205) | planned |
+| `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | proved, and tested on NIST's vectors |
+| `fips205` | SLH-DSA (FIPS 205) | next |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
-"Tested" means that the translation of the six one-shot functions (`sha224`, `sha256`, `sha384`,
-`sha512`, `shake128`, `shake256` of `libcrux_sha3::portable`) reproduces NIST's short, long and
+"Tested on NIST's vectors" means that the translation of the six functions also reproduces NIST's short, long and
 variable-output vectors and agrees with VCVio's Keccak on random inputs.
 
 The exact statements are in [`docs/API_SURFACE.md`](docs/API_SURFACE.md). The route, the milestones, the trusted base and the decisions are in

@@ -26,8 +26,8 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | Path | Content |
 |---|---|
 | `Bridge.lean`, `Bridge/` | Hand-written Lean. `Bridge/Implementations.lean` lists the pinned implementations as data |
-| `Bridge/Refine/` | The refinement layer: machine words, arrays and loops in general. Imports only Mathlib, Aeneas and itself (`scripts/check_layering.sh`) |
-| `Bridge/Keccak/` | The Keccak permutation: `State.lean` (the two forms of the state), `Round.lean` (a round lane by lane, equal to VCVio's), `Steps.lean` (each step of the code), `Permutation.lean` (the theorem) |
+| `Bridge/Refine/` | The refinement layer: machine words, arrays, byte order, slices and loops in general. Imports only Mathlib, Aeneas and itself (`scripts/check_layering.sh`) |
+| `Bridge/Keccak/` | Keccak, SHA-3 and SHAKE. The permutation: `State.lean` (the two forms of the state), `Round.lean` (a round lane by lane, equal to VCVio's), `Steps.lean` (each step of the code), `Permutation.lean` (the theorem). The sponge: `Sponge.lean` (the model's sponge block by block, without translated code), `Absorb.lean` and `Squeeze.lean` (the two phases of the code), `Hash.lean` (the theorems for the six functions) |
 | `Translated/` | Generated Lean, one directory per crate. Never edited by hand, except `FunsExternal.lean`, which is hand-written |
 | `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external functions Aeneas asks for |
 | `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies and keeps existing elan settings |
@@ -65,12 +65,15 @@ structure and the model's types:
    an encoded result. Evaluate straight-line code with `simp` and equations such as
    `Bridge.Refine.index_make`. Turn a `for` loop into a fold with
    `Bridge.Refine.loop_range_eq_foldl`, using `next_of_lt` and `next_of_not_lt` for the iterator.
+   If the body can fail on states that do not occur, such as a slice that is too short, use
+   `loop_range_eq_foldl_of_inv`. Describe a write to part of a buffer with `Bridge.Refine.overwrite`:
+   `overwrite_overwrite` joins consecutive writes.
 2. **The pure function equals the model.** This half mentions neither `Result` nor Aeneas's types.
 
 State results as an equation with `ok`, which says at once that the code does not panic, does not
 diverge, and returns that value. A definition of the model can only be unfolded if VCVio or
-Assay exposes its body; `VCVio.Algorithms.Keccak.round` and `f1600` are exposed, the step mappings
-on `Keccak.State` are not.
+Assay exposes its body; `VCVio.Algorithms.Keccak.round`, `f1600`, `absorb` and `squeezeXof` are
+exposed, the step mappings on `Keccak.State` are not.
 
 A headline theorem goes into `scripts/HeadlineStatements.lean` and `docs/API_SURFACE.md` in the
 pull request that proves it.

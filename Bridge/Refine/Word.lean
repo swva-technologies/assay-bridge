@@ -59,6 +59,41 @@ theorem rotate_left_ofUInt64 (x : UInt64) (n : Std.U32) (hn : n.val < 64) :
     apply BitVec.eq_of_toNat_eq
     simp [BitVec.rotateLeft_def, Nat.mod_eq_of_lt hn, hsub]
 
+/-- `wrapping_add` on `usize` does not wrap when the sum fits. -/
+theorem val_wrapping_add (a b : Std.Usize) (h : a.val + b.val ≤ Std.Usize.max) :
+    (Std.Usize.wrapping_add a b).val = a.val + b.val := by
+  have hsize : Std.Usize.max < Std.Usize.size := by scalar_tac
+  rw [Std.Usize.wrapping_add_val_eq]
+  exact Nat.mod_eq_of_lt (by simp; omega)
+
+/-- `wrapping_mul` on `usize` does not wrap when the product fits. -/
+theorem val_wrapping_mul (a b : Std.Usize) (h : a.val * b.val ≤ Std.Usize.max) :
+    (Std.Usize.wrapping_mul a b).val = a.val * b.val := by
+  have hsize : Std.Usize.max < Std.Usize.size := by scalar_tac
+  rw [Std.Usize.wrapping_mul_val_eq]
+  exact Nat.mod_eq_of_lt (by simp; omega)
+
+/-- `wrapping_sub` on `usize` does not wrap when the difference is not negative. -/
+theorem val_wrapping_sub (a b : Std.Usize) (h : b.val ≤ a.val) :
+    (Std.Usize.wrapping_sub a b).val = a.val - b.val := by
+  change (a.bv - b.bv).toNat = _
+  exact BitVec.toNat_sub_of_le h
+
+/-- Rust's `a / m` on `usize`. -/
+theorem div_eq (a m : Std.Usize) (hm : m.val ≠ 0) :
+    ∃ c : Std.Usize, c.val = a.val / m.val ∧ (a / m : Std.Result Std.Usize) = .ok c := by
+  have hbv : m.bv ≠ 0 := fun h0 => hm (by simp [Std.UScalar.val, h0])
+  refine ⟨⟨BitVec.udiv a.bv m.bv⟩, BitVec.toNat_udiv, ?_⟩
+  change Std.UScalar.div a m = _
+  simp only [Std.UScalar.div, bne_iff_ne, ne_eq, hbv, not_false_eq_true, ite_true]
+
+/-- Rust's `a % m` on `usize`. -/
+theorem mod_eq (a m : Std.Usize) (hm : m.val ≠ 0) :
+    ∃ c : Std.Usize, c.val = a.val % m.val ∧ (a % m : Std.Result Std.Usize) = .ok c := by
+  refine ⟨⟨BitVec.umod a.bv m.bv⟩, BitVec.toNat_umod, ?_⟩
+  change Std.UScalar.rem a m = _
+  simp only [Std.UScalar.rem, bne_iff_ne, ne_eq, hm, not_false_eq_true, ite_true]
+
 /-- Rust's `(i + c) % m` on `usize`, for a sum that cannot overflow on any supported target. -/
 theorem wrapping_add_mod (i c m : Std.Usize) (h : i.val + c.val < 2 ^ 32) (hm : m.val ≠ 0) :
     (Std.Usize.wrapping_add i c % m : Std.Result Std.Usize) =
