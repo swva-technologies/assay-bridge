@@ -39,3 +39,8 @@ lean_lib Translated where
 lean_exe translation_tests where
   root := `TranslationTests
   srcDir := "tests"
+
+/-- NIST's ACVP vectors for SLH-DSA on the translated code. -/
+lean_exe acvp_tests where
+  root := `AcvpTests
+  srcDir := "tests"

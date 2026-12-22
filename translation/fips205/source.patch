@@ -1,0 +1,879 @@
+Make the hash functions of each parameter set a trait, and rewrite six things Aeneas rejects.
+
+Aeneas does not translate function pointers, and `Hashers` was a structure of them. It is now a
+trait with the same seven functions, implemented once per parameter set. The other changes
+compute the same values in a form that Aeneas translates to Lean that compiles:
+
+* `h_msg` and `prf_msg` copied the borrowed parts of the message into an array of borrows. They
+  and the other SHAKE functions now pass two lists of parts to `shake256`.
+* `fors_sign` returned early from a nested loop. The inner loop is now `fors_auth_path`.
+* `wots_sign` zipped the message with a range. It now counts.
+* `serialize` and `deserialize` indexed nested arrays inside three levels of structures. Their
+  inner loops now iterate over the arrays.
+* `digest_len` passed a closure over borrowed pairs to `Iterator::find`. It is now a loop.
+* Three shifts by the literal `8`, an `i32`, are now by `8_u32`.
+
+The crate's own tests pass with this patch.
+
+diff --git a/src/fors.rs b/src/fors.rs
+index b852b38..59e3f06 100644
+--- a/src/fors.rs
++++ b/src/fors.rs
+@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
+ /// Output: n-byte FORS private-key value.
+ #[allow(clippy::similar_names)] // sk_seed and pk_seed
+ pub(crate) fn fors_sk_gen<const K: usize, const LEN: usize, const M: usize, const N: usize>(
+-    hashers: &Hashers<K, LEN, M, N>, sk_seed: &[u8], pk_seed: &[u8], adrs: &Adrs, idx: u32,
++    hashers: &impl Hashers<K, LEN, M, N>, sk_seed: &[u8], pk_seed: &[u8], adrs: &Adrs, idx: u32,
+ ) -> [u8; N] {
+     // 1: skADRS ← ADRS    ▷ Copy address to create key generation address
+     let mut sk_adrs = adrs.clone();
+@@ -26,7 +26,7 @@ pub(crate) fn fors_sk_gen<const K: usize, const LEN: usize, const M: usize, cons
+     sk_adrs.set_tree_index(idx);
+ 
+     // 5: return PRF(PK.seed, SK.seed, skADRS)
+-    (hashers.prf)(pk_seed, sk_seed, &sk_adrs)
++    hashers.prf(pk_seed, sk_seed, &sk_adrs)
+ }
+ 
+ 
+@@ -44,7 +44,8 @@ pub(crate) fn fors_node<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, sk_seed: &[u8], i: u32, z: u32, pk_seed: &[u8], adrs: &Adrs,
++    hashers: &impl Hashers<K, LEN, M, N>, sk_seed: &[u8], i: u32, z: u32, pk_seed: &[u8],
++    adrs: &Adrs,
+ ) -> Result<[u8; N], &'static str> {
+     let mut adrs = adrs.clone();
+ 
+@@ -65,7 +66,7 @@ pub(crate) fn fors_node<
+         adrs.set_tree_index(i);
+ 
+         // 5: node ← F(PK.seed, ADRS, sk)    ▷ then scrub the stack that the PRF and F used
+-        let node = (hashers.f)(pk_seed, &adrs, &sk[..]);
++        let node = hashers.f(pk_seed, &adrs, &sk[..]);
+         scrub_hash_stack();
+         node
+ 
+@@ -86,7 +87,7 @@ pub(crate) fn fors_node<
+         adrs.set_tree_index(i);
+ 
+         // 11: node ← H(PK.seed, ADRS, lnode ∥ rnode)
+-        (hashers.h)(pk_seed, &adrs, &lnode, &rnode)
++        hashers.h(pk_seed, &adrs, &lnode, &rnode)
+ 
+         // 12: end if
+     };
+@@ -96,6 +97,36 @@ pub(crate) fn fors_node<
+ }
+ 
+ 
++/// Steps 5 to 8 of Algorithm 16: the authentication path of leaf `idx` in FORS tree `i`.
++#[allow(clippy::similar_names, clippy::too_many_arguments)] // sk_seed and pk_seed
++fn fors_auth_path<
++    const A: usize,
++    const K: usize,
++    const LEN: usize,
++    const M: usize,
++    const N: usize,
++>(
++    hashers: &impl Hashers<K, LEN, M, N>, sk_seed: &[u8], i: u32, idx: u32, pk_seed: &[u8],
++    adrs: &Adrs, auth: &mut Auth<A, N>,
++) -> Result<(), &'static str> {
++    let a32 = u32::try_from(A).unwrap();
++
++    // 5: for j from 0 to a − 1 do    ▷ Compute auth path
++    for j in 0..a32 {
++        //
++        // 6: s ← indices[i]/2^j xor 1
++        let s = (idx >> j) ^ 1;
++
++        // 7: AUTH[j] ← fors_node(SK.seed, i · 2^{a−j} + s, j, PK.seed, ADRS)
++        auth.tree[j as usize] =
++            fors_node::<A, K, LEN, M, N>(hashers, sk_seed, (i << (a32 - j)) + s, j, pk_seed, adrs)?;
++
++        // 8: end for
++    }
++    Ok(())
++}
++
++
+ /// Algorithm 16: `fors_sign(md, SK.seed, PK.seed, ADRS)` on page 31.
+ /// Generates a FORS signature.
+ ///
+@@ -109,7 +140,7 @@ pub(crate) fn fors_sign<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, md: &[u8], sk_seed: &[u8], adrs: &Adrs, pk_seed: &[u8],
++    hashers: &impl Hashers<K, LEN, M, N>, md: &[u8], sk_seed: &[u8], adrs: &Adrs, pk_seed: &[u8],
+ ) -> Result<ForsSig<A, K, N>, &'static str> {
+     let (a32, k32) = (u32::try_from(A).unwrap(), u32::try_from(K).unwrap());
+ 
+@@ -136,24 +167,16 @@ pub(crate) fn fors_sign<
+             (i << a32) + indices[i as usize],
+         );
+ 
+-        // 5: for j from 0 to a − 1 do    ▷ Compute auth path
+-        for j in 0..a32 {
+-            //
+-            // 6: s ← indices[i]/2^j xor 1
+-            let s = (indices[i as usize] >> j) ^ 1;
+-
+-            // 7: AUTH[j] ← fors_node(SK.seed, i · 2^{a−j} + s, j, PK.seed, ADRS)
+-            sig_fors.auth[i as usize].tree[j as usize] = fors_node::<A, K, LEN, M, N>(
+-                hashers,
+-                sk_seed,
+-                (i << (a32 - j)) + s,
+-                j,
+-                pk_seed,
+-                adrs,
+-            )?;
+-
+-            // 8: end for
+-        }
++        // 5 to 8: compute the auth path
++        fors_auth_path::<A, K, LEN, M, N>(
++            hashers,
++            sk_seed,
++            i,
++            indices[i as usize],
++            pk_seed,
++            adrs,
++            &mut sig_fors.auth[i as usize],
++        )?;
+ 
+         // 9: SIG_FORS ← SIG_FORS ∥ AUTH
+         // built within inner loop above (step 7)
+@@ -179,7 +202,7 @@ pub(crate) fn fors_pk_from_sig<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, sig_fors: &ForsSig<A, K, N>, md: &[u8], pk_seed: &[u8],
++    hashers: &impl Hashers<K, LEN, M, N>, sig_fors: &ForsSig<A, K, N>, md: &[u8], pk_seed: &[u8],
+     adrs: &Adrs,
+ ) -> ForsPk<N> {
+     let (a32, k32) = (u32::try_from(A).unwrap(), u32::try_from(K).unwrap());
+@@ -203,7 +226,7 @@ pub(crate) fn fors_pk_from_sig<
+         adrs.set_tree_index((i << a32) + indices[i as usize]);
+ 
+         // 6: node[0] ← F(PK.seed, ADRS, sk)
+-        let mut node_0 = (hashers.f)(pk_seed, &adrs, &sk);
++        let mut node_0 = hashers.f(pk_seed, &adrs, &sk);
+ 
+         // 7: auth ← SIGFORS.getAUTH(i)    ▷ SIGFORS [(i · (a + 1) + 1) · n : (i + 1) · (a + 1) · n]
+         let auth = sig_fors.auth[i as usize].clone();
+@@ -222,7 +245,7 @@ pub(crate) fn fors_pk_from_sig<
+                 adrs.set_tree_index(tmp);
+ 
+                 // 12: node[1] ← H(PK.seed, ADRS, node[0] ∥ auth[j])
+-                (hashers.h)(pk_seed, &adrs, &node_0, &auth.tree[j as usize])
++                hashers.h(pk_seed, &adrs, &node_0, &auth.tree[j as usize])
+ 
+                 // 13: else
+             } else {
+@@ -232,7 +255,7 @@ pub(crate) fn fors_pk_from_sig<
+                 adrs.set_tree_index(tmp);
+ 
+                 // 15: node[1] ← H(PK.seed, ADRS, auth[j] ∥ node[0])
+-                (hashers.h)(pk_seed, &adrs, &auth.tree[j as usize], &node_0)
++                hashers.h(pk_seed, &adrs, &auth.tree[j as usize], &node_0)
+ 
+                 // 16: end if
+             };
+@@ -259,7 +282,7 @@ pub(crate) fn fors_pk_from_sig<
+     fors_pk_adrs.set_key_pair_address(adrs.get_key_pair_address());
+ 
+     // 24: pk ← Tk(PK.seed, forspkADRS, root)   ▷ compute the FORS public key
+-    let pk = (hashers.t_len)(pk_seed, &fors_pk_adrs, &root);
++    let pk = hashers.t_len(pk_seed, &fors_pk_adrs, &root);
+ 
+     // 25: return pk;
+     ForsPk { key: pk }
+diff --git a/src/hashers.rs b/src/hashers.rs
+index 7f77979..8632ee7 100644
+--- a/src/hashers.rs
++++ b/src/hashers.rs
+@@ -15,16 +15,15 @@ pub(crate) fn scrub_hash_stack() {
+ }
+ 
+ 
+-// Holds hasher function references; constructed by each security parameter set wrapper
+-#[allow(clippy::type_complexity)]
+-pub(crate) struct Hashers<const K: usize, const LEN: usize, const M: usize, const N: usize> {
+-    pub(crate) h_msg: fn(&[u8], &[u8], &[u8], &[&[u8]]) -> [u8; M],
+-    pub(crate) prf: fn(&[u8], &[u8], &Adrs) -> [u8; N],
+-    pub(crate) prf_msg: fn(&[u8], &[u8], &[&[u8]]) -> [u8; N],
+-    pub(crate) f: fn(&[u8], &Adrs, &[u8]) -> [u8; N],
+-    pub(crate) h: fn(&[u8], &Adrs, &[u8], &[u8]) -> [u8; N],
+-    pub(crate) t_l: fn(&[u8], &Adrs, &[[u8; N]; LEN]) -> [u8; N],
+-    pub(crate) t_len: fn(&[u8], &Adrs, &[[u8; N]; K]) -> [u8; N],
++// The hash functions of a parameter set (FIPS 205 §11); implemented by each wrapper in lib.rs
++pub(crate) trait Hashers<const K: usize, const LEN: usize, const M: usize, const N: usize> {
++    fn h_msg(&self, r: &[u8], pk_seed: &[u8], pk_root: &[u8], m: &[&[u8]]) -> [u8; M];
++    fn prf(&self, pk_seed: &[u8], sk_seed: &[u8], adrs: &Adrs) -> [u8; N];
++    fn prf_msg(&self, sk_prf: &[u8], opt_rand: &[u8], m: &[&[u8]]) -> [u8; N];
++    fn f(&self, pk_seed: &[u8], adrs: &Adrs, m1: &[u8]) -> [u8; N];
++    fn h(&self, pk_seed: &[u8], adrs: &Adrs, m1: &[u8], m2: &[u8]) -> [u8; N];
++    fn t_l(&self, pk_seed: &[u8], adrs: &Adrs, ml: &[[u8; N]; LEN]) -> [u8; N];
++    fn t_len(&self, pk_seed: &[u8], adrs: &Adrs, ml: &[[u8; N]; K]) -> [u8; N];
+ }
+ 
+ 
+@@ -42,11 +41,15 @@ pub(crate) mod shake {
+     use sha3::Shake256;
+ 
+ 
+-    fn shake256(input: &[&[u8]], out: &mut [u8]) {
++    // SHAKE256 of the concatenation of all parts of `head`, then all parts of `tail`
++    fn shake256<T: AsRef<[u8]>>(head: &[&[u8]], tail: &[T], out: &mut [u8]) {
+         let mut hasher = Shake256::default();
+-        for item in input {
++        for item in head {
+             hasher.update(item);
+         }
++        for item in tail {
++            hasher.update(item.as_ref());
++        }
+         let mut reader = hasher.finalize_xof();
+         reader.read(out);
+     }
+@@ -56,9 +59,7 @@ pub(crate) mod shake {
+         r: &[u8], pk_seed: &[u8], pk_root: &[u8], m: &[&[u8]],
+     ) -> [u8; M] {
+         let mut digest = [0u8; M];
+-        let mut inp = [r, pk_seed, pk_root, &[], &[], &[], &[], &[]];
+-        inp[3..3 + m.len()].copy_from_slice(m); // m can have up to 5 elements
+-        shake256(&inp, &mut digest);
++        shake256(&[r, pk_seed, pk_root], m, &mut digest);
+         digest
+     }
+ 
+@@ -66,48 +67,38 @@ pub(crate) mod shake {
+     #[allow(clippy::similar_names)] // pk_seed and sk_seed
+     pub(crate) fn prf<const N: usize>(pk_seed: &[u8], sk_seed: &[u8], adrs: &Adrs) -> [u8; N] {
+         let mut digest = [0u8; N];
+-        shake256(&[pk_seed, &adrs.to_32_bytes(), sk_seed], &mut digest); // Spec swaps order of last two params 557/997/1005
++        shake256(&[pk_seed, &adrs.to_32_bytes()], &[sk_seed], &mut digest); // Spec swaps order of last two params 557/997/1005
+         digest
+     }
+ 
+ 
+     pub(crate) fn prf_msg<const N: usize>(sk_prf: &[u8], opt_rand: &[u8], m: &[&[u8]]) -> [u8; N] {
+         let mut digest = [0u8; N];
+-        let mut inp = [sk_prf, opt_rand, &[], &[], &[], &[], &[]];
+-        inp[2..2 + m.len()].copy_from_slice(m); // m can have up to 5 elements
+-        shake256(&inp, &mut digest);
++        shake256(&[sk_prf, opt_rand], m, &mut digest);
+         digest
+     }
+ 
+ 
+     pub(crate) fn f<const N: usize>(pk_seed: &[u8], adrs: &Adrs, m1: &[u8]) -> [u8; N] {
+         let mut digest = [0u8; N];
+-        shake256(&[pk_seed, &adrs.to_32_bytes(), m1], &mut digest);
++        shake256(&[pk_seed, &adrs.to_32_bytes()], &[m1], &mut digest);
+         digest
+     }
+ 
+ 
+     pub(crate) fn h<const N: usize>(pk_seed: &[u8], adrs: &Adrs, m1: &[u8], m2: &[u8]) -> [u8; N] {
+         let mut digest = [0u8; N];
+-        shake256(&[pk_seed, &adrs.to_32_bytes(), m1, m2], &mut digest);
++        shake256(&[pk_seed, &adrs.to_32_bytes()], &[m1, m2], &mut digest);
+         digest
+     }
+ 
+ 
+-    // Perhaps there is a more elegant way to convert ml into list of bytes
+     pub(crate) fn t_l<const X: usize, const Y: usize>(
+         pk_seed: &[u8], adrs: &Adrs, ml: &[[u8; Y]; X],
+     ) -> [u8; Y] {
+-        let mut hasher = Shake256::default();
+-        hasher.update(pk_seed);
+-        hasher.update(&adrs.to_32_bytes());
+-        for item in ml {
+-            hasher.update(item);
+-        }
+-        let mut reader = hasher.finalize_xof();
+-        let mut result = [0u8; Y];
+-        reader.read(&mut result);
+-        result
++        let mut digest = [0u8; Y];
++        shake256(&[pk_seed, &adrs.to_32_bytes()], ml, &mut digest);
++        digest
+     }
+ }
+ 
+diff --git a/src/helpers.rs b/src/helpers.rs
+index f2c93e1..06ffc7f 100644
+--- a/src/helpers.rs
++++ b/src/helpers.rs
+@@ -30,7 +30,7 @@ pub(crate) fn to_int(x: &[u8], n: u32) -> u64 {
+     for item in x.iter().take(n as usize) {
+         //
+         // 3: total ← 256 · total + X[i]
+-        total = (total << 8) + u64::from(*item);
++        total = (total << 8_u32) + u64::from(*item);
+ 
+         // 4: end for
+     }
+@@ -60,7 +60,7 @@ pub(crate) fn to_byte(x: u32, n: u32) -> [u8; (crate::LEN2 * crate::LGW).div_cei
+         s[(n - 1 - i) as usize] = total.to_le_bytes()[0];
+ 
+         // 4: total ← total ≫ 8
+-        total >>= 8;
++        total >>= 8_u32;
+ 
+         // 5: end for
+     }
+@@ -96,7 +96,7 @@ pub(crate) fn base_2b(x: &[u8], b: u32, out_len: u32, baseb: &mut [u32]) {
+         while bits < b {
+             //
+             // 6: total ← (total ≪ 8) + X[in]
+-            total = (total << 8) + u32::from(x[inn]);
++            total = (total << 8_u32) + u32::from(x[inn]);
+ 
+             // 7: in ← in + 1
+             inn += 1;
+@@ -142,19 +142,18 @@ impl<
+         for k in 0..K {
+             out[start..(start + N)].copy_from_slice(&self.fors_sig.private_key_value[k]);
+             start += N;
+-            for a in 0..A {
+-                out[start..(start + N)].copy_from_slice(&self.fors_sig.auth[k].tree[a]);
++            for node in &self.fors_sig.auth[k].tree {
++                out[start..(start + N)].copy_from_slice(node);
+                 start += N;
+             }
+         }
+         for d in 0..D {
+-            for len in 0..LEN {
+-                out[start..(start + N)]
+-                    .copy_from_slice(&self.ht_sig.xmss_sigs[d].sig_wots.data[len]);
++            for block in &self.ht_sig.xmss_sigs[d].sig_wots.data {
++                out[start..(start + N)].copy_from_slice(block);
+                 start += N;
+             }
+-            for hp in 0..HP {
+-                out[start..(start + N)].copy_from_slice(&self.ht_sig.xmss_sigs[d].auth[hp]);
++            for node in &self.ht_sig.xmss_sigs[d].auth {
++                out[start..(start + N)].copy_from_slice(node);
+                 start += N;
+             }
+         }
+@@ -187,19 +186,18 @@ impl<
+         for k in 0..K {
+             output.fors_sig.private_key_value[k].copy_from_slice(&bytes[start..(start + N)]);
+             start += N;
+-            for a in 0..A {
+-                output.fors_sig.auth[k].tree[a].copy_from_slice(&bytes[start..(start + N)]);
++            for node in &mut output.fors_sig.auth[k].tree {
++                node.copy_from_slice(&bytes[start..(start + N)]);
+                 start += N;
+             }
+         }
+         for d in 0..D {
+-            for len in 0..LEN {
+-                output.ht_sig.xmss_sigs[d].sig_wots.data[len]
+-                    .copy_from_slice(&bytes[start..(start + N)]);
++            for block in &mut output.ht_sig.xmss_sigs[d].sig_wots.data {
++                block.copy_from_slice(&bytes[start..(start + N)]);
+                 start += N;
+             }
+-            for hp in 0..HP {
+-                output.ht_sig.xmss_sigs[d].auth[hp].copy_from_slice(&bytes[start..(start + N)]);
++            for node in &mut output.ht_sig.xmss_sigs[d].auth {
++                node.copy_from_slice(&bytes[start..(start + N)]);
+                 start += N;
+             }
+         }
+diff --git a/src/hypertree.rs b/src/hypertree.rs
+index 2d7ecce..a51ff0e 100644
+--- a/src/hypertree.rs
++++ b/src/hypertree.rs
+@@ -19,7 +19,7 @@ pub(crate) fn ht_sign<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, m: &[u8], sk_seed: &[u8], pk_seed: &[u8], idx_tree: u64,
++    hashers: &impl Hashers<K, LEN, M, N>, m: &[u8], sk_seed: &[u8], pk_seed: &[u8], idx_tree: u64,
+     idx_leaf: u32,
+ ) -> Result<HtSig<D, HP, LEN, N>, &'static str> {
+     let mut idx_tree = idx_tree;
+@@ -108,7 +108,7 @@ pub(crate) fn ht_verify<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, m: &[u8], sig_ht: &HtSig<D, HP, LEN, N>, pk_seed: &[u8],
++    hashers: &impl Hashers<K, LEN, M, N>, m: &[u8], sig_ht: &HtSig<D, HP, LEN, N>, pk_seed: &[u8],
+     idx_tree: u64, idx_leaf: u32, pk_root: &[u8; N],
+ ) -> bool {
+     let mut idx_tree = idx_tree;
+diff --git a/src/lib.rs b/src/lib.rs
+index bf3cd80..ab69660 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -135,11 +135,47 @@ macro_rules! functionality {
+     () => {
+         use crate::helpers::ensure;
+         use crate::traits::{KeyGen, SerDes, Signer, Verifier};
+-        use crate::types::{SlhDsaSig, SlhPrivateKey, SlhPublicKey};
++        use crate::types::{Adrs, SlhDsaSig, SlhPrivateKey, SlhPublicKey};
+         use rand_core::CryptoRngCore;
+         use zeroize::{Zeroize, ZeroizeOnDrop};
+ 
+ 
++        // ----- HASH FUNCTIONS -----
++
++        // The hash functions that the wrapper of this parameter set imports
++        struct HashSuite;
++
++        static HASHERS: HashSuite = HashSuite;
++
++        impl Hashers<K, LEN, M, N> for HashSuite {
++            fn h_msg(&self, r: &[u8], pk_seed: &[u8], pk_root: &[u8], m: &[&[u8]]) -> [u8; M] {
++                h_msg(r, pk_seed, pk_root, m)
++            }
++
++            fn prf(&self, pk_seed: &[u8], sk_seed: &[u8], adrs: &Adrs) -> [u8; N] {
++                prf(pk_seed, sk_seed, adrs)
++            }
++
++            fn prf_msg(&self, sk_prf: &[u8], opt_rand: &[u8], m: &[&[u8]]) -> [u8; N] {
++                prf_msg(sk_prf, opt_rand, m)
++            }
++
++            fn f(&self, pk_seed: &[u8], adrs: &Adrs, m1: &[u8]) -> [u8; N] { f(pk_seed, adrs, m1) }
++
++            fn h(&self, pk_seed: &[u8], adrs: &Adrs, m1: &[u8], m2: &[u8]) -> [u8; N] {
++                h(pk_seed, adrs, m1, m2)
++            }
++
++            fn t_l(&self, pk_seed: &[u8], adrs: &Adrs, ml: &[[u8; N]; LEN]) -> [u8; N] {
++                t_l(pk_seed, adrs, ml)
++            }
++
++            fn t_len(&self, pk_seed: &[u8], adrs: &Adrs, ml: &[[u8; N]; K]) -> [u8; N] {
++                t_l(pk_seed, adrs, ml)
++            }
++        }
++
++
+         // ----- 'EXTERNAL' DATA TYPES -----
+ 
+         /// Correctly sized private key specific to the target security parameter set. <br>
+@@ -581,9 +617,6 @@ pub mod slh_dsa_sha2_128s {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -631,9 +664,6 @@ pub mod slh_dsa_shake_128s {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -681,9 +711,6 @@ pub mod slh_dsa_sha2_128f {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -731,9 +758,6 @@ pub mod slh_dsa_shake_128f {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -781,9 +805,6 @@ pub mod slh_dsa_sha2_192s {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -831,9 +852,6 @@ pub mod slh_dsa_shake_192s {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -881,9 +899,6 @@ pub mod slh_dsa_sha2_192f {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -931,9 +946,6 @@ pub mod slh_dsa_shake_192f {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -981,9 +993,6 @@ pub mod slh_dsa_sha2_256s {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -1031,9 +1040,6 @@ pub mod slh_dsa_shake_256s {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -1081,9 +1087,6 @@ pub mod slh_dsa_sha2_256f {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+ 
+@@ -1131,8 +1134,5 @@ pub mod slh_dsa_shake_256f {
+     /// Length of private/secret key
+     pub const SK_LEN: usize = PK_LEN * 2;
+ 
+-    static HASHERS: Hashers<K, LEN, M, N> =
+-        Hashers::<K, LEN, M, N> { h_msg, prf, prf_msg, f, h, t_l, t_len: t_l };
+-
+     functionality!();
+ }
+diff --git a/src/slh.rs b/src/slh.rs
+index 6fef043..c88724d 100644
+--- a/src/slh.rs
++++ b/src/slh.rs
+@@ -21,7 +21,7 @@ pub(crate) fn slh_keygen_with_rng<
+     const M: usize,
+     const N: usize,
+ >(
+-    rng: &mut impl CryptoRngCore, hashers: &Hashers<K, LEN, M, N>,
++    rng: &mut impl CryptoRngCore, hashers: &impl Hashers<K, LEN, M, N>,
+ ) -> Result<(SlhPrivateKey<N>, SlhPublicKey<N>), &'static str> {
+     //
+     // SK.seed and SK.prf are wiped when they go out of scope, even on RNG failure (FIPS 205 §3.1)
+@@ -62,7 +62,7 @@ pub(crate) fn slh_keygen_internal<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, sk_seed: &[u8; N], sk_prf: &[u8; N], pk_seed: &[u8; N],
++    hashers: &impl Hashers<K, LEN, M, N>, sk_seed: &[u8; N], sk_prf: &[u8; N], pk_seed: &[u8; N],
+ ) -> (SlhPrivateKey<N>, SlhPublicKey<N>) {
+     let (d32, hp32) = (u32::try_from(D).unwrap(), u32::try_from(HP).unwrap());
+     //
+@@ -106,7 +106,7 @@ pub(crate) fn slh_sign_with_rng<
+     const M: usize,
+     const N: usize,
+ >(
+-    rng: &mut impl CryptoRngCore, hashers: &Hashers<K, LEN, M, N>, mp: &[&[u8]],
++    rng: &mut impl CryptoRngCore, hashers: &impl Hashers<K, LEN, M, N>, mp: &[&[u8]],
+     sk: &SlhPrivateKey<N>, hedged: bool,
+ ) -> Result<SlhDsaSig<A, D, HP, K, LEN, N>, &'static str> {
+     //
+@@ -156,7 +156,7 @@ pub(crate) fn slh_sign_internal<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, m: &[&[u8]], sk: &SlhPrivateKey<N>, opt_rand: &[u8; N],
++    hashers: &impl Hashers<K, LEN, M, N>, m: &[&[u8]], sk: &SlhPrivateKey<N>, opt_rand: &[u8; N],
+ ) -> Result<SlhDsaSig<A, D, HP, K, LEN, N>, &'static str> {
+     let (d32, h32) = (u32::try_from(D).unwrap(), u32::try_from(H).unwrap());
+     //
+@@ -167,7 +167,7 @@ pub(crate) fn slh_sign_internal<
+     // This is handled in the calling function
+ 
+     // 3: R ← PRF_msg(SK.prf, opt_rand, M)    ▷ Generate hedgedr
+-    let r = (hashers.prf_msg)(&sk.sk_prf, opt_rand, m);
++    let r = hashers.prf_msg(&sk.sk_prf, opt_rand, m);
+ 
+     // 4: SIG ← R
+     let mut sig = SlhDsaSig {
+@@ -185,7 +185,7 @@ pub(crate) fn slh_sign_internal<
+     };
+ 
+     // 5: digest ← H_msg(R, PK.seed, PK.root, M)    ▷ Compute message digest
+-    let digest = (hashers.h_msg)(&r, &sk.pk_seed, &sk.pk_root, m);
++    let digest = hashers.h_msg(&r, &sk.pk_seed, &sk.pk_root, m);
+ 
+     // 6: md ← digest[0 : ceil(k·a/8)]    ▷ first ceil(k·a/8) bytes
+     let index1 = (K * A).div_ceil(8);
+@@ -253,7 +253,7 @@ pub(crate) fn slh_verify<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, mp: &[&[u8]], sig: &SlhDsaSig<A, D, HP, K, LEN, N>,
++    hashers: &impl Hashers<K, LEN, M, N>, mp: &[&[u8]], sig: &SlhDsaSig<A, D, HP, K, LEN, N>,
+     pk: &SlhPublicKey<N>,
+ ) -> bool {
+     // 1: if |𝑐𝑡𝑥| > 255 then
+@@ -288,7 +288,7 @@ pub(crate) fn slh_verify_internal<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, m: &[&[u8]], sig: &SlhDsaSig<A, D, HP, K, LEN, N>,
++    hashers: &impl Hashers<K, LEN, M, N>, m: &[&[u8]], sig: &SlhDsaSig<A, D, HP, K, LEN, N>,
+     pk: &SlhPublicKey<N>,
+ ) -> bool {
+     let (d32, h32) = (u32::try_from(D).unwrap(), u32::try_from(H).unwrap());
+@@ -311,7 +311,7 @@ pub(crate) fn slh_verify_internal<
+     let sig_ht = &sig.ht_sig;
+ 
+     // 8: digest ← Hmsg(R, PK.seed, PK.root, M)    ▷ Compute message digest
+-    let digest = (hashers.h_msg)(r, &pk.pk_seed, &pk.pk_root, m);
++    let digest = hashers.h_msg(r, &pk.pk_seed, &pk.pk_root, m);
+ 
+     // 9: md ← digest[0 : ceil(k·a/8)]    ▷ first ceil(k·a/8) bytes
+     let index1 = (K * A).div_ceil(8);
+diff --git a/src/types.rs b/src/types.rs
+index 888a5ba..a9f82fb 100644
+--- a/src/types.rs
++++ b/src/types.rs
+@@ -58,24 +58,29 @@ pub mod pre_hash {
+ 
+     /// The digest length in bytes for each OID above. SHAKE128 and SHAKE256 output 256 and 512
+     /// bits, as in FIPS 205 Algorithm 23.
+-    const DIGEST_LENS: [(&[u8], usize); 12] = [
+-        (&SHA2_224, 28),
+-        (&SHA2_256, 32),
+-        (&SHA2_384, 48),
+-        (&SHA2_512, 64),
+-        (&SHA2_512_224, 28),
+-        (&SHA2_512_256, 32),
+-        (&SHA3_224, 28),
+-        (&SHA3_256, 32),
+-        (&SHA3_384, 48),
+-        (&SHA3_512, 64),
+-        (&SHAKE_128, 32),
+-        (&SHAKE_256, 64),
++    const DIGEST_LENS: [([u8; 11], usize); 12] = [
++        (SHA2_224, 28),
++        (SHA2_256, 32),
++        (SHA2_384, 48),
++        (SHA2_512, 64),
++        (SHA2_512_224, 28),
++        (SHA2_512_256, 32),
++        (SHA3_224, 28),
++        (SHA3_256, 32),
++        (SHA3_384, 48),
++        (SHA3_512, 64),
++        (SHAKE_128, 32),
++        (SHAKE_256, 64),
+     ];
+ 
+     /// The digest length in bytes for an OID in this module, or `None` for any other OID.
+     pub(crate) fn digest_len(oid: &[u8]) -> Option<usize> {
+-        DIGEST_LENS.iter().find(|(known, _)| *known == oid).map(|(_, len)| *len)
++        for (known, len) in &DIGEST_LENS {
++            if known[..] == *oid {
++                return Some(*len);
++            }
++        }
++        None
+     }
+ }
+ 
+diff --git a/src/wots.rs b/src/wots.rs
+index d8e70eb..1af60e7 100644
+--- a/src/wots.rs
++++ b/src/wots.rs
+@@ -14,7 +14,8 @@ use crate::types::{Adrs, WotsPk, WotsSig, WOTS_PK, WOTS_PRF};
+ /// Input: Input string `X`, start index `i`, number of steps `s`, public seed `PK.seed`, address `ADRS`. <br>
+ /// Output: Value of `F` iterated `s` times on `X`.
+ pub(crate) fn chain<const K: usize, const LEN: usize, const M: usize, const N: usize>(
+-    hashers: &Hashers<K, LEN, M, N>, cap_x: [u8; N], i: u32, s: u32, pk_seed: &[u8], adrs: &Adrs,
++    hashers: &impl Hashers<K, LEN, M, N>, cap_x: [u8; N], i: u32, s: u32, pk_seed: &[u8],
++    adrs: &Adrs,
+ ) -> [u8; N] {
+     debug_assert!(i + s < u32::MAX);
+     let mut adrs = adrs.clone();
+@@ -33,7 +34,7 @@ pub(crate) fn chain<const K: usize, const LEN: usize, const M: usize, const N: u
+         adrs.set_hash_address(j);
+ 
+         // 4: tmp ← F(PK.seed, ADRS, tmp)
+-        tmp = (hashers.f)(pk_seed, &adrs, &tmp);
++        tmp = hashers.f(pk_seed, &adrs, &tmp);
+ 
+         // 5: end for
+     }
+@@ -53,7 +54,7 @@ pub(crate) fn chain<const K: usize, const LEN: usize, const M: usize, const N: u
+ /// Output: WOTS+ public key `pk`.
+ #[allow(clippy::similar_names)] // pk_seed and sk_seed
+ pub(crate) fn wots_pkgen<const K: usize, const LEN: usize, const M: usize, const N: usize>(
+-    hashers: &Hashers<K, LEN, M, N>, sk_seed: &[u8], pk_seed: &[u8], adrs: &Adrs,
++    hashers: &impl Hashers<K, LEN, M, N>, sk_seed: &[u8], pk_seed: &[u8], adrs: &Adrs,
+ ) -> WotsPk<N> {
+     let len32 = u32::try_from(LEN).unwrap();
+     let mut adrs = adrs.clone();
+@@ -75,7 +76,7 @@ pub(crate) fn wots_pkgen<const K: usize, const LEN: usize, const M: usize, const
+         sk_adrs.set_chain_address(i);
+ 
+         // 6: sk ← PRF(PK.seed, SK.seed, skADRS)    ▷ Compute secret value for chain i
+-        let sk = (hashers.prf)(pk_seed, sk_seed, &sk_adrs);
++        let sk = hashers.prf(pk_seed, sk_seed, &sk_adrs);
+ 
+         // 7: ADRS.setChainAddress(i)
+         adrs.set_chain_address(i);
+@@ -96,7 +97,7 @@ pub(crate) fn wots_pkgen<const K: usize, const LEN: usize, const M: usize, const
+     wotspk_adrs.set_key_pair_address(adrs.get_key_pair_address());
+ 
+     // 13: pk ← Tlen (PK.seed, wotspkADRS, tmp)    ▷ Compress public key
+-    let pk = (hashers.t_l)(pk_seed, &wotspk_adrs, &tmp);
++    let pk = hashers.t_l(pk_seed, &wotspk_adrs, &tmp);
+ 
+     // 14: return pk
+     WotsPk(pk)
+@@ -110,7 +111,7 @@ pub(crate) fn wots_pkgen<const K: usize, const LEN: usize, const M: usize, const
+ /// Output: WOTS+ signature sig.
+ #[allow(clippy::similar_names)] // pk_seed and sk_seed
+ pub(crate) fn wots_sign<const K: usize, const LEN: usize, const M: usize, const N: usize>(
+-    hashers: &Hashers<K, LEN, M, N>, m: &[u8], sk_seed: &[u8], pk_seed: &[u8], adrs: &Adrs,
++    hashers: &impl Hashers<K, LEN, M, N>, m: &[u8], sk_seed: &[u8], pk_seed: &[u8], adrs: &Adrs,
+ ) -> WotsSig<LEN, N> {
+     let n32 = u32::try_from(N).unwrap();
+     let mut adrs = adrs.clone();
+@@ -153,19 +154,20 @@ pub(crate) fn wots_sign<const K: usize, const LEN: usize, const M: usize, const
+     sk_addrs.set_key_pair_address(adrs.get_key_pair_address());
+ 
+     // 11: for i from 0 to len − 1 do
+-    for (item, i) in msg.iter().zip(0u32..) {
++    let len32 = u32::try_from(LEN).unwrap();
++    for i in 0..len32 {
+         //
+         // 12: skADRS.setChainAddress(i)
+         sk_addrs.set_chain_address(i);
+ 
+         // 13: sk ← PRF(PK.seed, SK.seed, skADRS)    ▷ Compute secret value for chain i
+-        let sk = (hashers.prf)(pk_seed, sk_seed, &sk_addrs);
++        let sk = hashers.prf(pk_seed, sk_seed, &sk_addrs);
+ 
+         // 14: ADRS.setChainAddress(i)
+         adrs.set_chain_address(i);
+ 
+         // 15: sig[i] ← chain(sk, 0, msg[i], PK.seed, ADRS)    ▷ Compute signature value for chain i
+-        sig.data[i as usize] = chain(hashers, sk, 0, *item, pk_seed, &adrs);
++        sig.data[i as usize] = chain(hashers, sk, 0, msg[i as usize], pk_seed, &adrs);
+ 
+         // 16: end for
+     }
+@@ -181,7 +183,8 @@ pub(crate) fn wots_sign<const K: usize, const LEN: usize, const M: usize, const
+ /// Input: WOTS+ signature `sig`, message `M`, public seed `PK.seed`, address `ADRS`. <br>
+ /// Output: WOTS+ public key `pksig` derived from `sig`.
+ pub(crate) fn wots_pk_from_sig<const K: usize, const LEN: usize, const M: usize, const N: usize>(
+-    hashers: &Hashers<K, LEN, M, N>, sig: &WotsSig<LEN, N>, m: &[u8], pk_seed: &[u8], adrs: &Adrs,
++    hashers: &impl Hashers<K, LEN, M, N>, sig: &WotsSig<LEN, N>, m: &[u8], pk_seed: &[u8],
++    adrs: &Adrs,
+ ) -> WotsPk<N> {
+     let n32 = u32::try_from(N).unwrap();
+     let mut adrs = adrs.clone();
+@@ -244,7 +247,7 @@ pub(crate) fn wots_pk_from_sig<const K: usize, const LEN: usize, const M: usize,
+     wotspk_adrs.set_key_pair_address(adrs.get_key_pair_address());
+ 
+     // 15: pksig ← Tlen (PK.seed, wotspkADRS, tmp)
+-    let pk = (hashers.t_l)(pk_seed, &wotspk_adrs, &tmp);
++    let pk = hashers.t_l(pk_seed, &wotspk_adrs, &tmp);
+ 
+     // 16: return pksig
+     WotsPk(pk)
+diff --git a/src/xmss.rs b/src/xmss.rs
+index 680f4f0..b2471c7 100644
+--- a/src/xmss.rs
++++ b/src/xmss.rs
+@@ -18,7 +18,8 @@ pub(crate) fn xmss_node<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, sk_seed: &[u8], i: u32, z: u32, pk_seed: &[u8], adrs: &Adrs,
++    hashers: &impl Hashers<K, LEN, M, N>, sk_seed: &[u8], i: u32, z: u32, pk_seed: &[u8],
++    adrs: &Adrs,
+ ) -> [u8; N] {
+     let mut adrs = adrs.clone();
+ 
+@@ -59,7 +60,7 @@ pub(crate) fn xmss_node<
+         adrs.set_tree_index(i);
+ 
+         // 11: node ← H(PK.seed, ADRS, lnode ∥ rnode)
+-        (hashers.h)(pk_seed, &adrs, &lnode, &rnode)
++        hashers.h(pk_seed, &adrs, &lnode, &rnode)
+ 
+         // 12: end if
+     };
+@@ -83,7 +84,7 @@ pub(crate) fn xmss_sign<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, m: &[u8], sk_seed: &[u8], idx: u32, pk_seed: &[u8],
++    hashers: &impl Hashers<K, LEN, M, N>, m: &[u8], sk_seed: &[u8], idx: u32, pk_seed: &[u8],
+     adrs: &Adrs,
+ ) -> XmssSig<HP, LEN, N> {
+     let hp32 = u32::try_from(HP).unwrap();
+@@ -136,7 +137,7 @@ pub(crate) fn xmss_pk_from_sig<
+     const M: usize,
+     const N: usize,
+ >(
+-    hashers: &Hashers<K, LEN, M, N>, idx: u32, sig_xmss: &XmssSig<HP, LEN, N>, m: &[u8],
++    hashers: &impl Hashers<K, LEN, M, N>, idx: u32, sig_xmss: &XmssSig<HP, LEN, N>, m: &[u8],
+     pk_seed: &[u8], adrs: &Adrs,
+ ) -> [u8; N] {
+     let hp32 = u32::try_from(HP).unwrap();
+@@ -177,7 +178,7 @@ pub(crate) fn xmss_pk_from_sig<
+             adrs.set_tree_index(tmp);
+ 
+             // 12: node[1] ← H(PK.seed, ADRS, node[0] ∥ AUTH[k])
+-            (hashers.h)(pk_seed, &adrs, &node_0, &auth[k as usize])
++            hashers.h(pk_seed, &adrs, &node_0, &auth[k as usize])
+ 
+             // 13: else
+         } else {
+@@ -187,7 +188,7 @@ pub(crate) fn xmss_pk_from_sig<
+             adrs.set_tree_index(tmp);
+ 
+             // 15: node[1] ← H(PK.seed, ADRS, AUTH[k] ∥ node[0])
+-            (hashers.h)(pk_seed, &adrs, &auth[k as usize], &node_0)
++            hashers.h(pk_seed, &adrs, &auth[k as usize], &node_0)
+ 
+             // 16: end if
+         };

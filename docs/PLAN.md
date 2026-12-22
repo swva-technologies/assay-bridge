@@ -1,6 +1,6 @@
 # Plan
 
-Status: **approved by Adam, 2026-12-22**. Milestones 0 to 3 are done; milestone 4 is next.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 to 4 are done; milestone 5 is next.
 
 ## Summary
 
@@ -35,7 +35,8 @@ and the same for key generation, from its seeds, and for verification, whose res
 model's verdict on *every* byte string, including malformed ones.
 
 - The equation is in Aeneas's result monad. Equality with `.ok` therefore also says that the
-  function terminates and does not panic, overflow or index out of bounds.
+  function terminates and does not panic or index out of bounds. Integer overflow is separate:
+  see the last paragraph of § 8.
 - `InputsFit` holds only machine limits, such as a message length that fits in `usize`. It
   must be satisfiable and as weak as the code allows.
 - Randomness is an explicit argument. The wrapper that draws it from an RNG is covered
@@ -191,7 +192,11 @@ claims:
 - `fips205` on verified SHAKE: a theorem with no hash assumption, about a configuration that
   upstream would have to offer;
 - `fips205` as shipped: the same theorem, with "RustCrypto's `sha3` computes SHAKE256" as an
-  explicit hypothesis.
+  explicit assumption.
+
+Milestone 4 follows the second. With the patch, all SHAKE calls go through one function,
+`hashers::shake::shake256`, and only its body calls `sha3`. The translation leaves that function
+out, and `Translated/Fips205/FunsExternal.lean` defines it by VCVio's SHAKE256.
 
 ## 4. Architecture
 
@@ -205,7 +210,7 @@ Bridge/                 hand-written Lean
   SlhDsa/  …            one directory per scheme
 Translated/<Crate>/     generated Lean; never edited
   Types.lean  Funs.lean
-  FunsExternal.lean     hand-written models of external functions
+  TypesExternal.lean  FunsExternal.lean   hand-written models of external types and functions
 translation/
   tools.sh              the pinned translator
   <crate>/              pin, functions to translate, patches, external functions asked for
@@ -214,9 +219,9 @@ tests/                  tests that run the translated code
 ```
 
 `Translated` is a second Lake library. Generated files turn off the style linters they cannot
-satisfy themselves, so nothing is relaxed for `Bridge`. Both are roots of every gate. `FunsExternal.lean` is the one
-hand-written file under `Translated/`, because generated code imports it; it is part of the
-trusted base and is reviewed as such.
+satisfy themselves, so nothing is relaxed for `Bridge`. Both are roots of every gate. `TypesExternal.lean` and
+`FunsExternal.lean` are the only hand-written files under `Translated/`, because generated code
+imports them; they are part of the trusted base and are reviewed as such.
 
 ### 4.2 Generating and pinning
 
@@ -234,8 +239,10 @@ Two kinds of change are allowed. Each is a patch file that states its reason:
 - **`output.patch`**, only to repair Lean that does not compile. It is part of the trusted base
   and is dropped when Aeneas fixes the cause.
 
-Aeneas also writes a template listing the external functions it needs. The script commits it as
-`FunsExternal_Template.txt`, so a change in what must be modelled by hand shows up as a diff.
+Aeneas also writes templates listing the external types and functions it needs. The script commits
+them as `TypesExternal_Template.txt` and `FunsExternal_Template.txt`, so a change in what must be
+modelled by hand shows up as a diff. A crate's `OPAQUE` list names functions of its own that are
+left out of the translation and modelled by hand as well.
 
 ### 4.3 The no-diff check
 
@@ -314,10 +321,10 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 2 | Refinement layer and Keccak-f | 4,000–6,000 | 1 |
 | 3 | SHA-3 and SHAKE | 4,000–8,000 | 2 |
 | 4 | SLH-DSA translated and passing ACVP | 500–1,000 | 1 |
-| 5 | SLH-DSA verification, SHAKE | 8,000–12,000 | 3, 4 |
-| 6 | SLH-DSA key generation and signing, SHAKE | 6,000–10,000 | 5 |
+| 5 | SLH-DSA verification, SHAKE | 3,000–5,000 | 3, 4 |
+| 6 | SLH-DSA key generation and signing, SHAKE | 2,500–4,000 | 5 |
 | 7 | Security corollaries | 1,000–2,000 | 6 |
-| 8 | SHA-2 and the six SHA-2 sets | 8,000–12,000 | 6 |
+| 8 | SHA-2 and the six SHA-2 sets | 3,000–6,000 | 6 |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -406,6 +413,31 @@ SHAKE-128s pass, sampled if needed and with the sample stated; the crate's own t
 **Risks:** the maintainer declines the patch (question 2); interpreted signing at `128s` may be
 too slow for CI, in which case CI samples signing at `128f`.
 
+**Done, 2026-12-22, except the offer upstream**, which waits for Adam's agreement to the patch and
+the message. What it found:
+
+- All six SHAKE sets are translated, not only 128s, because the code is shared: five more sets add
+  about 3,000 generated lines. The translation covers every public function that takes its
+  randomness as an argument, including the pre-hash variants.
+- The source patch changes about 180 lines of the crate, twelve of them the same line in the twelve
+  parameter sets. Its header lists the changes and why each is needed. The crate's own tests pass
+  with it, for the SHA-2 sets too.
+- The output patch makes three repairs in nine places. None changes a result.
+- 3 external types and 19 external functions are modelled by hand. `shake256` is the one that
+  matters: it is the assumption that RustCrypto's `sha3` computes SHAKE256.
+- The translation returns NIST's bytes and verdicts on every test that was run. CI runs 277 of the
+  624 ACVP tests for the SHAKE sets: all 252 verification tests, one key-generation test per set,
+  one signing test from each of the 18 groups with a fast (`f`) set, and one signing test at 128s.
+  That takes about 2 minutes on 4 cores.
+- Aeneas's arrays are slow to compute with: a write to part of an array is quadratic in its length,
+  so writing out one 17,088-byte signature took more than five minutes. `Bridge/Refine/Compile.lean`
+  gives the compiler linear-time versions and proves them equal to the originals. A 128f
+  signature now takes about 4 seconds and a 128s signature a little over a minute.
+- **Estimates.** Milestones 2 and 3 took about two lines of Lean per line of Rust, not twelve.
+  Verification in `fips205` is about 500 lines of Rust but needs two things that SHA-3 did not:
+  addresses, and an intermediate form between loops and the model's recursive trees. The estimates
+  of milestones 5, 6 and 8 are therefore cut by about half, not to a sixth.
+
 ### 5. SLH-DSA verification, SHAKE
 
 The code is const-generic, so prove it for any valid parameters, then instantiate SHAKE-128s
@@ -468,7 +500,8 @@ Aeneas's output is executable, so each translation is tested before anyone prove
 anything about it. This finds wrong external models, wrong options and bad patches cheaply.
 
 1. **Official vectors**, with a panic or divergence counted as a failed test. Signature schemes
-   go through `Assay.Kat.Acvp` or `Assay.Kat.Runner`; the hash functions use NIST's CAVP files.
+   go through `Assay.Kat.Acvp` (`tests/AcvpTests.lean`) or `Assay.Kat.Runner`; the hash functions
+   use NIST's CAVP files.
 2. **Differential runs** for the schemes, through `Assay.Kat.Differential`, with the compiled crate as the
    reference process and the translation as the model, on random and modified inputs. A
    mismatch means the translation, or our model of the Rust library, is wrong.
@@ -488,6 +521,7 @@ An end-to-end claim relies on all of the following.
 | Charon | MIR translated wrongly | § 7 |
 | Aeneas | A wrong functional translation. The method is proved on paper, the tool is not | § 7 |
 | Aeneas's Rust library models, and ours in `FunsExternal.lean` | A model that differs from Rust | Definitions only; review; differential tests |
+| `hashers::shake::shake256` in `fips205`, modelled as VCVio's SHAKE256 | RustCrypto's `sha3` computes something else | An explicit assumption of every theorem about `fips205`; the crate's own known-answer tests |
 | Source and output patches | A patch that changes behaviour | Kept small, reasoned, offered upstream; the crate's tests |
 | rustc from MIR down, LLVM, linker, CPU | Miscompilation | None here |
 | One MIR for two compilers | Charon uses a pinned nightly, users another rustc | Differential tests with the stable compiler |
@@ -496,8 +530,12 @@ An end-to-end claim relies on all of the following.
 | The hash as a random oracle | The standard heuristic | Stated in every security corollary |
 | Computational assumptions | They may be false | Named in the model's theorems |
 
-Overflow needs no assumption: the translation treats it as failure, and the theorems show that
-it does not happen, so builds with and without overflow checks agree.
+**Overflow.** The crates are translated as `cargo build --release` compiles them. There `+`, `-` and
+`*` on integers wrap around, and so they do in the translation. The theorems therefore cover builds
+without overflow checks, which is Cargo's default for release builds. In a build with overflow
+checks, an operation that wraps panics instead, and a theorem about the result does not exclude
+that. The proofs of milestone 3 show for each index computation that it does not wrap, but no
+headline theorem states it.
 
 ## 9. Gates
 
@@ -516,7 +554,8 @@ Adam approved the plan with its recommendations on 2026-12-22:
 
 1. **SLH-DSA target.** `fips205` stays the target, although rust-pq and rind have verified their
    own implementations.
-2. **Upstream contact.** The patch is offered to the `fips205` maintainer at milestone 4. A fork
+2. **Upstream contact.** The patch is offered to the `fips205` maintainer after milestone 4, once
+   Adam has seen it and the message. A fork
    is considered only if it is declined.
 3. **Native proofs.** `bv_decide` stays banned.
 4. **LESS** stays unscheduled.

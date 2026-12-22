@@ -8,6 +8,7 @@
 # runs Charon and Aeneas, applies translation/<crate>/output.patch, and writes
 #   Translated/<Module>/{Types,Funs}.lean             the generated Lean
 #   translation/<crate>/FunsExternal_Template.txt     the external functions Aeneas asks for
+#   translation/<crate>/TypesExternal_Template.txt    the external types, if there are any
 # Every download is checked against a SHA-256 hash. Any error of the translator is fatal.
 # CI runs this script and fails if it changes a committed file.
 #
@@ -58,7 +59,7 @@ rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update 
 translate() {
   local crate="$1" dir="$root/translation/$1"
   local CRATE_NAME CRATE_VERSION CRATE_SHA256 LEAN_MODULE LEAN_NAMESPACE
-  local -a CARGO_FEATURES START_FROM
+  local -a CARGO_FEATURES START_FROM OPAQUE=()
   # shellcheck source=/dev/null
   source "$dir/crate.sh"
   grep -qF "\"$CRATE_SHA256\"" "$root/Bridge/Implementations.lean" \
@@ -74,13 +75,14 @@ translate() {
     patch -d "$src" -p1 --fuzz=0 --silent <"$dir/source.patch" || die "source.patch does not apply"
   fi
 
-  local -a start=()
+  local -a items=()
   local item
-  for item in "${START_FROM[@]}"; do start+=(--start-from "$item"); done
+  for item in "${START_FROM[@]}"; do items+=(--start-from "$item"); done
+  for item in "${OPAQUE[@]}"; do items+=(--opaque "$item"); done
   (
     cd "$src"
     export CARGO_TARGET_DIR="$work/$crate/target"
-    "$work/tools/charon" cargo --preset aeneas --error-on-warnings "${start[@]}" \
+    "$work/tools/charon" cargo --preset aeneas --error-on-warnings "${items[@]}" \
       --dest-file "$work/$crate/crate.llbc" -- \
       --release --locked --lib --target "$RUST_TARGET" "${CARGO_FEATURES[@]}"
   ) >"$work/$crate/charon.log" 2>&1 || { cat "$work/$crate/charon.log" >&2; die "Charon failed"; }
@@ -94,14 +96,18 @@ translate() {
   if [ -f "$dir/output.patch" ]; then
     patch -d "$out" -p1 --fuzz=0 --silent <"$dir/output.patch" || die "output.patch does not apply"
   fi
-  # Another set of files would need a decision on what is generated and what is hand-written.
-  local files
-  files="$(cd "$out/Translated/$LEAN_MODULE" && ls | sort | tr '\n' ' ')"
-  [ "$files" = "Funs.lean FunsExternal_Template.lean Types.lean " ] \
-    || die "unexpected generated files: $files"
+  # Any other file would need a decision on whether it is generated or hand-written.
+  local file
   mkdir -p "$root/Translated/$LEAN_MODULE"
-  cp "$out/Translated/$LEAN_MODULE/"{Types,Funs}.lean "$root/Translated/$LEAN_MODULE/"
-  cp "$out/Translated/$LEAN_MODULE/FunsExternal_Template.lean" "$dir/FunsExternal_Template.txt"
+  rm -f "$dir/"*_Template.txt
+  for file in "$out/Translated/$LEAN_MODULE/"*; do
+    case "$(basename "$file")" in
+      Types.lean | Funs.lean) cp "$file" "$root/Translated/$LEAN_MODULE/" ;;
+      TypesExternal_Template.lean | FunsExternal_Template.lean)
+        cp "$file" "$dir/$(basename "$file" .lean).txt" ;;
+      *) die "unexpected generated file: $file" ;;
+    esac
+  done
 }
 
 if [ "$#" -eq 0 ]; then
