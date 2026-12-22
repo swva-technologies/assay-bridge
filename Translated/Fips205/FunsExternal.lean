@@ -3,6 +3,7 @@ module
 public import Bridge.Refine.Compile
 public import Translated.Fips205.Types
 public import VCVio.Algorithms.Keccak
+public import VCVio.Algorithms.Sha2
 
 /-!
 # External functions of `fips205`
@@ -15,6 +16,9 @@ calls it, and `output.patch` removes it from the trait.
 
 * `hashers::shake::shake256` is the crate's only call into RustCrypto's `sha3`. Its definition
   here is the assumption that `sha3` 0.10 computes SHAKE256.
+* `hashers::sha2_cat_1::sha2_256`, `hashers::sha2_cat_3_5::sha2_256` and `sha2_512` are the crate's
+  only calls into RustCrypto's `sha2`. Their definitions here are the assumption that `sha2` 0.10
+  computes SHA-256 and SHA-512.
 * `zeroize` overwrites a value with zeros. As for `libcrux-sha3`, only the value left behind is
   modelled.
 * The others are from Rust's `core`.
@@ -43,6 +47,37 @@ def hashers.shake.shake256 {T : Type _} (AsRefInst : core.convert.AsRef T (Slice
     have h' : digest.data.toList.length = out.val.length := h
     rw [List.length_map, h']
     exact out.property))
+
+/-- The first `out.len()` bytes of `hash` of the parts of `head` and then those of `tail`,
+concatenated; a panic if `out` is longer than the digest, as `copy_from_slice` panics. -/
+def sha2Truncated (hash : ByteArray → ByteArray) {T : Type _}
+    (AsRefInst : core.convert.AsRef T (Slice U8)) (head : Slice (Slice U8)) (tail : Slice T)
+    (out : Slice U8) : Result (Slice U8) := do
+  let tail ← tail.val.mapM AsRefInst.as_ref
+  let input := (head.val ++ tail).foldl (fun b s => b ++ sliceBytes s) ByteArray.empty
+  let digest := (hash input).data.toList
+  if h : out.val.length ≤ digest.length then
+    ok (Slice.from ((digest.take out.val.length).map fun x => ⟨x.toBitVec⟩) (by
+      rw [List.length_map, List.length_take, Nat.min_eq_left h]
+      exact out.property))
+  else fail .panic
+
+/-- `fips205::hashers::sha2_cat_1::sha2_256`: fill `out` with the first bytes of SHA-256 of the
+parts of `head` and then those of `tail`, concatenated. -/
+def hashers.sha2_cat_1.sha2_256 {T : Type _} (AsRefInst : core.convert.AsRef T (Slice U8)) :
+    Slice (Slice U8) → Slice T → Slice U8 → Result (Slice U8) :=
+  sha2Truncated VCVio.Algorithms.Sha2.sha256 AsRefInst
+
+/-- `fips205::hashers::sha2_cat_3_5::sha2_256`: as `hashers.sha2_cat_1.sha2_256`. -/
+def hashers.sha2_cat_3_5.sha2_256 {T : Type _} (AsRefInst : core.convert.AsRef T (Slice U8)) :
+    Slice (Slice U8) → Slice T → Slice U8 → Result (Slice U8) :=
+  sha2Truncated VCVio.Algorithms.Sha2.sha256 AsRefInst
+
+/-- `fips205::hashers::sha2_cat_3_5::sha2_512`: fill `out` with the first bytes of SHA-512 of the
+parts of `head` and then those of `tail`, concatenated. -/
+def hashers.sha2_cat_3_5.sha2_512 {T : Type _} (AsRefInst : core.convert.AsRef T (Slice U8)) :
+    Slice (Slice U8) → Slice T → Slice U8 → Result (Slice U8) :=
+  sha2Truncated VCVio.Algorithms.Sha2.sha512 AsRefInst
 
 end fips205
 

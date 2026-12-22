@@ -28,7 +28,7 @@ in [`PLAN.md` § 8](PLAN.md#8-trusted-base-and-assumptions).
 
 ## `fips205` 0.5.0, SHAKE parameter sets
 
-Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...5f8d1013bcea5ba2a5c22d2cd163ff5daf959c92).
+Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...171a5bf1a536793b74294400f4d8b70a8e4fce8c).
 "Each set" is SLH-DSA-SHAKE-128s, 128f, 192s, 192f, 256s and
 256f. The tests run NIST's ACVP vectors for FIPS 205 on the translation, with VCVio's SHAKE256 as
 the hash function.

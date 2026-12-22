@@ -988,6 +988,597 @@ def hashers.shake.t_l
       s3
   ok (to_slice_mut_back s4)
 
+/-- [fips205::hashers::sha2_cat_1::mgf1_block]:
+    Source: 'src/hashers.rs', lines 130:4-134:5 -/
+def hashers.sha2_cat_1.mgf1_block
+  (r : Slice Std.U8) (pk_seed : Slice Std.U8) (digest : Array Std.U8 32#usize)
+  (counter : Std.U32) :
+  Result (Array Std.U8 32#usize)
+  := do
+  let block := Array.repeat 32#usize 0#u8
+  let s ← lift (Array.to_slice digest)
+  let s1 ← lift (Array.to_slice (Array.make 3#usize [ r, pk_seed, s ]))
+  let a ← lift (core.num.U32.to_be_bytes counter)
+  let s2 ← lift (Array.to_slice (Array.make 1#usize [ a ]))
+  let (s3, to_slice_mut_back) ← lift (Array.to_slice_mut block)
+  let s4 ←
+    hashers.sha2_cat_1.sha2_256 (Array.Insts.CoreConvertAsRefSlice Std.U8
+      4#usize) s1 s2 s3
+  ok (to_slice_mut_back s4)
+
+/-- [fips205::hashers::sha2_cat_1::mgf1]: loop body 0:
+    Source: 'src/hashers.rs', lines 142:8-148:9 -/
+@[rust_loop_body]
+def hashers.sha2_cat_1.mgf1_loop.body
+  {M : Std.Usize} (r : Slice Std.U8) (pk_seed : Slice Std.U8)
+  (digest : Array Std.U8 32#usize) (result : Array Std.U8 M)
+  (start : Std.Usize) (counter : Std.U32) :
+  Result (ControlFlow ((Array Std.U8 M) × Std.Usize × Std.U32) (Array Std.U8
+    M))
+  := do
+  if start < M
+  then
+    let tmp ← hashers.sha2_cat_1.mgf1_block r pk_seed digest counter
+    let i ← lift (Std.Usize.wrapping_sub M start)
+    let len ← core.cmp.min core.cmp.OrdUsize i 32#usize
+    let i1 ← lift (Std.Usize.wrapping_add start len)
+    let (s, index_mut_back) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) result
+        { start, «end» := i1 }
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) tmp
+        { start := 0#usize, «end» := len }
+    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+    let start1 ← lift (Std.Usize.wrapping_add start 32#usize)
+    let counter1 ← lift (Std.U32.wrapping_add counter 1#u32)
+    let result1 := index_mut_back s2
+    ok (cont (result1, start1, counter1))
+  else ok (done result)
+
+/-- [fips205::hashers::sha2_cat_1::mgf1]: loop 0:
+    Source: 'src/hashers.rs', lines 142:8-148:9 -/
+@[rust_loop]
+def hashers.sha2_cat_1.mgf1_loop
+  {M : Std.Usize} (r : Slice Std.U8) (pk_seed : Slice Std.U8)
+  (digest : Array Std.U8 32#usize) (result : Array Std.U8 M)
+  (start : Std.Usize) (counter : Std.U32) :
+  Result (Array Std.U8 M)
+  := do
+  loop
+    (fun (result1, start1, counter1) => hashers.sha2_cat_1.mgf1_loop.body r
+      pk_seed digest result1 start1 counter1)
+    (result, start, counter)
+
+/-- [fips205::hashers::sha2_cat_1::mgf1]:
+    Source: 'src/hashers.rs', lines 138:4-150:5 -/
+def hashers.sha2_cat_1.mgf1
+  (M : Std.Usize) (r : Slice Std.U8) (pk_seed : Slice Std.U8)
+  (digest : Array Std.U8 32#usize) :
+  Result (Array Std.U8 M)
+  := do
+  let result := Array.repeat M 0#u8
+  hashers.sha2_cat_1.mgf1_loop r pk_seed digest result 0#usize 0#u32
+
+/-- [fips205::hashers::sha2_cat_1::h_msg]:
+    Source: 'src/hashers.rs', lines 153:4-159:5 -/
+def hashers.sha2_cat_1.h_msg
+  (M : Std.Usize) (r : Slice Std.U8) (pk_seed : Slice Std.U8)
+  (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 M)
+  := do
+  let digest1 := Array.repeat 32#usize 0#u8
+  let s ← lift (Array.to_slice (Array.make 3#usize [ r, pk_seed, pk_root ]))
+  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut digest1)
+  let s2 ←
+    hashers.sha2_cat_1.sha2_256 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s m s1
+  let digest11 := to_slice_mut_back s2
+  hashers.sha2_cat_1.mgf1 M r pk_seed digest11
+
+/-- [fips205::helpers::{fips205::types::Adrs}::to_22_bytes]:
+    Source: 'src/helpers.rs', lines 266:4-276:5 -/
+def helpers.Adrs.to_22_bytes
+  (self : types.Adrs) : Result (Array Std.U8 22#usize) := do
+  let ret := Array.repeat 22#usize 0#u8
+  let i ← Array.index_usize self.f0 3#usize
+  let ret1 ← Array.update ret 0#usize i
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ret1
+      { start := 1#usize, «end» := 5#usize }
+  let s1 ← lift (Array.to_slice self.f2)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let ret2 := index_mut_back s2
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ret2
+      { start := 5#usize, «end» := 9#usize }
+  let s4 ← lift (Array.to_slice self.f3)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let i1 ← Array.index_usize self.f4 3#usize
+  let ret3 := index_mut_back1 s5
+  let ret4 ← Array.update ret3 9#usize i1
+  let (s6, index_mut_back2) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ret4
+      { start := 10#usize, «end» := 14#usize }
+  let s7 ← lift (Array.to_slice self.f5)
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let ret5 := index_mut_back2 s8
+  let (s9, index_mut_back3) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ret5
+      { start := 14#usize, «end» := 18#usize }
+  let s10 ← lift (Array.to_slice self.f6)
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  let ret6 := index_mut_back3 s11
+  let (s12, index_mut_back4) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ret6
+      { start := 18#usize, «end» := 22#usize }
+  let s13 ← lift (Array.to_slice self.f7)
+  let s14 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s12 s13
+  ok (index_mut_back4 s14)
+
+/-- [fips205::hashers::sha2_cat_1::prf]:
+    Source: 'src/hashers.rs', lines 163:4-168:5 -/
+def hashers.sha2_cat_1.prf
+  (N : Std.Usize) (pk_seed : Slice Std.U8) (sk_seed : Slice Std.U8)
+  (adrs : types.Adrs) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let zeros := Array.repeat 48#usize 0#u8
+  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
+      { start := 0#usize, «end» := i }
+  let a ← helpers.Adrs.to_22_bytes adrs
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← lift (Array.to_slice (Array.make 3#usize [ pk_seed, s, s1 ]))
+  let s3 ← lift (Array.to_slice (Array.make 1#usize [ sk_seed ]))
+  let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s5 ←
+    hashers.sha2_cat_1.sha2_256 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s2 s3 s4
+  ok (to_slice_mut_back s5)
+
+/-- [fips205::hashers::sha2_cat_1::hmac_pad]: loop body 0:
+    Source: 'src/hashers.rs', lines 175:8-177:9 -/
+@[rust_loop_body]
+def hashers.sha2_cat_1.hmac_pad_loop.body
+  (key : Slice Std.U8) (iter : core.ops.range.Range Std.Usize)
+  (padding : Array Std.U8 64#usize) :
+  Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U8
+    64#usize)) (Array Std.U8 64#usize))
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (done padding)
+  | some i =>
+    let i1 ← Slice.index_usize key i
+    let i2 ← Array.index_usize padding i
+    let i3 ← lift (i2 ^^^ i1)
+    let a ← Array.update padding i i3
+    ok (cont (iter1, a))
+
+/-- [fips205::hashers::sha2_cat_1::hmac_pad]: loop 0:
+    Source: 'src/hashers.rs', lines 175:8-177:9 -/
+@[rust_loop]
+def hashers.sha2_cat_1.hmac_pad_loop
+  (iter : core.ops.range.Range Std.Usize) (key : Slice Std.U8)
+  (padding : Array Std.U8 64#usize) :
+  Result (Array Std.U8 64#usize)
+  := do
+  loop
+    (fun (iter1, padding1) => hashers.sha2_cat_1.hmac_pad_loop.body key iter1
+      padding1)
+    (iter, padding)
+
+/-- [fips205::hashers::sha2_cat_1::hmac_pad]:
+    Source: 'src/hashers.rs', lines 173:4-179:5 -/
+def hashers.sha2_cat_1.hmac_pad
+  (key : Slice Std.U8) (c : Std.U8) : Result (Array Std.U8 64#usize) := do
+  let padding := Array.repeat 64#usize c
+  let i := Slice.len key
+  hashers.sha2_cat_1.hmac_pad_loop { start := 0#usize, «end» := i } key
+    padding
+
+/-- [fips205::hashers::sha2_cat_1::hmac_sha_256]:
+    Source: 'src/hashers.rs', lines 182:4-191:5 -/
+def hashers.sha2_cat_1.hmac_sha_256
+  (key : Slice Std.U8) (a0 : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 32#usize)
+  := do
+  let padding ← hashers.sha2_cat_1.hmac_pad key 54#u8
+  let inner := Array.repeat 32#usize 0#u8
+  let s ← lift (Array.to_slice padding)
+  let s1 ← lift (Array.to_slice (Array.make 2#usize [ s, a0 ]))
+  let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut inner)
+  let s3 ←
+    hashers.sha2_cat_1.sha2_256 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s1 m s2
+  let padding1 ← hashers.sha2_cat_1.hmac_pad key 92#u8
+  let digest := Array.repeat 32#usize 0#u8
+  let s4 ← lift (Array.to_slice padding1)
+  let s5 ← lift (Array.to_slice (Array.make 1#usize [ s4 ]))
+  let inner1 := to_slice_mut_back s3
+  let s6 ← lift (Array.to_slice (Array.make 1#usize [ inner1 ]))
+  let (s7, to_slice_mut_back1) ← lift (Array.to_slice_mut digest)
+  let s8 ←
+    hashers.sha2_cat_1.sha2_256 (Array.Insts.CoreConvertAsRefSlice Std.U8
+      32#usize) s5 s6 s7
+  let _ ←
+    Array.Insts.ZeroizeZeroize.zeroize (zeroize.Zeroize.Blanket
+      U8.Insts.ZeroizeDefaultIsZeroes) padding1
+  ok (to_slice_mut_back1 s8)
+
+/-- [fips205::hashers::sha2_cat_1::prf_msg]:
+    Source: 'src/hashers.rs', lines 194:4-199:5 -/
+def hashers.sha2_cat_1.prf_msg
+  (N : Std.Usize) (sk_prf : Slice Std.U8) (opt_rand : Slice Std.U8)
+  (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let full_digest ← hashers.sha2_cat_1.hmac_sha_256 sk_prf opt_rand m
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) full_digest
+      { start := 0#usize, «end» := N }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  ok (to_slice_mut_back s2)
+
+/-- [fips205::hashers::sha2_cat_1::f]:
+    Source: 'src/hashers.rs', lines 202:4-207:5 -/
+def hashers.sha2_cat_1.f
+  (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
+  (m1 : Slice Std.U8) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let zeros := Array.repeat 48#usize 0#u8
+  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
+      { start := 0#usize, «end» := i }
+  let a ← helpers.Adrs.to_22_bytes adrs
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← lift (Array.to_slice (Array.make 3#usize [ pk_seed, s, s1 ]))
+  let s3 ← lift (Array.to_slice (Array.make 1#usize [ m1 ]))
+  let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s5 ←
+    hashers.sha2_cat_1.sha2_256 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s2 s3 s4
+  ok (to_slice_mut_back s5)
+
+/-- [fips205::hashers::sha2_cat_1::h]:
+    Source: 'src/hashers.rs', lines 210:4-215:5 -/
+def hashers.sha2_cat_1.h
+  (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
+  (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let zeros := Array.repeat 48#usize 0#u8
+  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
+      { start := 0#usize, «end» := i }
+  let a ← helpers.Adrs.to_22_bytes adrs
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← lift (Array.to_slice (Array.make 3#usize [ pk_seed, s, s1 ]))
+  let s3 ← lift (Array.to_slice (Array.make 2#usize [ m1, m2 ]))
+  let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s5 ←
+    hashers.sha2_cat_1.sha2_256 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s2 s3 s4
+  ok (to_slice_mut_back s5)
+
+/-- [fips205::hashers::sha2_cat_1::t_l]:
+    Source: 'src/hashers.rs', lines 218:4-225:5 -/
+def hashers.sha2_cat_1.t_l
+  {LEN : Std.Usize} {N : Std.Usize} (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 N) LEN) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let zeros := Array.repeat 48#usize 0#u8
+  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
+      { start := 0#usize, «end» := i }
+  let a ← helpers.Adrs.to_22_bytes adrs
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← lift (Array.to_slice (Array.make 3#usize [ pk_seed, s, s1 ]))
+  let s3 ← lift (Array.to_slice ml)
+  let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s5 ←
+    hashers.sha2_cat_1.sha2_256 (Array.Insts.CoreConvertAsRefSlice Std.U8 N) s2
+      s3 s4
+  ok (to_slice_mut_back s5)
+
+/-- [fips205::hashers::sha2_cat_3_5::mgf1_block]:
+    Source: 'src/hashers.rs', lines 273:4-277:5 -/
+def hashers.sha2_cat_3_5.mgf1_block
+  (r : Slice Std.U8) (pk_seed : Slice Std.U8) (digest : Array Std.U8 64#usize)
+  (counter : Std.U32) :
+  Result (Array Std.U8 64#usize)
+  := do
+  let block := Array.repeat 64#usize 0#u8
+  let s ← lift (Array.to_slice digest)
+  let s1 ← lift (Array.to_slice (Array.make 3#usize [ r, pk_seed, s ]))
+  let a ← lift (core.num.U32.to_be_bytes counter)
+  let s2 ← lift (Array.to_slice (Array.make 1#usize [ a ]))
+  let (s3, to_slice_mut_back) ← lift (Array.to_slice_mut block)
+  let s4 ←
+    hashers.sha2_cat_3_5.sha2_512 (Array.Insts.CoreConvertAsRefSlice Std.U8
+      4#usize) s1 s2 s3
+  ok (to_slice_mut_back s4)
+
+/-- [fips205::hashers::sha2_cat_3_5::mgf1]: loop body 0:
+    Source: 'src/hashers.rs', lines 285:8-291:9 -/
+@[rust_loop_body]
+def hashers.sha2_cat_3_5.mgf1_loop.body
+  {M : Std.Usize} (r : Slice Std.U8) (pk_seed : Slice Std.U8)
+  (digest : Array Std.U8 64#usize) (result : Array Std.U8 M)
+  (start : Std.Usize) (counter : Std.U32) :
+  Result (ControlFlow ((Array Std.U8 M) × Std.Usize × Std.U32) (Array Std.U8
+    M))
+  := do
+  if start < M
+  then
+    let tmp ← hashers.sha2_cat_3_5.mgf1_block r pk_seed digest counter
+    let i ← lift (Std.Usize.wrapping_sub M start)
+    let len ← core.cmp.min core.cmp.OrdUsize i 64#usize
+    let i1 ← lift (Std.Usize.wrapping_add start len)
+    let (s, index_mut_back) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) result
+        { start, «end» := i1 }
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) tmp
+        { start := 0#usize, «end» := len }
+    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+    let start1 ← lift (Std.Usize.wrapping_add start 64#usize)
+    let counter1 ← lift (Std.U32.wrapping_add counter 1#u32)
+    let result1 := index_mut_back s2
+    ok (cont (result1, start1, counter1))
+  else ok (done result)
+
+/-- [fips205::hashers::sha2_cat_3_5::mgf1]: loop 0:
+    Source: 'src/hashers.rs', lines 285:8-291:9 -/
+@[rust_loop]
+def hashers.sha2_cat_3_5.mgf1_loop
+  {M : Std.Usize} (r : Slice Std.U8) (pk_seed : Slice Std.U8)
+  (digest : Array Std.U8 64#usize) (result : Array Std.U8 M)
+  (start : Std.Usize) (counter : Std.U32) :
+  Result (Array Std.U8 M)
+  := do
+  loop
+    (fun (result1, start1, counter1) => hashers.sha2_cat_3_5.mgf1_loop.body r
+      pk_seed digest result1 start1 counter1)
+    (result, start, counter)
+
+/-- [fips205::hashers::sha2_cat_3_5::mgf1]:
+    Source: 'src/hashers.rs', lines 281:4-293:5 -/
+def hashers.sha2_cat_3_5.mgf1
+  (M : Std.Usize) (r : Slice Std.U8) (pk_seed : Slice Std.U8)
+  (digest : Array Std.U8 64#usize) :
+  Result (Array Std.U8 M)
+  := do
+  let result := Array.repeat M 0#u8
+  hashers.sha2_cat_3_5.mgf1_loop r pk_seed digest result 0#usize 0#u32
+
+/-- [fips205::hashers::sha2_cat_3_5::h_msg]:
+    Source: 'src/hashers.rs', lines 296:4-302:5 -/
+def hashers.sha2_cat_3_5.h_msg
+  (M : Std.Usize) (r : Slice Std.U8) (pk_seed : Slice Std.U8)
+  (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 M)
+  := do
+  let digest1 := Array.repeat 64#usize 0#u8
+  let s ← lift (Array.to_slice (Array.make 3#usize [ r, pk_seed, pk_root ]))
+  let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut digest1)
+  let s2 ←
+    hashers.sha2_cat_3_5.sha2_512 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s m s1
+  let digest11 := to_slice_mut_back s2
+  hashers.sha2_cat_3_5.mgf1 M r pk_seed digest11
+
+/-- [fips205::hashers::sha2_cat_3_5::prf]:
+    Source: 'src/hashers.rs', lines 306:4-311:5 -/
+def hashers.sha2_cat_3_5.prf
+  (N : Std.Usize) (pk_seed : Slice Std.U8) (sk_seed : Slice Std.U8)
+  (adrs : types.Adrs) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let zeros := Array.repeat 40#usize 0#u8
+  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
+      { start := 0#usize, «end» := i }
+  let a ← helpers.Adrs.to_22_bytes adrs
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← lift (Array.to_slice (Array.make 3#usize [ pk_seed, s, s1 ]))
+  let s3 ← lift (Array.to_slice (Array.make 1#usize [ sk_seed ]))
+  let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s5 ←
+    hashers.sha2_cat_3_5.sha2_256 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s2 s3 s4
+  ok (to_slice_mut_back s5)
+
+/-- [fips205::hashers::sha2_cat_3_5::hmac_pad]: loop body 0:
+    Source: 'src/hashers.rs', lines 318:8-320:9 -/
+@[rust_loop_body]
+def hashers.sha2_cat_3_5.hmac_pad_loop.body
+  (key : Slice Std.U8) (iter : core.ops.range.Range Std.Usize)
+  (padding : Array Std.U8 128#usize) :
+  Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U8
+    128#usize)) (Array Std.U8 128#usize))
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (done padding)
+  | some i =>
+    let i1 ← Slice.index_usize key i
+    let i2 ← Array.index_usize padding i
+    let i3 ← lift (i2 ^^^ i1)
+    let a ← Array.update padding i i3
+    ok (cont (iter1, a))
+
+/-- [fips205::hashers::sha2_cat_3_5::hmac_pad]: loop 0:
+    Source: 'src/hashers.rs', lines 318:8-320:9 -/
+@[rust_loop]
+def hashers.sha2_cat_3_5.hmac_pad_loop
+  (iter : core.ops.range.Range Std.Usize) (key : Slice Std.U8)
+  (padding : Array Std.U8 128#usize) :
+  Result (Array Std.U8 128#usize)
+  := do
+  loop
+    (fun (iter1, padding1) => hashers.sha2_cat_3_5.hmac_pad_loop.body key iter1
+      padding1)
+    (iter, padding)
+
+/-- [fips205::hashers::sha2_cat_3_5::hmac_pad]:
+    Source: 'src/hashers.rs', lines 316:4-322:5 -/
+def hashers.sha2_cat_3_5.hmac_pad
+  (key : Slice Std.U8) (c : Std.U8) : Result (Array Std.U8 128#usize) := do
+  let padding := Array.repeat 128#usize c
+  let i := Slice.len key
+  hashers.sha2_cat_3_5.hmac_pad_loop { start := 0#usize, «end» := i } key
+    padding
+
+/-- [fips205::hashers::sha2_cat_3_5::hmac_sha_512]:
+    Source: 'src/hashers.rs', lines 325:4-334:5 -/
+def hashers.sha2_cat_3_5.hmac_sha_512
+  (key : Slice Std.U8) (a0 : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 64#usize)
+  := do
+  let padding ← hashers.sha2_cat_3_5.hmac_pad key 54#u8
+  let inner := Array.repeat 64#usize 0#u8
+  let s ← lift (Array.to_slice padding)
+  let s1 ← lift (Array.to_slice (Array.make 2#usize [ s, a0 ]))
+  let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut inner)
+  let s3 ←
+    hashers.sha2_cat_3_5.sha2_512 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s1 m s2
+  let padding1 ← hashers.sha2_cat_3_5.hmac_pad key 92#u8
+  let digest := Array.repeat 64#usize 0#u8
+  let s4 ← lift (Array.to_slice padding1)
+  let s5 ← lift (Array.to_slice (Array.make 1#usize [ s4 ]))
+  let inner1 := to_slice_mut_back s3
+  let s6 ← lift (Array.to_slice (Array.make 1#usize [ inner1 ]))
+  let (s7, to_slice_mut_back1) ← lift (Array.to_slice_mut digest)
+  let s8 ←
+    hashers.sha2_cat_3_5.sha2_512 (Array.Insts.CoreConvertAsRefSlice Std.U8
+      64#usize) s5 s6 s7
+  let _ ←
+    Array.Insts.ZeroizeZeroize.zeroize (zeroize.Zeroize.Blanket
+      U8.Insts.ZeroizeDefaultIsZeroes) padding1
+  ok (to_slice_mut_back1 s8)
+
+/-- [fips205::hashers::sha2_cat_3_5::prf_msg]:
+    Source: 'src/hashers.rs', lines 337:4-342:5 -/
+def hashers.sha2_cat_3_5.prf_msg
+  (N : Std.Usize) (sk_prf : Slice Std.U8) (opt_rand : Slice Std.U8)
+  (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let full_digest ← hashers.sha2_cat_3_5.hmac_sha_512 sk_prf opt_rand m
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) full_digest
+      { start := 0#usize, «end» := N }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  ok (to_slice_mut_back s2)
+
+/-- [fips205::hashers::sha2_cat_3_5::f]:
+    Source: 'src/hashers.rs', lines 345:4-350:5 -/
+def hashers.sha2_cat_3_5.f
+  (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
+  (m1 : Slice Std.U8) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let zeros := Array.repeat 40#usize 0#u8
+  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
+      { start := 0#usize, «end» := i }
+  let a ← helpers.Adrs.to_22_bytes adrs
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← lift (Array.to_slice (Array.make 3#usize [ pk_seed, s, s1 ]))
+  let s3 ← lift (Array.to_slice (Array.make 1#usize [ m1 ]))
+  let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s5 ←
+    hashers.sha2_cat_3_5.sha2_256 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s2 s3 s4
+  ok (to_slice_mut_back s5)
+
+/-- [fips205::hashers::sha2_cat_3_5::h]:
+    Source: 'src/hashers.rs', lines 353:4-358:5 -/
+def hashers.sha2_cat_3_5.h
+  (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
+  (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let zeros := Array.repeat 104#usize 0#u8
+  let i ← lift (Std.Usize.wrapping_sub 128#usize N)
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
+      { start := 0#usize, «end» := i }
+  let a ← helpers.Adrs.to_22_bytes adrs
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← lift (Array.to_slice (Array.make 3#usize [ pk_seed, s, s1 ]))
+  let s3 ← lift (Array.to_slice (Array.make 2#usize [ m1, m2 ]))
+  let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s5 ←
+    hashers.sha2_cat_3_5.sha2_512 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s2 s3 s4
+  ok (to_slice_mut_back s5)
+
+/-- [fips205::hashers::sha2_cat_3_5::t_l]:
+    Source: 'src/hashers.rs', lines 361:4-368:5 -/
+def hashers.sha2_cat_3_5.t_l
+  {LEN : Std.Usize} {N : Std.Usize} (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 N) LEN) :
+  Result (Array Std.U8 N)
+  := do
+  let digest := Array.repeat N 0#u8
+  let zeros := Array.repeat 104#usize 0#u8
+  let i ← lift (Std.Usize.wrapping_sub 128#usize N)
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
+      { start := 0#usize, «end» := i }
+  let a ← helpers.Adrs.to_22_bytes adrs
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← lift (Array.to_slice (Array.make 3#usize [ pk_seed, s, s1 ]))
+  let s3 ← lift (Array.to_slice ml)
+  let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut digest)
+  let s5 ←
+    hashers.sha2_cat_3_5.sha2_512 (Array.Insts.CoreConvertAsRefSlice Std.U8 N)
+      s2 s3 s4
+  ok (to_slice_mut_back s5)
+
 /-- [fips205::helpers::to_int]: loop body 0:
     Source: 'src/helpers.rs', lines 30:4-36:5 -/
 @[rust_loop_body]
@@ -3094,109 +3685,109 @@ def check_pre_hash
       ok (core.result.Result.Err (toStr
         "HashSLH-DSA.Sign: OID is not DER encoded"))
 
-/-- [fips205::slh_dsa_shake_128s::N]
-    Source: 'src/lib.rs', lines 649:4-649:28
+/-- [fips205::slh_dsa_sha2_128s::N]
+    Source: 'src/lib.rs', lines 602:4-602:28
     Visibility: public -/
-@[global_simps, irreducible] def slh_dsa_shake_128s.N : Std.Usize := 16#usize
+@[global_simps, irreducible] def slh_dsa_sha2_128s.N : Std.Usize := 16#usize
 
-/-- [fips205::slh_dsa_shake_128s::PK_LEN]
-    Source: 'src/lib.rs', lines 659:4-659:33
-    Visibility: public -/
-@[global_simps, irreducible]
-def slh_dsa_shake_128s.PK_LEN : Std.Usize := 32#usize
-
-/-- [fips205::slh_dsa_shake_128s::SK_LEN]
-    Source: 'src/lib.rs', lines 665:4-665:41
+/-- [fips205::slh_dsa_sha2_128s::PK_LEN]
+    Source: 'src/lib.rs', lines 612:4-612:33
     Visibility: public -/
 @[global_simps, irreducible]
-def slh_dsa_shake_128s.SK_LEN : Result Std.Usize :=
-  slh_dsa_shake_128s.PK_LEN * 2#usize
+def slh_dsa_sha2_128s.PK_LEN : Std.Usize := 32#usize
 
-/-- [fips205::slh_dsa_shake_128s::HASHERS]
-    Source: 'src/lib.rs', lines 148:8-148:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+/-- [fips205::slh_dsa_sha2_128s::SK_LEN]
+    Source: 'src/lib.rs', lines 618:4-618:41
+    Visibility: public -/
 @[global_simps, irreducible]
-def slh_dsa_shake_128s.HASHERS : slh_dsa_shake_128s.HashSuite := ()
+def slh_dsa_sha2_128s.SK_LEN : Result Std.Usize :=
+  slh_dsa_sha2_128s.PK_LEN * 2#usize
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::t_len]:
-    Source: 'src/lib.rs', lines 173:12-175:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
-def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_len
-  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+/-- [fips205::slh_dsa_sha2_128s::HASHERS]
+    Source: 'src/lib.rs', lines 148:8-148:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_128s.HASHERS : slh_dsa_sha2_128s.HashSuite := ()
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_sha2_128s::HashSuite}::t_len]:
+    Source: 'src/lib.rs', lines 173:12-175:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+def slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_len
+  (self : slh_dsa_sha2_128s.HashSuite) (pk_seed : Slice Std.U8)
   (adrs : types.Adrs) (ml : Array (Array Std.U8 16#usize) 14#usize) :
   Result (Array Std.U8 16#usize)
   := do
-  hashers.shake.t_l pk_seed adrs ml
+  hashers.sha2_cat_1.t_l pk_seed adrs ml
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::t_l]:
-    Source: 'src/lib.rs', lines 169:12-171:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
-def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_l
-  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_sha2_128s::HashSuite}::t_l]:
+    Source: 'src/lib.rs', lines 169:12-171:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+def slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_l
+  (self : slh_dsa_sha2_128s.HashSuite) (pk_seed : Slice Std.U8)
   (adrs : types.Adrs) (ml : Array (Array Std.U8 16#usize) 35#usize) :
   Result (Array Std.U8 16#usize)
   := do
-  hashers.shake.t_l pk_seed adrs ml
+  hashers.sha2_cat_1.t_l pk_seed adrs ml
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::h]:
-    Source: 'src/lib.rs', lines 165:12-167:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
-def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.h
-  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_sha2_128s::HashSuite}::h]:
+    Source: 'src/lib.rs', lines 165:12-167:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+def slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.h
+  (self : slh_dsa_sha2_128s.HashSuite) (pk_seed : Slice Std.U8)
   (adrs : types.Adrs) (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
   Result (Array Std.U8 16#usize)
   := do
-  hashers.shake.h 16#usize pk_seed adrs m1 m2
+  hashers.sha2_cat_1.h 16#usize pk_seed adrs m1 m2
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::f]:
-    Source: 'src/lib.rs', lines 163:12-163:99; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
-def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.f
-  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_sha2_128s::HashSuite}::f]:
+    Source: 'src/lib.rs', lines 163:12-163:99; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+def slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.f
+  (self : slh_dsa_sha2_128s.HashSuite) (pk_seed : Slice Std.U8)
   (adrs : types.Adrs) (m1 : Slice Std.U8) :
   Result (Array Std.U8 16#usize)
   := do
-  hashers.shake.f 16#usize pk_seed adrs m1
+  hashers.sha2_cat_1.f 16#usize pk_seed adrs m1
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::prf_msg]:
-    Source: 'src/lib.rs', lines 159:12-161:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
-def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf_msg
-  (self : slh_dsa_shake_128s.HashSuite) (sk_prf : Slice Std.U8)
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_sha2_128s::HashSuite}::prf_msg]:
+    Source: 'src/lib.rs', lines 159:12-161:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+def slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf_msg
+  (self : slh_dsa_sha2_128s.HashSuite) (sk_prf : Slice Std.U8)
   (opt_rand : Slice Std.U8) (m : Slice (Slice Std.U8)) :
   Result (Array Std.U8 16#usize)
   := do
-  hashers.shake.prf_msg 16#usize sk_prf opt_rand m
+  hashers.sha2_cat_1.prf_msg 16#usize sk_prf opt_rand m
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::prf]:
-    Source: 'src/lib.rs', lines 155:12-157:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
-def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf
-  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_sha2_128s::HashSuite}::prf]:
+    Source: 'src/lib.rs', lines 155:12-157:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+def slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf
+  (self : slh_dsa_sha2_128s.HashSuite) (pk_seed : Slice Std.U8)
   (sk_seed : Slice Std.U8) (adrs : types.Adrs) :
   Result (Array Std.U8 16#usize)
   := do
-  hashers.shake.prf 16#usize pk_seed sk_seed adrs
+  hashers.sha2_cat_1.prf 16#usize pk_seed sk_seed adrs
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::h_msg]:
-    Source: 'src/lib.rs', lines 151:12-153:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
-def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.h_msg
-  (self : slh_dsa_shake_128s.HashSuite) (r : Slice Std.U8)
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_sha2_128s::HashSuite}::h_msg]:
+    Source: 'src/lib.rs', lines 151:12-153:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+def slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.h_msg
+  (self : slh_dsa_sha2_128s.HashSuite) (r : Slice Std.U8)
   (pk_seed : Slice Std.U8) (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8))
   :
   Result (Array Std.U8 30#usize)
   := do
-  hashers.shake.h_msg 30#usize r pk_seed pk_root m
+  hashers.sha2_cat_1.h_msg 30#usize r pk_seed pk_root m
 
-/-- Trait implementation: [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}]
-    Source: 'src/lib.rs', lines 150:8-176:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+/-- Trait implementation: [fips205::slh_dsa_sha2_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_sha2_128s::HashSuite}]
+    Source: 'src/lib.rs', lines 150:8-176:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
 @[reducible]
-def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016 :
-  hashers.Hashers slh_dsa_shake_128s.HashSuite 14#usize 35#usize 30#usize
+def slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016 :
+  hashers.Hashers slh_dsa_sha2_128s.HashSuite 14#usize 35#usize 30#usize
   16#usize := {
   h_msg :=
-    slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.h_msg
-  prf := slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf
+    slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.h_msg
+  prf := slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf
   prf_msg :=
-    slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf_msg
-  f := slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.f
-  h := slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.h
-  t_l := slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_l
+    slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf_msg
+  f := slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.f
+  h := slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.h
+  t_l := slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_l
   t_len :=
-    slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_len
+    slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_len
 }
 
 /-- [fips205::types::{impl zeroize::Zeroize for fips205::types::SlhPrivateKey<N>}::zeroize]:
@@ -3228,12 +3819,12 @@ def types.SlhPrivateKey.Insts.ZeroizeZeroize (N : Std.Usize) : zeroize.Zeroize
   zeroize := types.SlhPrivateKey.Insts.ZeroizeZeroize.zeroize
 }
 
-/-- [fips205::slh_dsa_shake_128s::{impl core::ops::drop::Drop for fips205::slh_dsa_shake_128s::PrivateKey}::drop]:
-    Source: 'src/lib.rs', lines 183:33-183:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+/-- [fips205::slh_dsa_sha2_128s::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_128s::PrivateKey}::drop]:
+    Source: 'src/lib.rs', lines 183:33-183:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
     Visibility: public -/
-def slh_dsa_shake_128s.PrivateKey.Insts.CoreOpsDropDrop.drop
-  (self : slh_dsa_shake_128s.PrivateKey) :
-  Result slh_dsa_shake_128s.PrivateKey
+def slh_dsa_sha2_128s.PrivateKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_128s.PrivateKey) :
+  Result slh_dsa_sha2_128s.PrivateKey
   := do
   let __zeroize_field_0 ←
     zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
@@ -3288,12 +3879,12 @@ def types.SlhPublicKey.Insts.ZeroizeZeroize (N : Std.Usize) : zeroize.Zeroize
   zeroize := types.SlhPublicKey.Insts.ZeroizeZeroize.zeroize
 }
 
-/-- [fips205::slh_dsa_shake_128s::{impl core::ops::drop::Drop for fips205::slh_dsa_shake_128s::PublicKey}::drop]:
-    Source: 'src/lib.rs', lines 188:33-188:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+/-- [fips205::slh_dsa_sha2_128s::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_128s::PublicKey}::drop]:
+    Source: 'src/lib.rs', lines 188:33-188:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
     Visibility: public -/
-def slh_dsa_shake_128s.PublicKey.Insts.CoreOpsDropDrop.drop
-  (self : slh_dsa_shake_128s.PublicKey) :
-  Result slh_dsa_shake_128s.PublicKey
+def slh_dsa_sha2_128s.PublicKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_128s.PublicKey) :
+  Result slh_dsa_sha2_128s.PublicKey
   := do
   let __zeroize_field_0 ←
     zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
@@ -3531,53 +4122,52 @@ def slh.slh_keygen_with_rng
         (core.convert.FromSame Str) residual
     ok (r2, rng1)
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<16usize>, fips205::types::SlhPublicKey<16usize>),), (fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey)> for fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}::call_once]:
-    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey> for fips205::slh_dsa_sha2_128s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<16usize>, fips205::types::SlhPublicKey<16usize>),), (fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey)> for fips205::slh_dsa_sha2_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey> for fips205::slh_dsa_sha2_128s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
 def
-  slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
+  slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
   {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
   (c :
-  slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
-  T0)
+  slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
   (tupled_args : ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey
   16#usize))) :
-  Result (slh_dsa_shake_128s.PublicKey × slh_dsa_shake_128s.PrivateKey)
+  Result (slh_dsa_sha2_128s.PublicKey × slh_dsa_sha2_128s.PrivateKey)
   := do
   let (sk, pk) := tupled_args
   ok (pk, sk)
 
-/-- Trait implementation: [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<16usize>, fips205::types::SlhPublicKey<16usize>),), (fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey)> for fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}]
-    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+/-- Trait implementation: [fips205::slh_dsa_sha2_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey> for fips205::slh_dsa_sha2_128s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<16usize>, fips205::types::SlhPublicKey<16usize>),), (fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey)> for fips205::slh_dsa_sha2_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey> for fips205::slh_dsa_sha2_128s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
 @[reducible]
 def
-  slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
+  slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
   {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
   core.ops.function.FnOnce
-  (slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  (slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey 16#usize))
-  (slh_dsa_shake_128s.PublicKey × slh_dsa_shake_128s.PrivateKey) := {
+  (slh_dsa_sha2_128s.PublicKey × slh_dsa_sha2_128s.PrivateKey) := {
   call_once :=
-    slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
+    slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
     rand_coreCryptoRngCoreInst
 }
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng]:
-    Source: 'src/lib.rs', lines 291:12-296:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey> for fips205::slh_dsa_sha2_128s::KG}::try_keygen_with_rng]:
+    Source: 'src/lib.rs', lines 291:12-296:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
     Visibility: public -/
 def
-  slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+  slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
   {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
   (rng : T0) :
-  Result ((core.result.Result (slh_dsa_shake_128s.PublicKey ×
-    slh_dsa_shake_128s.PrivateKey) Str) × T0)
+  Result ((core.result.Result (slh_dsa_sha2_128s.PublicKey ×
+    slh_dsa_sha2_128s.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
     slh.slh_keygen_with_rng 7#usize 63#usize 9#usize rand_coreCryptoRngCoreInst
-      slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
-      slh_dsa_shake_128s.HASHERS
+      slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
+      slh_dsa_sha2_128s.HASHERS
   let r ←
     core.result.Result.map
-      (slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
+      (slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
       rand_coreCryptoRngCoreInst) res ()
   ok (r, rng1)
 
@@ -3654,18 +4244,18 @@ def traits.DummyRng.Insts.CoreOpsDropDrop.drop
       (zeroize.Zeroize.Blanket Usize.Insts.ZeroizeDefaultIsZeroes) self.i
   ok { data, i }
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::keygen_from_seed]:
-    Source: 'src/lib.rs', lines 300:12-306:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey> for fips205::slh_dsa_sha2_128s::KG}::keygen_from_seed]:
+    Source: 'src/lib.rs', lines 300:12-306:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
     Visibility: public -/
 def
-  slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+  slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
   {SN : Std.Usize} (sk_seed : Array Std.U8 SN) (sk_prf : Array Std.U8 SN)
   (pk_seed : Array Std.U8 SN) :
-  Result (slh_dsa_shake_128s.PublicKey × slh_dsa_shake_128s.PrivateKey)
+  Result (slh_dsa_sha2_128s.PublicKey × slh_dsa_sha2_128s.PrivateKey)
   := do
-  massert (SN = slh_dsa_shake_128s.N)
+  massert (SN = slh_dsa_sha2_128s.N)
   let (r, _) ←
-    slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+    slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
       (rand_core.CryptoRngCore.Blanket
       (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
       (traits.DummyRng.Insts.Rand_coreRngCore SN))
@@ -4000,6 +4590,648 @@ def slh.slh_sign_with_rng
     let r ← slh.slh_sign_internal A D H HP hashersHashersInst hashers mp sk a
     ok (r, rng)
 
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<12usize, 7usize, 9usize, 14usize, 35usize, 16usize>,), [u8; 7856usize]> for fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+def
+  slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 12#usize 7#usize 9#usize 14#usize 35#usize
+  16#usize) :
+  Result (Array Std.U8 7856#usize)
+  := do
+  helpers.SlhDsaSig.serialize 7856#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<12usize, 7usize, 9usize, 14usize, 35usize, 16usize>,), [u8; 7856usize]> for fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure
+  T0) (types.SlhDsaSig 12#usize 7#usize 9#usize 14#usize 35#usize 16#usize)
+  (Array Std.U8 7856#usize) := {
+  call_once :=
+    slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_sign_with_rng]:
+    Source: 'src/lib.rs', lines 315:12-324:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_128s.PrivateKey) (rng : T0) (m : Slice Std.U8)
+  (ctx : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 7856#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let s ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
+    let (sig, rng1) ←
+      slh.slh_sign_with_rng 12#usize 7#usize 63#usize 9#usize
+        rand_coreCryptoRngCoreInst
+        slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
+        slh_dsa_sha2_128s.HASHERS mp self hedged
+    let r ←
+      core.result.Result.map
+        (slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
+        rand_coreCryptoRngCoreInst) sig ()
+    ok (r, rng1)
+  else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<12usize, 7usize, 9usize, 14usize, 35usize, 16usize>,), [u8; 7856usize]> for fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+def
+  slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 12#usize 7#usize 9#usize 14#usize 35#usize
+  16#usize) :
+  Result (Array Std.U8 7856#usize)
+  := do
+  helpers.SlhDsaSig.serialize 7856#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<12usize, 7usize, 9usize, 14usize, 35usize, 16usize>,), [u8; 7856usize]> for fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure
+  T0) (types.SlhDsaSig 12#usize 7#usize 9#usize 14#usize 35#usize 16#usize)
+  (Array Std.U8 7856#usize) := {
+  call_once :=
+    slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_hash_sign_with_rng]:
+    Source: 'src/lib.rs', lines 327:12-340:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_128s.PrivateKey) (rng : T0) (hash : Slice Std.U8)
+  (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 7856#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let r ← check_pre_hash hash hash_oid
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let s ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
+      let (sig, rng1) ←
+        slh.slh_sign_with_rng 12#usize 7#usize 63#usize 9#usize
+          rand_coreCryptoRngCoreInst
+          slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
+          slh_dsa_sha2_128s.HASHERS mp self hedged
+      let r1 ←
+        core.result.Result.map
+          (slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
+          rand_coreCryptoRngCoreInst) sig ()
+      ok (r1, rng1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Array Std.U8 7856#usize) (core.convert.FromSame Str) residual
+      ok (r1, rng)
+  else
+    ok (core.result.Result.Err (toStr "HashSLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::get_public_key]:
+    Source: 'src/lib.rs', lines 343:12-345:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.get_public_key
+  (self : slh_dsa_sha2_128s.PrivateKey) :
+  Result slh_dsa_sha2_128s.PublicKey
+  := do
+  ok { pk_seed := self.pk_seed, pk_root := self.pk_root }
+
+/-- [fips205::slh::slh_verify_internal]:
+    Source: 'src/slh.rs', lines 281:0-354:1 -/
+def slh.slh_verify_internal
+  {T8 : Type _} {A : Std.Usize} {D : Std.Usize} (H : Std.Usize) {HP :
+  Std.Usize} {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
+  (hashersHashersInst : hashers.Hashers T8 K LEN M N) (hashers : T8)
+  (m : Slice (Slice Std.U8)) (sig : types.SlhDsaSig A D HP K LEN N)
+  (pk : types.SlhPublicKey N) :
+  Result Bool
+  := do
+  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from D
+  let d32 ←
+    core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
+      r
+  let r1 ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from H
+  let h32 ←
+    core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
+      r1
+  let adrs ← types.Adrs.Insts.CoreDefaultDefault.default
+  let s ← lift (Array.to_slice sig.randomness)
+  let s1 ← lift (Array.to_slice pk.pk_seed)
+  let s2 ← lift (Array.to_slice pk.pk_root)
+  let digest ← hashersHashersInst.h_msg hashers s s1 s2 m
+  let i ← lift (Std.Usize.wrapping_mul K A)
+  let index1 ← core.num.Usize.div_ceil i 8#usize
+  let md ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
+      { start := 0#usize, «end» := index1 }
+  let i1 ← H / D
+  let i2 ← lift (Std.Usize.wrapping_sub H i1)
+  let i3 ← core.num.Usize.div_ceil i2 8#usize
+  let index2 ← lift (Std.Usize.wrapping_add index1 i3)
+  let tmp_idx_tree ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
+      { start := index1, «end» := index2 }
+  let i4 ← lift (Std.Usize.wrapping_mul 8#usize D)
+  let i5 ← core.num.Usize.div_ceil H i4
+  let index3 ← lift (Std.Usize.wrapping_add index2 i5)
+  let tmp_idx_leaf ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
+      { start := index2, «end» := index3 }
+  let i6 ← h32 / d32
+  let i7 ← lift (Std.U32.wrapping_sub h32 i6)
+  let i8 ← core.num.U32.div_ceil i7 8#u32
+  let i9 ← helpers.to_int tmp_idx_tree i8
+  let i10 ← lift (Std.U32.wrapping_sub h32 i6)
+  let i11 ← lift (Std.U32.wrapping_sub 64#u32 i10)
+  let i12 ← lift (Std.U64.wrapping_shr core.num.U64.MAX i11)
+  let idx_tree ← lift (i9 &&& i12)
+  let i13 ← lift (Std.U32.wrapping_mul 8#u32 d32)
+  let i14 ← core.num.U32.div_ceil h32 i13
+  let i15 ← helpers.to_int tmp_idx_leaf i14
+  let i16 ← lift (Std.U32.wrapping_sub 64#u32 i6)
+  let i17 ← lift (Std.U64.wrapping_shr core.num.U64.MAX i16)
+  let idx_leaf ← lift (i15 &&& i17)
+  let adrs1 ← helpers.Adrs.set_tree_address adrs idx_tree
+  let adrs2 ← helpers.Adrs.set_type_and_clear adrs1 types.FORS_TREE
+  let r2 ← U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from idx_leaf
+  match r2 with
+  | core.result.Result.Ok idx_leaf_u32 =>
+    let adrs3 ← helpers.Adrs.set_key_pair_address adrs2 idx_leaf_u32
+    let s3 ← lift (Array.to_slice pk.pk_seed)
+    let pk_fors ←
+      fors.fors_pk_from_sig hashersHashersInst hashers sig.fors_sig md s3 adrs3
+    let s4 ← lift (Array.to_slice pk_fors.key)
+    let s5 ← lift (Array.to_slice pk.pk_seed)
+    hypertree.ht_verify hashersHashersInst hashers s4 sig.ht_sig s5 idx_tree
+      idx_leaf_u32 pk.pk_root
+  | core.result.Result.Err _ => ok false
+
+/-- [fips205::slh::slh_verify]:
+    Source: 'src/slh.rs', lines 246:0-272:1 -/
+def slh.slh_verify
+  {T8 : Type _} {A : Std.Usize} {D : Std.Usize} (H : Std.Usize) {HP :
+  Std.Usize} {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
+  (hashersHashersInst : hashers.Hashers T8 K LEN M N) (hashers : T8)
+  (mp : Slice (Slice Std.U8)) (sig : types.SlhDsaSig A D HP K LEN N)
+  (pk : types.SlhPublicKey N) :
+  Result Bool
+  := do
+  slh.slh_verify_internal H hashersHashersInst hashers mp sig pk
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Verifier<[u8; 7856usize]> for fips205::slh_dsa_sha2_128s::PublicKey}::verify]:
+    Source: 'src/lib.rs', lines 389:12-399:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
+    Visibility: public -/
+def slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify
+  (self : slh_dsa_sha2_128s.PublicKey) (m : Slice Std.U8)
+  (sig_bytes : Array Std.U8 7856#usize) (ctx : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let s ← lift (Array.to_slice sig_bytes)
+    let sig ←
+      helpers.SlhDsaSig.deserialize 12#usize 7#usize 9#usize 14#usize 35#usize
+        16#usize s
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s1, s2, ctx, m ]))
+    slh.slh_verify 63#usize
+      slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016
+      slh_dsa_sha2_128s.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Verifier<[u8; 7856usize]> for fips205::slh_dsa_sha2_128s::PublicKey}::hash_verify]:
+    Source: 'src/lib.rs', lines 402:12-413:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.hash_verify
+  (self : slh_dsa_sha2_128s.PublicKey) (hash : Slice Std.U8)
+  (sig_bytes : Array Std.U8 7856#usize) (ctx : Slice Std.U8)
+  (hash_oid : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let r ← check_pre_hash hash hash_oid
+    let b ← core.result.Result.is_err r
+    if b
+    then ok false
+    else
+      let s ← lift (Array.to_slice sig_bytes)
+      let sig ←
+        helpers.SlhDsaSig.deserialize 12#usize 7#usize 9#usize 14#usize
+          35#usize 16#usize s
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s1, s2, ctx, hash_oid, hash ]))
+      slh.slh_verify 63#usize
+        slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016
+        slh_dsa_sha2_128s.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::SerDes<[u8; 32usize]> for fips205::slh_dsa_sha2_128s::PublicKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 442:12-447:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
+    Visibility: public -/
+def slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+  (self : slh_dsa_sha2_128s.PublicKey) : Result (Array Std.U8 32#usize) := do
+  let out := Array.repeat 32#usize 0#u8
+  let i ← slh_dsa_sha2_128s.PK_LEN / 2#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
+      { start := 0#usize, «end» := i }
+  let s1 ← lift (Array.to_slice self.pk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let out1 := index_mut_back s2
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) out1
+      { start := i }
+  let s4 ← lift (Array.to_slice self.pk_root)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  ok (index_mut_back1 s5)
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::SerDes<[u8; 32usize]> for fips205::slh_dsa_sha2_128s::PublicKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 450:12-455:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+  (ba : Array Std.U8 32#usize) :
+  Result (core.result.Result slh_dsa_sha2_128s.PublicKey Str)
+  := do
+  let a := Array.repeat 16#usize 0#u8
+  let a1 := Array.repeat 16#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_128s.PK_LEN / 2#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) ba
+      { «end» := i }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let a2 := to_slice_mut_back s2
+  let a3 := to_slice_mut_back1 s5
+  ok (core.result.Result.Ok { pk_seed := a2, pk_root := a3 })
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::SerDes<[u8; 64usize]> for fips205::slh_dsa_sha2_128s::PrivateKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 463:12-470:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
+    Visibility: public -/
+def slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+  (self : slh_dsa_sha2_128s.PrivateKey) : Result (Array Std.U8 64#usize) := do
+  let bytes := Array.repeat 64#usize 0#u8
+  let i ← slh_dsa_sha2_128s.SK_LEN
+  let i1 ← i / 4#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes
+      { start := 0#usize, «end» := i1 }
+  let s1 ← lift (Array.to_slice self.sk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let bytes1 := index_mut_back s2
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes1
+      { start := i2, «end» := i3 }
+  let s4 ← lift (Array.to_slice self.sk_prf)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let bytes2 := index_mut_back1 s5
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let (s6, index_mut_back2) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes2
+      { start := i4, «end» := i6 }
+  let s7 ← lift (Array.to_slice self.pk_seed)
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let bytes3 := index_mut_back2 s8
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let (s9, index_mut_back3) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) bytes3
+      { start := i8 }
+  let s10 ← lift (Array.to_slice self.pk_root)
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  ok (index_mut_back3 s11)
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::SerDes<[u8; 64usize]> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 473:12-489:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+  (ba : Array Std.U8 64#usize) :
+  Result (core.result.Result slh_dsa_sha2_128s.PrivateKey Str)
+  := do
+  let a := Array.repeat 16#usize 0#u8
+  let a1 := Array.repeat 16#usize 0#u8
+  let a2 := Array.repeat 16#usize 0#u8
+  let a3 := Array.repeat 16#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_128s.SK_LEN
+  let i1 ← i / 4#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := 0#usize, «end» := i1 }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i2, «end» := i3 }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let s7 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i4, «end» := i6 }
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let s10 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i8 }
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  let a4 := to_slice_mut_back s2
+  let a5 := to_slice_mut_back1 s5
+  let a6 := to_slice_mut_back2 s8
+  let (sk_test, _) ←
+    slh.slh_keygen_internal 7#usize 63#usize 9#usize
+      slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016
+      slh_dsa_sha2_128s.HASHERS a4 a5 a6
+  let a7 := to_slice_mut_back3 s11
+  let b ←
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 sk_test.pk_root
+      a7
+  if b
+  then
+    ok (core.result.Result.Ok
+      { sk_seed := a4, sk_prf := a5, pk_seed := a6, pk_root := a7 })
+  else ok (core.result.Result.Err (toStr "Corrupted key"))
+
+/-- [fips205::slh_dsa_shake_128s::N]
+    Source: 'src/lib.rs', lines 649:4-649:28
+    Visibility: public -/
+@[global_simps, irreducible] def slh_dsa_shake_128s.N : Std.Usize := 16#usize
+
+/-- [fips205::slh_dsa_shake_128s::PK_LEN]
+    Source: 'src/lib.rs', lines 659:4-659:33
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_shake_128s.PK_LEN : Std.Usize := 32#usize
+
+/-- [fips205::slh_dsa_shake_128s::SK_LEN]
+    Source: 'src/lib.rs', lines 665:4-665:41
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_shake_128s.SK_LEN : Result Std.Usize :=
+  slh_dsa_shake_128s.PK_LEN * 2#usize
+
+/-- [fips205::slh_dsa_shake_128s::HASHERS]
+    Source: 'src/lib.rs', lines 148:8-148:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+@[global_simps, irreducible]
+def slh_dsa_shake_128s.HASHERS : slh_dsa_shake_128s.HashSuite := ()
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::t_len]:
+    Source: 'src/lib.rs', lines 173:12-175:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_len
+  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 16#usize) 14#usize) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.shake.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::t_l]:
+    Source: 'src/lib.rs', lines 169:12-171:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_l
+  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 16#usize) 35#usize) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.shake.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::h]:
+    Source: 'src/lib.rs', lines 165:12-167:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.h
+  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.shake.h 16#usize pk_seed adrs m1 m2
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::f]:
+    Source: 'src/lib.rs', lines 163:12-163:99; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.f
+  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.shake.f 16#usize pk_seed adrs m1
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::prf_msg]:
+    Source: 'src/lib.rs', lines 159:12-161:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf_msg
+  (self : slh_dsa_shake_128s.HashSuite) (sk_prf : Slice Std.U8)
+  (opt_rand : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.shake.prf_msg 16#usize sk_prf opt_rand m
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::prf]:
+    Source: 'src/lib.rs', lines 155:12-157:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf
+  (self : slh_dsa_shake_128s.HashSuite) (pk_seed : Slice Std.U8)
+  (sk_seed : Slice Std.U8) (adrs : types.Adrs) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.shake.prf 16#usize pk_seed sk_seed adrs
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}::h_msg]:
+    Source: 'src/lib.rs', lines 151:12-153:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.h_msg
+  (self : slh_dsa_shake_128s.HashSuite) (r : Slice Std.U8)
+  (pk_seed : Slice Std.U8) (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8))
+  :
+  Result (Array Std.U8 30#usize)
+  := do
+  hashers.shake.h_msg 30#usize r pk_seed pk_root m
+
+/-- Trait implementation: [fips205::slh_dsa_shake_128s::{impl fips205::hashers::Hashers<14usize, 35usize, 30usize, 16usize> for fips205::slh_dsa_shake_128s::HashSuite}]
+    Source: 'src/lib.rs', lines 150:8-176:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+@[reducible]
+def slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016 :
+  hashers.Hashers slh_dsa_shake_128s.HashSuite 14#usize 35#usize 30#usize
+  16#usize := {
+  h_msg :=
+    slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.h_msg
+  prf := slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf
+  prf_msg :=
+    slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.prf_msg
+  f := slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.f
+  h := slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.h
+  t_l := slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_l
+  t_len :=
+    slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016.t_len
+}
+
+/-- [fips205::slh_dsa_shake_128s::{impl core::ops::drop::Drop for fips205::slh_dsa_shake_128s::PrivateKey}::drop]:
+    Source: 'src/lib.rs', lines 183:33-183:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+    Visibility: public -/
+def slh_dsa_shake_128s.PrivateKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_shake_128s.PrivateKey) :
+  Result slh_dsa_shake_128s.PrivateKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPrivateKey.Insts.ZeroizeZeroize 16#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_shake_128s::{impl core::ops::drop::Drop for fips205::slh_dsa_shake_128s::PublicKey}::drop]:
+    Source: 'src/lib.rs', lines 188:33-188:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+    Visibility: public -/
+def slh_dsa_shake_128s.PublicKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_shake_128s.PublicKey) :
+  Result slh_dsa_shake_128s.PublicKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPublicKey.Insts.ZeroizeZeroize 16#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<16usize>, fips205::types::SlhPublicKey<16usize>),), (fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey)> for fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+def
+  slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  T0)
+  (tupled_args : ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey
+  16#usize))) :
+  Result (slh_dsa_shake_128s.PublicKey × slh_dsa_shake_128s.PrivateKey)
+  := do
+  let (sk, pk) := tupled_args
+  ok (pk, sk)
+
+/-- Trait implementation: [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<16usize>, fips205::types::SlhPublicKey<16usize>),), (fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey)> for fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+@[reducible]
+def
+  slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  T0) ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey 16#usize))
+  (slh_dsa_shake_128s.PublicKey × slh_dsa_shake_128s.PrivateKey) := {
+  call_once :=
+    slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng]:
+    Source: 'src/lib.rs', lines 291:12-296:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+    Visibility: public -/
+def
+  slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (rng : T0) :
+  Result ((core.result.Result (slh_dsa_shake_128s.PublicKey ×
+    slh_dsa_shake_128s.PrivateKey) Str) × T0)
+  := do
+  let (res, rng1) ←
+    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize rand_coreCryptoRngCoreInst
+      slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
+      slh_dsa_shake_128s.HASHERS
+  let r ←
+    core.result.Result.map
+      (slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
+      rand_coreCryptoRngCoreInst) res ()
+  ok (r, rng1)
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::keygen_from_seed]:
+    Source: 'src/lib.rs', lines 300:12-306:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+    Visibility: public -/
+def
+  slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+  {SN : Std.Usize} (sk_seed : Array Std.U8 SN) (sk_prf : Array Std.U8 SN)
+  (pk_seed : Array Std.U8 SN) :
+  Result (slh_dsa_shake_128s.PublicKey × slh_dsa_shake_128s.PrivateKey)
+  := do
+  massert (SN = slh_dsa_shake_128s.N)
+  let (r, _) ←
+    slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+      (rand_core.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
+      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
+      }
+  core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
+    (toStr "rng will not fail")
+
 /-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_shake_128s::PublicKey> for fips205::slh_dsa_shake_128s::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<12usize, 7usize, 9usize, 14usize, 35usize, 16usize>,), [u8; 7856usize]> for fips205::slh_dsa_shake_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_shake_128s::PublicKey> for fips205::slh_dsa_shake_128s::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}::call_once]:
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
 def
@@ -4141,91 +5373,6 @@ def
   Result slh_dsa_shake_128s.PublicKey
   := do
   ok { pk_seed := self.pk_seed, pk_root := self.pk_root }
-
-/-- [fips205::slh::slh_verify_internal]:
-    Source: 'src/slh.rs', lines 281:0-354:1 -/
-def slh.slh_verify_internal
-  {T8 : Type _} {A : Std.Usize} {D : Std.Usize} (H : Std.Usize) {HP :
-  Std.Usize} {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
-  (hashersHashersInst : hashers.Hashers T8 K LEN M N) (hashers : T8)
-  (m : Slice (Slice Std.U8)) (sig : types.SlhDsaSig A D HP K LEN N)
-  (pk : types.SlhPublicKey N) :
-  Result Bool
-  := do
-  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from D
-  let d32 ←
-    core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
-      r
-  let r1 ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from H
-  let h32 ←
-    core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
-      r1
-  let adrs ← types.Adrs.Insts.CoreDefaultDefault.default
-  let s ← lift (Array.to_slice sig.randomness)
-  let s1 ← lift (Array.to_slice pk.pk_seed)
-  let s2 ← lift (Array.to_slice pk.pk_root)
-  let digest ← hashersHashersInst.h_msg hashers s s1 s2 m
-  let i ← lift (Std.Usize.wrapping_mul K A)
-  let index1 ← core.num.Usize.div_ceil i 8#usize
-  let md ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
-      { start := 0#usize, «end» := index1 }
-  let i1 ← H / D
-  let i2 ← lift (Std.Usize.wrapping_sub H i1)
-  let i3 ← core.num.Usize.div_ceil i2 8#usize
-  let index2 ← lift (Std.Usize.wrapping_add index1 i3)
-  let tmp_idx_tree ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
-      { start := index1, «end» := index2 }
-  let i4 ← lift (Std.Usize.wrapping_mul 8#usize D)
-  let i5 ← core.num.Usize.div_ceil H i4
-  let index3 ← lift (Std.Usize.wrapping_add index2 i5)
-  let tmp_idx_leaf ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
-      { start := index2, «end» := index3 }
-  let i6 ← h32 / d32
-  let i7 ← lift (Std.U32.wrapping_sub h32 i6)
-  let i8 ← core.num.U32.div_ceil i7 8#u32
-  let i9 ← helpers.to_int tmp_idx_tree i8
-  let i10 ← lift (Std.U32.wrapping_sub h32 i6)
-  let i11 ← lift (Std.U32.wrapping_sub 64#u32 i10)
-  let i12 ← lift (Std.U64.wrapping_shr core.num.U64.MAX i11)
-  let idx_tree ← lift (i9 &&& i12)
-  let i13 ← lift (Std.U32.wrapping_mul 8#u32 d32)
-  let i14 ← core.num.U32.div_ceil h32 i13
-  let i15 ← helpers.to_int tmp_idx_leaf i14
-  let i16 ← lift (Std.U32.wrapping_sub 64#u32 i6)
-  let i17 ← lift (Std.U64.wrapping_shr core.num.U64.MAX i16)
-  let idx_leaf ← lift (i15 &&& i17)
-  let adrs1 ← helpers.Adrs.set_tree_address adrs idx_tree
-  let adrs2 ← helpers.Adrs.set_type_and_clear adrs1 types.FORS_TREE
-  let r2 ← U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from idx_leaf
-  match r2 with
-  | core.result.Result.Ok idx_leaf_u32 =>
-    let adrs3 ← helpers.Adrs.set_key_pair_address adrs2 idx_leaf_u32
-    let s3 ← lift (Array.to_slice pk.pk_seed)
-    let pk_fors ←
-      fors.fors_pk_from_sig hashersHashersInst hashers sig.fors_sig md s3 adrs3
-    let s4 ← lift (Array.to_slice pk_fors.key)
-    let s5 ← lift (Array.to_slice pk.pk_seed)
-    hypertree.ht_verify hashersHashersInst hashers s4 sig.ht_sig s5 idx_tree
-      idx_leaf_u32 pk.pk_root
-  | core.result.Result.Err _ => ok false
-
-/-- [fips205::slh::slh_verify]:
-    Source: 'src/slh.rs', lines 246:0-272:1 -/
-def slh.slh_verify
-  {T8 : Type _} {A : Std.Usize} {D : Std.Usize} (H : Std.Usize) {HP :
-  Std.Usize} {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
-  (hashersHashersInst : hashers.Hashers T8 K LEN M N) (hashers : T8)
-  (mp : Slice (Slice Std.U8)) (sig : types.SlhDsaSig A D HP K LEN N)
-  (pk : types.SlhPublicKey N) :
-  Result Bool
-  := do
-  slh.slh_verify_internal H hashersHashersInst hashers mp sig pk
 
 /-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::Verifier<[u8; 7856usize]> for fips205::slh_dsa_shake_128s::PublicKey}::verify]:
     Source: 'src/lib.rs', lines 389:12-399:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
@@ -4433,6 +5580,563 @@ def
     slh.slh_keygen_internal 7#usize 63#usize 9#usize
       slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016
       slh_dsa_shake_128s.HASHERS a4 a5 a6
+  let a7 := to_slice_mut_back3 s11
+  let b ←
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 sk_test.pk_root
+      a7
+  if b
+  then
+    ok (core.result.Result.Ok
+      { sk_seed := a4, sk_prf := a5, pk_seed := a6, pk_root := a7 })
+  else ok (core.result.Result.Err (toStr "Corrupted key"))
+
+/-- [fips205::slh_dsa_sha2_128f::N]
+    Source: 'src/lib.rs', lines 696:4-696:28
+    Visibility: public -/
+@[global_simps, irreducible] def slh_dsa_sha2_128f.N : Std.Usize := 16#usize
+
+/-- [fips205::slh_dsa_sha2_128f::PK_LEN]
+    Source: 'src/lib.rs', lines 706:4-706:33
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_128f.PK_LEN : Std.Usize := 32#usize
+
+/-- [fips205::slh_dsa_sha2_128f::SK_LEN]
+    Source: 'src/lib.rs', lines 712:4-712:41
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_128f.SK_LEN : Result Std.Usize :=
+  slh_dsa_sha2_128f.PK_LEN * 2#usize
+
+/-- [fips205::slh_dsa_sha2_128f::HASHERS]
+    Source: 'src/lib.rs', lines 148:8-148:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_128f.HASHERS : slh_dsa_sha2_128f.HashSuite := ()
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::hashers::Hashers<33usize, 35usize, 34usize, 16usize> for fips205::slh_dsa_sha2_128f::HashSuite}::t_len]:
+    Source: 'src/lib.rs', lines 173:12-175:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.t_len
+  (self : slh_dsa_sha2_128f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 16#usize) 33#usize) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.sha2_cat_1.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::hashers::Hashers<33usize, 35usize, 34usize, 16usize> for fips205::slh_dsa_sha2_128f::HashSuite}::t_l]:
+    Source: 'src/lib.rs', lines 169:12-171:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.t_l
+  (self : slh_dsa_sha2_128f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 16#usize) 35#usize) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.sha2_cat_1.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::hashers::Hashers<33usize, 35usize, 34usize, 16usize> for fips205::slh_dsa_sha2_128f::HashSuite}::h]:
+    Source: 'src/lib.rs', lines 165:12-167:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.h
+  (self : slh_dsa_sha2_128f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.sha2_cat_1.h 16#usize pk_seed adrs m1 m2
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::hashers::Hashers<33usize, 35usize, 34usize, 16usize> for fips205::slh_dsa_sha2_128f::HashSuite}::f]:
+    Source: 'src/lib.rs', lines 163:12-163:99; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.f
+  (self : slh_dsa_sha2_128f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.sha2_cat_1.f 16#usize pk_seed adrs m1
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::hashers::Hashers<33usize, 35usize, 34usize, 16usize> for fips205::slh_dsa_sha2_128f::HashSuite}::prf_msg]:
+    Source: 'src/lib.rs', lines 159:12-161:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.prf_msg
+  (self : slh_dsa_sha2_128f.HashSuite) (sk_prf : Slice Std.U8)
+  (opt_rand : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.sha2_cat_1.prf_msg 16#usize sk_prf opt_rand m
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::hashers::Hashers<33usize, 35usize, 34usize, 16usize> for fips205::slh_dsa_sha2_128f::HashSuite}::prf]:
+    Source: 'src/lib.rs', lines 155:12-157:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.prf
+  (self : slh_dsa_sha2_128f.HashSuite) (pk_seed : Slice Std.U8)
+  (sk_seed : Slice Std.U8) (adrs : types.Adrs) :
+  Result (Array Std.U8 16#usize)
+  := do
+  hashers.sha2_cat_1.prf 16#usize pk_seed sk_seed adrs
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::hashers::Hashers<33usize, 35usize, 34usize, 16usize> for fips205::slh_dsa_sha2_128f::HashSuite}::h_msg]:
+    Source: 'src/lib.rs', lines 151:12-153:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.h_msg
+  (self : slh_dsa_sha2_128f.HashSuite) (r : Slice Std.U8)
+  (pk_seed : Slice Std.U8) (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8))
+  :
+  Result (Array Std.U8 34#usize)
+  := do
+  hashers.sha2_cat_1.h_msg 34#usize r pk_seed pk_root m
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_128f::{impl fips205::hashers::Hashers<33usize, 35usize, 34usize, 16usize> for fips205::slh_dsa_sha2_128f::HashSuite}]
+    Source: 'src/lib.rs', lines 150:8-176:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+@[reducible]
+def slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416 :
+  hashers.Hashers slh_dsa_sha2_128f.HashSuite 33#usize 35#usize 34#usize
+  16#usize := {
+  h_msg :=
+    slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.h_msg
+  prf := slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.prf
+  prf_msg :=
+    slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.prf_msg
+  f := slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.f
+  h := slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.h
+  t_l := slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.t_l
+  t_len :=
+    slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416.t_len
+}
+
+/-- [fips205::slh_dsa_sha2_128f::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_128f::PrivateKey}::drop]:
+    Source: 'src/lib.rs', lines 183:33-183:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def slh_dsa_sha2_128f.PrivateKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_128f.PrivateKey) :
+  Result slh_dsa_sha2_128f.PrivateKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPrivateKey.Insts.ZeroizeZeroize 16#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_128f::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_128f::PublicKey}::drop]:
+    Source: 'src/lib.rs', lines 188:33-188:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def slh_dsa_sha2_128f.PublicKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_128f.PublicKey) :
+  Result slh_dsa_sha2_128f.PublicKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPublicKey.Insts.ZeroizeZeroize 16#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey> for fips205::slh_dsa_sha2_128f::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<16usize>, fips205::types::SlhPublicKey<16usize>),), (fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey)> for fips205::slh_dsa_sha2_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey> for fips205::slh_dsa_sha2_128f::KG}::try_keygen_with_rng::{closure}<'_0, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def
+  slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
+  (tupled_args : ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey
+  16#usize))) :
+  Result (slh_dsa_sha2_128f.PublicKey × slh_dsa_sha2_128f.PrivateKey)
+  := do
+  let (sk, pk) := tupled_args
+  ok (pk, sk)
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey> for fips205::slh_dsa_sha2_128f::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<16usize>, fips205::types::SlhPublicKey<16usize>),), (fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey)> for fips205::slh_dsa_sha2_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey> for fips205::slh_dsa_sha2_128f::KG}::try_keygen_with_rng::{closure}<'_0, T0>}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  T0) ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey 16#usize))
+  (slh_dsa_sha2_128f.PublicKey × slh_dsa_sha2_128f.PrivateKey) := {
+  call_once :=
+    slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey> for fips205::slh_dsa_sha2_128f::KG}::try_keygen_with_rng]:
+    Source: 'src/lib.rs', lines 291:12-296:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (rng : T0) :
+  Result ((core.result.Result (slh_dsa_sha2_128f.PublicKey ×
+    slh_dsa_sha2_128f.PrivateKey) Str) × T0)
+  := do
+  let (res, rng1) ←
+    slh.slh_keygen_with_rng 22#usize 66#usize 3#usize
+      rand_coreCryptoRngCoreInst
+      slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416 rng
+      slh_dsa_sha2_128f.HASHERS
+  let r ←
+    core.result.Result.map
+      (slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
+      rand_coreCryptoRngCoreInst) res ()
+  ok (r, rng1)
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey> for fips205::slh_dsa_sha2_128f::KG}::keygen_from_seed]:
+    Source: 'src/lib.rs', lines 300:12-306:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+  {SN : Std.Usize} (sk_seed : Array Std.U8 SN) (sk_prf : Array Std.U8 SN)
+  (pk_seed : Array Std.U8 SN) :
+  Result (slh_dsa_sha2_128f.PublicKey × slh_dsa_sha2_128f.PrivateKey)
+  := do
+  massert (SN = slh_dsa_sha2_128f.N)
+  let (r, _) ←
+    slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+      (rand_core.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
+      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
+      }
+  core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
+    (toStr "rng will not fail")
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<6usize, 22usize, 3usize, 33usize, 35usize, 16usize>,), [u8; 17088usize]> for fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def
+  slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 6#usize 22#usize 3#usize 33#usize 35#usize
+  16#usize) :
+  Result (Array Std.U8 17088#usize)
+  := do
+  helpers.SlhDsaSig.serialize 17088#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<6usize, 22usize, 3usize, 33usize, 35usize, 16usize>,), [u8; 17088usize]> for fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure
+  T0) (types.SlhDsaSig 6#usize 22#usize 3#usize 33#usize 35#usize 16#usize)
+  (Array Std.U8 17088#usize) := {
+  call_once :=
+    slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_sign_with_rng]:
+    Source: 'src/lib.rs', lines 315:12-324:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_128f.PrivateKey) (rng : T0) (m : Slice Std.U8)
+  (ctx : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 17088#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let s ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
+    let (sig, rng1) ←
+      slh.slh_sign_with_rng 6#usize 22#usize 66#usize 3#usize
+        rand_coreCryptoRngCoreInst
+        slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416 rng
+        slh_dsa_sha2_128f.HASHERS mp self hedged
+    let r ←
+      core.result.Result.map
+        (slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
+        rand_coreCryptoRngCoreInst) sig ()
+    ok (r, rng1)
+  else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<6usize, 22usize, 3usize, 33usize, 35usize, 16usize>,), [u8; 17088usize]> for fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+def
+  slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 6#usize 22#usize 3#usize 33#usize 35#usize
+  16#usize) :
+  Result (Array Std.U8 17088#usize)
+  := do
+  helpers.SlhDsaSig.serialize 17088#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<6usize, 22usize, 3usize, 33usize, 35usize, 16usize>,), [u8; 17088usize]> for fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure
+  T0) (types.SlhDsaSig 6#usize 22#usize 3#usize 33#usize 35#usize 16#usize)
+  (Array Std.U8 17088#usize) := {
+  call_once :=
+    slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_hash_sign_with_rng]:
+    Source: 'src/lib.rs', lines 327:12-340:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_128f.PrivateKey) (rng : T0) (hash : Slice Std.U8)
+  (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 17088#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let r ← check_pre_hash hash hash_oid
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let s ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
+      let (sig, rng1) ←
+        slh.slh_sign_with_rng 6#usize 22#usize 66#usize 3#usize
+          rand_coreCryptoRngCoreInst
+          slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416 rng
+          slh_dsa_sha2_128f.HASHERS mp self hedged
+      let r1 ←
+        core.result.Result.map
+          (slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
+          rand_coreCryptoRngCoreInst) sig ()
+      ok (r1, rng1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Array Std.U8 17088#usize) (core.convert.FromSame Str) residual
+      ok (r1, rng)
+  else
+    ok (core.result.Result.Err (toStr "HashSLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::get_public_key]:
+    Source: 'src/lib.rs', lines 343:12-345:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.get_public_key
+  (self : slh_dsa_sha2_128f.PrivateKey) :
+  Result slh_dsa_sha2_128f.PublicKey
+  := do
+  ok { pk_seed := self.pk_seed, pk_root := self.pk_root }
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Verifier<[u8; 17088usize]> for fips205::slh_dsa_sha2_128f::PublicKey}::verify]:
+    Source: 'src/lib.rs', lines 389:12-399:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify
+  (self : slh_dsa_sha2_128f.PublicKey) (m : Slice Std.U8)
+  (sig_bytes : Array Std.U8 17088#usize) (ctx : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let s ← lift (Array.to_slice sig_bytes)
+    let sig ←
+      helpers.SlhDsaSig.deserialize 6#usize 22#usize 3#usize 33#usize 35#usize
+        16#usize s
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s1, s2, ctx, m ]))
+    slh.slh_verify 66#usize
+      slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416
+      slh_dsa_sha2_128f.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Verifier<[u8; 17088usize]> for fips205::slh_dsa_sha2_128f::PublicKey}::hash_verify]:
+    Source: 'src/lib.rs', lines 402:12-413:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.hash_verify
+  (self : slh_dsa_sha2_128f.PublicKey) (hash : Slice Std.U8)
+  (sig_bytes : Array Std.U8 17088#usize) (ctx : Slice Std.U8)
+  (hash_oid : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let r ← check_pre_hash hash hash_oid
+    let b ← core.result.Result.is_err r
+    if b
+    then ok false
+    else
+      let s ← lift (Array.to_slice sig_bytes)
+      let sig ←
+        helpers.SlhDsaSig.deserialize 6#usize 22#usize 3#usize 33#usize
+          35#usize 16#usize s
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s1, s2, ctx, hash_oid, hash ]))
+      slh.slh_verify 66#usize
+        slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416
+        slh_dsa_sha2_128f.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::SerDes<[u8; 32usize]> for fips205::slh_dsa_sha2_128f::PublicKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 442:12-447:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+  (self : slh_dsa_sha2_128f.PublicKey) : Result (Array Std.U8 32#usize) := do
+  let out := Array.repeat 32#usize 0#u8
+  let i ← slh_dsa_sha2_128f.PK_LEN / 2#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
+      { start := 0#usize, «end» := i }
+  let s1 ← lift (Array.to_slice self.pk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let out1 := index_mut_back s2
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) out1
+      { start := i }
+  let s4 ← lift (Array.to_slice self.pk_root)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  ok (index_mut_back1 s5)
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::SerDes<[u8; 32usize]> for fips205::slh_dsa_sha2_128f::PublicKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 450:12-455:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+  (ba : Array Std.U8 32#usize) :
+  Result (core.result.Result slh_dsa_sha2_128f.PublicKey Str)
+  := do
+  let a := Array.repeat 16#usize 0#u8
+  let a1 := Array.repeat 16#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_128f.PK_LEN / 2#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) ba
+      { «end» := i }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let a2 := to_slice_mut_back s2
+  let a3 := to_slice_mut_back1 s5
+  ok (core.result.Result.Ok { pk_seed := a2, pk_root := a3 })
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::SerDes<[u8; 64usize]> for fips205::slh_dsa_sha2_128f::PrivateKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 463:12-470:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+  (self : slh_dsa_sha2_128f.PrivateKey) : Result (Array Std.U8 64#usize) := do
+  let bytes := Array.repeat 64#usize 0#u8
+  let i ← slh_dsa_sha2_128f.SK_LEN
+  let i1 ← i / 4#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes
+      { start := 0#usize, «end» := i1 }
+  let s1 ← lift (Array.to_slice self.sk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let bytes1 := index_mut_back s2
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes1
+      { start := i2, «end» := i3 }
+  let s4 ← lift (Array.to_slice self.sk_prf)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let bytes2 := index_mut_back1 s5
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let (s6, index_mut_back2) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes2
+      { start := i4, «end» := i6 }
+  let s7 ← lift (Array.to_slice self.pk_seed)
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let bytes3 := index_mut_back2 s8
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let (s9, index_mut_back3) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) bytes3
+      { start := i8 }
+  let s10 ← lift (Array.to_slice self.pk_root)
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  ok (index_mut_back3 s11)
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::SerDes<[u8; 64usize]> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 473:12-489:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+  (ba : Array Std.U8 64#usize) :
+  Result (core.result.Result slh_dsa_sha2_128f.PrivateKey Str)
+  := do
+  let a := Array.repeat 16#usize 0#u8
+  let a1 := Array.repeat 16#usize 0#u8
+  let a2 := Array.repeat 16#usize 0#u8
+  let a3 := Array.repeat 16#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_128f.SK_LEN
+  let i1 ← i / 4#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := 0#usize, «end» := i1 }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i2, «end» := i3 }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let s7 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i4, «end» := i6 }
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let s10 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i8 }
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  let a4 := to_slice_mut_back s2
+  let a5 := to_slice_mut_back1 s5
+  let a6 := to_slice_mut_back2 s8
+  let (sk_test, _) ←
+    slh.slh_keygen_internal 22#usize 66#usize 3#usize
+      slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416
+      slh_dsa_sha2_128f.HASHERS a4 a5 a6
   let a7 := to_slice_mut_back3 s11
   let b ←
     core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 sk_test.pk_root
@@ -5001,6 +6705,562 @@ def
       { sk_seed := a4, sk_prf := a5, pk_seed := a6, pk_root := a7 })
   else ok (core.result.Result.Err (toStr "Corrupted key"))
 
+/-- [fips205::slh_dsa_sha2_192s::N]
+    Source: 'src/lib.rs', lines 790:4-790:28
+    Visibility: public -/
+@[global_simps, irreducible] def slh_dsa_sha2_192s.N : Std.Usize := 24#usize
+
+/-- [fips205::slh_dsa_sha2_192s::PK_LEN]
+    Source: 'src/lib.rs', lines 800:4-800:33
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_192s.PK_LEN : Std.Usize := 48#usize
+
+/-- [fips205::slh_dsa_sha2_192s::SK_LEN]
+    Source: 'src/lib.rs', lines 806:4-806:41
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_192s.SK_LEN : Result Std.Usize :=
+  slh_dsa_sha2_192s.PK_LEN * 2#usize
+
+/-- [fips205::slh_dsa_sha2_192s::HASHERS]
+    Source: 'src/lib.rs', lines 148:8-148:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_192s.HASHERS : slh_dsa_sha2_192s.HashSuite := ()
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::hashers::Hashers<17usize, 51usize, 39usize, 24usize> for fips205::slh_dsa_sha2_192s::HashSuite}::t_len]:
+    Source: 'src/lib.rs', lines 173:12-175:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.t_len
+  (self : slh_dsa_sha2_192s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 24#usize) 17#usize) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::hashers::Hashers<17usize, 51usize, 39usize, 24usize> for fips205::slh_dsa_sha2_192s::HashSuite}::t_l]:
+    Source: 'src/lib.rs', lines 169:12-171:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.t_l
+  (self : slh_dsa_sha2_192s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 24#usize) 51#usize) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::hashers::Hashers<17usize, 51usize, 39usize, 24usize> for fips205::slh_dsa_sha2_192s::HashSuite}::h]:
+    Source: 'src/lib.rs', lines 165:12-167:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.h
+  (self : slh_dsa_sha2_192s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.h 24#usize pk_seed adrs m1 m2
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::hashers::Hashers<17usize, 51usize, 39usize, 24usize> for fips205::slh_dsa_sha2_192s::HashSuite}::f]:
+    Source: 'src/lib.rs', lines 163:12-163:99; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.f
+  (self : slh_dsa_sha2_192s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.f 24#usize pk_seed adrs m1
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::hashers::Hashers<17usize, 51usize, 39usize, 24usize> for fips205::slh_dsa_sha2_192s::HashSuite}::prf_msg]:
+    Source: 'src/lib.rs', lines 159:12-161:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.prf_msg
+  (self : slh_dsa_sha2_192s.HashSuite) (sk_prf : Slice Std.U8)
+  (opt_rand : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.prf_msg 24#usize sk_prf opt_rand m
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::hashers::Hashers<17usize, 51usize, 39usize, 24usize> for fips205::slh_dsa_sha2_192s::HashSuite}::prf]:
+    Source: 'src/lib.rs', lines 155:12-157:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.prf
+  (self : slh_dsa_sha2_192s.HashSuite) (pk_seed : Slice Std.U8)
+  (sk_seed : Slice Std.U8) (adrs : types.Adrs) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.prf 24#usize pk_seed sk_seed adrs
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::hashers::Hashers<17usize, 51usize, 39usize, 24usize> for fips205::slh_dsa_sha2_192s::HashSuite}::h_msg]:
+    Source: 'src/lib.rs', lines 151:12-153:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.h_msg
+  (self : slh_dsa_sha2_192s.HashSuite) (r : Slice Std.U8)
+  (pk_seed : Slice Std.U8) (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8))
+  :
+  Result (Array Std.U8 39#usize)
+  := do
+  hashers.sha2_cat_3_5.h_msg 39#usize r pk_seed pk_root m
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_192s::{impl fips205::hashers::Hashers<17usize, 51usize, 39usize, 24usize> for fips205::slh_dsa_sha2_192s::HashSuite}]
+    Source: 'src/lib.rs', lines 150:8-176:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+@[reducible]
+def slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924 :
+  hashers.Hashers slh_dsa_sha2_192s.HashSuite 17#usize 51#usize 39#usize
+  24#usize := {
+  h_msg :=
+    slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.h_msg
+  prf := slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.prf
+  prf_msg :=
+    slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.prf_msg
+  f := slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.f
+  h := slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.h
+  t_l := slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.t_l
+  t_len :=
+    slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924.t_len
+}
+
+/-- [fips205::slh_dsa_sha2_192s::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_192s::PrivateKey}::drop]:
+    Source: 'src/lib.rs', lines 183:33-183:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def slh_dsa_sha2_192s.PrivateKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_192s.PrivateKey) :
+  Result slh_dsa_sha2_192s.PrivateKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPrivateKey.Insts.ZeroizeZeroize 24#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_192s::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_192s::PublicKey}::drop]:
+    Source: 'src/lib.rs', lines 188:33-188:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def slh_dsa_sha2_192s.PublicKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_192s.PublicKey) :
+  Result slh_dsa_sha2_192s.PublicKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPublicKey.Insts.ZeroizeZeroize 24#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey> for fips205::slh_dsa_sha2_192s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<24usize>, fips205::types::SlhPublicKey<24usize>),), (fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey)> for fips205::slh_dsa_sha2_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey> for fips205::slh_dsa_sha2_192s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def
+  slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
+  (tupled_args : ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey
+  24#usize))) :
+  Result (slh_dsa_sha2_192s.PublicKey × slh_dsa_sha2_192s.PrivateKey)
+  := do
+  let (sk, pk) := tupled_args
+  ok (pk, sk)
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey> for fips205::slh_dsa_sha2_192s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<24usize>, fips205::types::SlhPublicKey<24usize>),), (fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey)> for fips205::slh_dsa_sha2_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey> for fips205::slh_dsa_sha2_192s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  T0) ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey 24#usize))
+  (slh_dsa_sha2_192s.PublicKey × slh_dsa_sha2_192s.PrivateKey) := {
+  call_once :=
+    slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey> for fips205::slh_dsa_sha2_192s::KG}::try_keygen_with_rng]:
+    Source: 'src/lib.rs', lines 291:12-296:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (rng : T0) :
+  Result ((core.result.Result (slh_dsa_sha2_192s.PublicKey ×
+    slh_dsa_sha2_192s.PrivateKey) Str) × T0)
+  := do
+  let (res, rng1) ←
+    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize rand_coreCryptoRngCoreInst
+      slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924 rng
+      slh_dsa_sha2_192s.HASHERS
+  let r ←
+    core.result.Result.map
+      (slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
+      rand_coreCryptoRngCoreInst) res ()
+  ok (r, rng1)
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey> for fips205::slh_dsa_sha2_192s::KG}::keygen_from_seed]:
+    Source: 'src/lib.rs', lines 300:12-306:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+  {SN : Std.Usize} (sk_seed : Array Std.U8 SN) (sk_prf : Array Std.U8 SN)
+  (pk_seed : Array Std.U8 SN) :
+  Result (slh_dsa_sha2_192s.PublicKey × slh_dsa_sha2_192s.PrivateKey)
+  := do
+  massert (SN = slh_dsa_sha2_192s.N)
+  let (r, _) ←
+    slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+      (rand_core.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
+      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
+      }
+  core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
+    (toStr "rng will not fail")
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<14usize, 7usize, 9usize, 17usize, 51usize, 24usize>,), [u8; 16224usize]> for fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def
+  slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 14#usize 7#usize 9#usize 17#usize 51#usize
+  24#usize) :
+  Result (Array Std.U8 16224#usize)
+  := do
+  helpers.SlhDsaSig.serialize 16224#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<14usize, 7usize, 9usize, 17usize, 51usize, 24usize>,), [u8; 16224usize]> for fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure
+  T0) (types.SlhDsaSig 14#usize 7#usize 9#usize 17#usize 51#usize 24#usize)
+  (Array Std.U8 16224#usize) := {
+  call_once :=
+    slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_sign_with_rng]:
+    Source: 'src/lib.rs', lines 315:12-324:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_192s.PrivateKey) (rng : T0) (m : Slice Std.U8)
+  (ctx : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 16224#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let s ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
+    let (sig, rng1) ←
+      slh.slh_sign_with_rng 14#usize 7#usize 63#usize 9#usize
+        rand_coreCryptoRngCoreInst
+        slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924 rng
+        slh_dsa_sha2_192s.HASHERS mp self hedged
+    let r ←
+      core.result.Result.map
+        (slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
+        rand_coreCryptoRngCoreInst) sig ()
+    ok (r, rng1)
+  else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<14usize, 7usize, 9usize, 17usize, 51usize, 24usize>,), [u8; 16224usize]> for fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+def
+  slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 14#usize 7#usize 9#usize 17#usize 51#usize
+  24#usize) :
+  Result (Array Std.U8 16224#usize)
+  := do
+  helpers.SlhDsaSig.serialize 16224#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<14usize, 7usize, 9usize, 17usize, 51usize, 24usize>,), [u8; 16224usize]> for fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure
+  T0) (types.SlhDsaSig 14#usize 7#usize 9#usize 17#usize 51#usize 24#usize)
+  (Array Std.U8 16224#usize) := {
+  call_once :=
+    slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_hash_sign_with_rng]:
+    Source: 'src/lib.rs', lines 327:12-340:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_192s.PrivateKey) (rng : T0) (hash : Slice Std.U8)
+  (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 16224#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let r ← check_pre_hash hash hash_oid
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let s ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
+      let (sig, rng1) ←
+        slh.slh_sign_with_rng 14#usize 7#usize 63#usize 9#usize
+          rand_coreCryptoRngCoreInst
+          slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924 rng
+          slh_dsa_sha2_192s.HASHERS mp self hedged
+      let r1 ←
+        core.result.Result.map
+          (slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
+          rand_coreCryptoRngCoreInst) sig ()
+      ok (r1, rng1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Array Std.U8 16224#usize) (core.convert.FromSame Str) residual
+      ok (r1, rng)
+  else
+    ok (core.result.Result.Err (toStr "HashSLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::get_public_key]:
+    Source: 'src/lib.rs', lines 343:12-345:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.get_public_key
+  (self : slh_dsa_sha2_192s.PrivateKey) :
+  Result slh_dsa_sha2_192s.PublicKey
+  := do
+  ok { pk_seed := self.pk_seed, pk_root := self.pk_root }
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Verifier<[u8; 16224usize]> for fips205::slh_dsa_sha2_192s::PublicKey}::verify]:
+    Source: 'src/lib.rs', lines 389:12-399:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify
+  (self : slh_dsa_sha2_192s.PublicKey) (m : Slice Std.U8)
+  (sig_bytes : Array Std.U8 16224#usize) (ctx : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let s ← lift (Array.to_slice sig_bytes)
+    let sig ←
+      helpers.SlhDsaSig.deserialize 14#usize 7#usize 9#usize 17#usize 51#usize
+        24#usize s
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s1, s2, ctx, m ]))
+    slh.slh_verify 63#usize
+      slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924
+      slh_dsa_sha2_192s.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Verifier<[u8; 16224usize]> for fips205::slh_dsa_sha2_192s::PublicKey}::hash_verify]:
+    Source: 'src/lib.rs', lines 402:12-413:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.hash_verify
+  (self : slh_dsa_sha2_192s.PublicKey) (hash : Slice Std.U8)
+  (sig_bytes : Array Std.U8 16224#usize) (ctx : Slice Std.U8)
+  (hash_oid : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let r ← check_pre_hash hash hash_oid
+    let b ← core.result.Result.is_err r
+    if b
+    then ok false
+    else
+      let s ← lift (Array.to_slice sig_bytes)
+      let sig ←
+        helpers.SlhDsaSig.deserialize 14#usize 7#usize 9#usize 17#usize
+          51#usize 24#usize s
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s1, s2, ctx, hash_oid, hash ]))
+      slh.slh_verify 63#usize
+        slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924
+        slh_dsa_sha2_192s.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::SerDes<[u8; 48usize]> for fips205::slh_dsa_sha2_192s::PublicKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 442:12-447:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+  (self : slh_dsa_sha2_192s.PublicKey) : Result (Array Std.U8 48#usize) := do
+  let out := Array.repeat 48#usize 0#u8
+  let i ← slh_dsa_sha2_192s.PK_LEN / 2#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
+      { start := 0#usize, «end» := i }
+  let s1 ← lift (Array.to_slice self.pk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let out1 := index_mut_back s2
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) out1
+      { start := i }
+  let s4 ← lift (Array.to_slice self.pk_root)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  ok (index_mut_back1 s5)
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::SerDes<[u8; 48usize]> for fips205::slh_dsa_sha2_192s::PublicKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 450:12-455:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+  (ba : Array Std.U8 48#usize) :
+  Result (core.result.Result slh_dsa_sha2_192s.PublicKey Str)
+  := do
+  let a := Array.repeat 24#usize 0#u8
+  let a1 := Array.repeat 24#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_192s.PK_LEN / 2#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) ba
+      { «end» := i }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let a2 := to_slice_mut_back s2
+  let a3 := to_slice_mut_back1 s5
+  ok (core.result.Result.Ok { pk_seed := a2, pk_root := a3 })
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::SerDes<[u8; 96usize]> for fips205::slh_dsa_sha2_192s::PrivateKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 463:12-470:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+  (self : slh_dsa_sha2_192s.PrivateKey) : Result (Array Std.U8 96#usize) := do
+  let bytes := Array.repeat 96#usize 0#u8
+  let i ← slh_dsa_sha2_192s.SK_LEN
+  let i1 ← i / 4#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes
+      { start := 0#usize, «end» := i1 }
+  let s1 ← lift (Array.to_slice self.sk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let bytes1 := index_mut_back s2
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes1
+      { start := i2, «end» := i3 }
+  let s4 ← lift (Array.to_slice self.sk_prf)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let bytes2 := index_mut_back1 s5
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let (s6, index_mut_back2) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes2
+      { start := i4, «end» := i6 }
+  let s7 ← lift (Array.to_slice self.pk_seed)
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let bytes3 := index_mut_back2 s8
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let (s9, index_mut_back3) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) bytes3
+      { start := i8 }
+  let s10 ← lift (Array.to_slice self.pk_root)
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  ok (index_mut_back3 s11)
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::SerDes<[u8; 96usize]> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 473:12-489:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+  (ba : Array Std.U8 96#usize) :
+  Result (core.result.Result slh_dsa_sha2_192s.PrivateKey Str)
+  := do
+  let a := Array.repeat 24#usize 0#u8
+  let a1 := Array.repeat 24#usize 0#u8
+  let a2 := Array.repeat 24#usize 0#u8
+  let a3 := Array.repeat 24#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_192s.SK_LEN
+  let i1 ← i / 4#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := 0#usize, «end» := i1 }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i2, «end» := i3 }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let s7 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i4, «end» := i6 }
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let s10 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i8 }
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  let a4 := to_slice_mut_back s2
+  let a5 := to_slice_mut_back1 s5
+  let a6 := to_slice_mut_back2 s8
+  let (sk_test, _) ←
+    slh.slh_keygen_internal 7#usize 63#usize 9#usize
+      slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924
+      slh_dsa_sha2_192s.HASHERS a4 a5 a6
+  let a7 := to_slice_mut_back3 s11
+  let b ←
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 sk_test.pk_root
+      a7
+  if b
+  then
+    ok (core.result.Result.Ok
+      { sk_seed := a4, sk_prf := a5, pk_seed := a6, pk_root := a7 })
+  else ok (core.result.Result.Err (toStr "Corrupted key"))
+
 /-- [fips205::slh_dsa_shake_192s::N]
     Source: 'src/lib.rs', lines 837:4-837:28
     Visibility: public -/
@@ -5548,6 +7808,563 @@ def
     slh.slh_keygen_internal 7#usize 63#usize 9#usize
       slh_dsa_shake_192s.HashSuite.Insts.Fips205HashersHashers17513924
       slh_dsa_shake_192s.HASHERS a4 a5 a6
+  let a7 := to_slice_mut_back3 s11
+  let b ←
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 sk_test.pk_root
+      a7
+  if b
+  then
+    ok (core.result.Result.Ok
+      { sk_seed := a4, sk_prf := a5, pk_seed := a6, pk_root := a7 })
+  else ok (core.result.Result.Err (toStr "Corrupted key"))
+
+/-- [fips205::slh_dsa_sha2_192f::N]
+    Source: 'src/lib.rs', lines 884:4-884:28
+    Visibility: public -/
+@[global_simps, irreducible] def slh_dsa_sha2_192f.N : Std.Usize := 24#usize
+
+/-- [fips205::slh_dsa_sha2_192f::PK_LEN]
+    Source: 'src/lib.rs', lines 894:4-894:33
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_192f.PK_LEN : Std.Usize := 48#usize
+
+/-- [fips205::slh_dsa_sha2_192f::SK_LEN]
+    Source: 'src/lib.rs', lines 900:4-900:41
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_192f.SK_LEN : Result Std.Usize :=
+  slh_dsa_sha2_192f.PK_LEN * 2#usize
+
+/-- [fips205::slh_dsa_sha2_192f::HASHERS]
+    Source: 'src/lib.rs', lines 148:8-148:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_192f.HASHERS : slh_dsa_sha2_192f.HashSuite := ()
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::hashers::Hashers<33usize, 51usize, 42usize, 24usize> for fips205::slh_dsa_sha2_192f::HashSuite}::t_len]:
+    Source: 'src/lib.rs', lines 173:12-175:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.t_len
+  (self : slh_dsa_sha2_192f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 24#usize) 33#usize) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::hashers::Hashers<33usize, 51usize, 42usize, 24usize> for fips205::slh_dsa_sha2_192f::HashSuite}::t_l]:
+    Source: 'src/lib.rs', lines 169:12-171:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.t_l
+  (self : slh_dsa_sha2_192f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 24#usize) 51#usize) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::hashers::Hashers<33usize, 51usize, 42usize, 24usize> for fips205::slh_dsa_sha2_192f::HashSuite}::h]:
+    Source: 'src/lib.rs', lines 165:12-167:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.h
+  (self : slh_dsa_sha2_192f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.h 24#usize pk_seed adrs m1 m2
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::hashers::Hashers<33usize, 51usize, 42usize, 24usize> for fips205::slh_dsa_sha2_192f::HashSuite}::f]:
+    Source: 'src/lib.rs', lines 163:12-163:99; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.f
+  (self : slh_dsa_sha2_192f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.f 24#usize pk_seed adrs m1
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::hashers::Hashers<33usize, 51usize, 42usize, 24usize> for fips205::slh_dsa_sha2_192f::HashSuite}::prf_msg]:
+    Source: 'src/lib.rs', lines 159:12-161:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.prf_msg
+  (self : slh_dsa_sha2_192f.HashSuite) (sk_prf : Slice Std.U8)
+  (opt_rand : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.prf_msg 24#usize sk_prf opt_rand m
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::hashers::Hashers<33usize, 51usize, 42usize, 24usize> for fips205::slh_dsa_sha2_192f::HashSuite}::prf]:
+    Source: 'src/lib.rs', lines 155:12-157:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.prf
+  (self : slh_dsa_sha2_192f.HashSuite) (pk_seed : Slice Std.U8)
+  (sk_seed : Slice Std.U8) (adrs : types.Adrs) :
+  Result (Array Std.U8 24#usize)
+  := do
+  hashers.sha2_cat_3_5.prf 24#usize pk_seed sk_seed adrs
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::hashers::Hashers<33usize, 51usize, 42usize, 24usize> for fips205::slh_dsa_sha2_192f::HashSuite}::h_msg]:
+    Source: 'src/lib.rs', lines 151:12-153:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.h_msg
+  (self : slh_dsa_sha2_192f.HashSuite) (r : Slice Std.U8)
+  (pk_seed : Slice Std.U8) (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8))
+  :
+  Result (Array Std.U8 42#usize)
+  := do
+  hashers.sha2_cat_3_5.h_msg 42#usize r pk_seed pk_root m
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_192f::{impl fips205::hashers::Hashers<33usize, 51usize, 42usize, 24usize> for fips205::slh_dsa_sha2_192f::HashSuite}]
+    Source: 'src/lib.rs', lines 150:8-176:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+@[reducible]
+def slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224 :
+  hashers.Hashers slh_dsa_sha2_192f.HashSuite 33#usize 51#usize 42#usize
+  24#usize := {
+  h_msg :=
+    slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.h_msg
+  prf := slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.prf
+  prf_msg :=
+    slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.prf_msg
+  f := slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.f
+  h := slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.h
+  t_l := slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.t_l
+  t_len :=
+    slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224.t_len
+}
+
+/-- [fips205::slh_dsa_sha2_192f::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_192f::PrivateKey}::drop]:
+    Source: 'src/lib.rs', lines 183:33-183:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def slh_dsa_sha2_192f.PrivateKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_192f.PrivateKey) :
+  Result slh_dsa_sha2_192f.PrivateKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPrivateKey.Insts.ZeroizeZeroize 24#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_192f::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_192f::PublicKey}::drop]:
+    Source: 'src/lib.rs', lines 188:33-188:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def slh_dsa_sha2_192f.PublicKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_192f.PublicKey) :
+  Result slh_dsa_sha2_192f.PublicKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPublicKey.Insts.ZeroizeZeroize 24#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey> for fips205::slh_dsa_sha2_192f::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<24usize>, fips205::types::SlhPublicKey<24usize>),), (fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey)> for fips205::slh_dsa_sha2_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey> for fips205::slh_dsa_sha2_192f::KG}::try_keygen_with_rng::{closure}<'_0, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def
+  slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
+  (tupled_args : ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey
+  24#usize))) :
+  Result (slh_dsa_sha2_192f.PublicKey × slh_dsa_sha2_192f.PrivateKey)
+  := do
+  let (sk, pk) := tupled_args
+  ok (pk, sk)
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey> for fips205::slh_dsa_sha2_192f::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<24usize>, fips205::types::SlhPublicKey<24usize>),), (fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey)> for fips205::slh_dsa_sha2_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey> for fips205::slh_dsa_sha2_192f::KG}::try_keygen_with_rng::{closure}<'_0, T0>}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  T0) ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey 24#usize))
+  (slh_dsa_sha2_192f.PublicKey × slh_dsa_sha2_192f.PrivateKey) := {
+  call_once :=
+    slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey> for fips205::slh_dsa_sha2_192f::KG}::try_keygen_with_rng]:
+    Source: 'src/lib.rs', lines 291:12-296:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (rng : T0) :
+  Result ((core.result.Result (slh_dsa_sha2_192f.PublicKey ×
+    slh_dsa_sha2_192f.PrivateKey) Str) × T0)
+  := do
+  let (res, rng1) ←
+    slh.slh_keygen_with_rng 22#usize 66#usize 3#usize
+      rand_coreCryptoRngCoreInst
+      slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224 rng
+      slh_dsa_sha2_192f.HASHERS
+  let r ←
+    core.result.Result.map
+      (slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
+      rand_coreCryptoRngCoreInst) res ()
+  ok (r, rng1)
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey> for fips205::slh_dsa_sha2_192f::KG}::keygen_from_seed]:
+    Source: 'src/lib.rs', lines 300:12-306:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+  {SN : Std.Usize} (sk_seed : Array Std.U8 SN) (sk_prf : Array Std.U8 SN)
+  (pk_seed : Array Std.U8 SN) :
+  Result (slh_dsa_sha2_192f.PublicKey × slh_dsa_sha2_192f.PrivateKey)
+  := do
+  massert (SN = slh_dsa_sha2_192f.N)
+  let (r, _) ←
+    slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+      (rand_core.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
+      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
+      }
+  core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
+    (toStr "rng will not fail")
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<8usize, 22usize, 3usize, 33usize, 51usize, 24usize>,), [u8; 35664usize]> for fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def
+  slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 8#usize 22#usize 3#usize 33#usize 51#usize
+  24#usize) :
+  Result (Array Std.U8 35664#usize)
+  := do
+  helpers.SlhDsaSig.serialize 35664#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<8usize, 22usize, 3usize, 33usize, 51usize, 24usize>,), [u8; 35664usize]> for fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure
+  T0) (types.SlhDsaSig 8#usize 22#usize 3#usize 33#usize 51#usize 24#usize)
+  (Array Std.U8 35664#usize) := {
+  call_once :=
+    slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_sign_with_rng]:
+    Source: 'src/lib.rs', lines 315:12-324:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_192f.PrivateKey) (rng : T0) (m : Slice Std.U8)
+  (ctx : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 35664#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let s ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
+    let (sig, rng1) ←
+      slh.slh_sign_with_rng 8#usize 22#usize 66#usize 3#usize
+        rand_coreCryptoRngCoreInst
+        slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224 rng
+        slh_dsa_sha2_192f.HASHERS mp self hedged
+    let r ←
+      core.result.Result.map
+        (slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
+        rand_coreCryptoRngCoreInst) sig ()
+    ok (r, rng1)
+  else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<8usize, 22usize, 3usize, 33usize, 51usize, 24usize>,), [u8; 35664usize]> for fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+def
+  slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 8#usize 22#usize 3#usize 33#usize 51#usize
+  24#usize) :
+  Result (Array Std.U8 35664#usize)
+  := do
+  helpers.SlhDsaSig.serialize 35664#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<8usize, 22usize, 3usize, 33usize, 51usize, 24usize>,), [u8; 35664usize]> for fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure
+  T0) (types.SlhDsaSig 8#usize 22#usize 3#usize 33#usize 51#usize 24#usize)
+  (Array Std.U8 35664#usize) := {
+  call_once :=
+    slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_hash_sign_with_rng]:
+    Source: 'src/lib.rs', lines 327:12-340:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_192f.PrivateKey) (rng : T0) (hash : Slice Std.U8)
+  (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 35664#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let r ← check_pre_hash hash hash_oid
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let s ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
+      let (sig, rng1) ←
+        slh.slh_sign_with_rng 8#usize 22#usize 66#usize 3#usize
+          rand_coreCryptoRngCoreInst
+          slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224 rng
+          slh_dsa_sha2_192f.HASHERS mp self hedged
+      let r1 ←
+        core.result.Result.map
+          (slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
+          rand_coreCryptoRngCoreInst) sig ()
+      ok (r1, rng1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Array Std.U8 35664#usize) (core.convert.FromSame Str) residual
+      ok (r1, rng)
+  else
+    ok (core.result.Result.Err (toStr "HashSLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::get_public_key]:
+    Source: 'src/lib.rs', lines 343:12-345:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.get_public_key
+  (self : slh_dsa_sha2_192f.PrivateKey) :
+  Result slh_dsa_sha2_192f.PublicKey
+  := do
+  ok { pk_seed := self.pk_seed, pk_root := self.pk_root }
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Verifier<[u8; 35664usize]> for fips205::slh_dsa_sha2_192f::PublicKey}::verify]:
+    Source: 'src/lib.rs', lines 389:12-399:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify
+  (self : slh_dsa_sha2_192f.PublicKey) (m : Slice Std.U8)
+  (sig_bytes : Array Std.U8 35664#usize) (ctx : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let s ← lift (Array.to_slice sig_bytes)
+    let sig ←
+      helpers.SlhDsaSig.deserialize 8#usize 22#usize 3#usize 33#usize 51#usize
+        24#usize s
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s1, s2, ctx, m ]))
+    slh.slh_verify 66#usize
+      slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224
+      slh_dsa_sha2_192f.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Verifier<[u8; 35664usize]> for fips205::slh_dsa_sha2_192f::PublicKey}::hash_verify]:
+    Source: 'src/lib.rs', lines 402:12-413:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.hash_verify
+  (self : slh_dsa_sha2_192f.PublicKey) (hash : Slice Std.U8)
+  (sig_bytes : Array Std.U8 35664#usize) (ctx : Slice Std.U8)
+  (hash_oid : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let r ← check_pre_hash hash hash_oid
+    let b ← core.result.Result.is_err r
+    if b
+    then ok false
+    else
+      let s ← lift (Array.to_slice sig_bytes)
+      let sig ←
+        helpers.SlhDsaSig.deserialize 8#usize 22#usize 3#usize 33#usize
+          51#usize 24#usize s
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s1, s2, ctx, hash_oid, hash ]))
+      slh.slh_verify 66#usize
+        slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224
+        slh_dsa_sha2_192f.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::SerDes<[u8; 48usize]> for fips205::slh_dsa_sha2_192f::PublicKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 442:12-447:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+  (self : slh_dsa_sha2_192f.PublicKey) : Result (Array Std.U8 48#usize) := do
+  let out := Array.repeat 48#usize 0#u8
+  let i ← slh_dsa_sha2_192f.PK_LEN / 2#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
+      { start := 0#usize, «end» := i }
+  let s1 ← lift (Array.to_slice self.pk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let out1 := index_mut_back s2
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) out1
+      { start := i }
+  let s4 ← lift (Array.to_slice self.pk_root)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  ok (index_mut_back1 s5)
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::SerDes<[u8; 48usize]> for fips205::slh_dsa_sha2_192f::PublicKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 450:12-455:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+  (ba : Array Std.U8 48#usize) :
+  Result (core.result.Result slh_dsa_sha2_192f.PublicKey Str)
+  := do
+  let a := Array.repeat 24#usize 0#u8
+  let a1 := Array.repeat 24#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_192f.PK_LEN / 2#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) ba
+      { «end» := i }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let a2 := to_slice_mut_back s2
+  let a3 := to_slice_mut_back1 s5
+  ok (core.result.Result.Ok { pk_seed := a2, pk_root := a3 })
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::SerDes<[u8; 96usize]> for fips205::slh_dsa_sha2_192f::PrivateKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 463:12-470:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+  (self : slh_dsa_sha2_192f.PrivateKey) : Result (Array Std.U8 96#usize) := do
+  let bytes := Array.repeat 96#usize 0#u8
+  let i ← slh_dsa_sha2_192f.SK_LEN
+  let i1 ← i / 4#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes
+      { start := 0#usize, «end» := i1 }
+  let s1 ← lift (Array.to_slice self.sk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let bytes1 := index_mut_back s2
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes1
+      { start := i2, «end» := i3 }
+  let s4 ← lift (Array.to_slice self.sk_prf)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let bytes2 := index_mut_back1 s5
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let (s6, index_mut_back2) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes2
+      { start := i4, «end» := i6 }
+  let s7 ← lift (Array.to_slice self.pk_seed)
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let bytes3 := index_mut_back2 s8
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let (s9, index_mut_back3) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) bytes3
+      { start := i8 }
+  let s10 ← lift (Array.to_slice self.pk_root)
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  ok (index_mut_back3 s11)
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::SerDes<[u8; 96usize]> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 473:12-489:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+  (ba : Array Std.U8 96#usize) :
+  Result (core.result.Result slh_dsa_sha2_192f.PrivateKey Str)
+  := do
+  let a := Array.repeat 24#usize 0#u8
+  let a1 := Array.repeat 24#usize 0#u8
+  let a2 := Array.repeat 24#usize 0#u8
+  let a3 := Array.repeat 24#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_192f.SK_LEN
+  let i1 ← i / 4#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := 0#usize, «end» := i1 }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i2, «end» := i3 }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let s7 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i4, «end» := i6 }
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let s10 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i8 }
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  let a4 := to_slice_mut_back s2
+  let a5 := to_slice_mut_back1 s5
+  let a6 := to_slice_mut_back2 s8
+  let (sk_test, _) ←
+    slh.slh_keygen_internal 22#usize 66#usize 3#usize
+      slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224
+      slh_dsa_sha2_192f.HASHERS a4 a5 a6
   let a7 := to_slice_mut_back3 s11
   let b ←
     core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 sk_test.pk_root
@@ -6116,6 +8933,562 @@ def
       { sk_seed := a4, sk_prf := a5, pk_seed := a6, pk_root := a7 })
   else ok (core.result.Result.Err (toStr "Corrupted key"))
 
+/-- [fips205::slh_dsa_sha2_256s::N]
+    Source: 'src/lib.rs', lines 978:4-978:28
+    Visibility: public -/
+@[global_simps, irreducible] def slh_dsa_sha2_256s.N : Std.Usize := 32#usize
+
+/-- [fips205::slh_dsa_sha2_256s::PK_LEN]
+    Source: 'src/lib.rs', lines 988:4-988:33
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_256s.PK_LEN : Std.Usize := 64#usize
+
+/-- [fips205::slh_dsa_sha2_256s::SK_LEN]
+    Source: 'src/lib.rs', lines 994:4-994:41
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_256s.SK_LEN : Result Std.Usize :=
+  slh_dsa_sha2_256s.PK_LEN * 2#usize
+
+/-- [fips205::slh_dsa_sha2_256s::HASHERS]
+    Source: 'src/lib.rs', lines 148:8-148:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_256s.HASHERS : slh_dsa_sha2_256s.HashSuite := ()
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::hashers::Hashers<22usize, 67usize, 47usize, 32usize> for fips205::slh_dsa_sha2_256s::HashSuite}::t_len]:
+    Source: 'src/lib.rs', lines 173:12-175:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.t_len
+  (self : slh_dsa_sha2_256s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 32#usize) 22#usize) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::hashers::Hashers<22usize, 67usize, 47usize, 32usize> for fips205::slh_dsa_sha2_256s::HashSuite}::t_l]:
+    Source: 'src/lib.rs', lines 169:12-171:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.t_l
+  (self : slh_dsa_sha2_256s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 32#usize) 67#usize) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::hashers::Hashers<22usize, 67usize, 47usize, 32usize> for fips205::slh_dsa_sha2_256s::HashSuite}::h]:
+    Source: 'src/lib.rs', lines 165:12-167:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.h
+  (self : slh_dsa_sha2_256s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.h 32#usize pk_seed adrs m1 m2
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::hashers::Hashers<22usize, 67usize, 47usize, 32usize> for fips205::slh_dsa_sha2_256s::HashSuite}::f]:
+    Source: 'src/lib.rs', lines 163:12-163:99; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.f
+  (self : slh_dsa_sha2_256s.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.f 32#usize pk_seed adrs m1
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::hashers::Hashers<22usize, 67usize, 47usize, 32usize> for fips205::slh_dsa_sha2_256s::HashSuite}::prf_msg]:
+    Source: 'src/lib.rs', lines 159:12-161:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.prf_msg
+  (self : slh_dsa_sha2_256s.HashSuite) (sk_prf : Slice Std.U8)
+  (opt_rand : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.prf_msg 32#usize sk_prf opt_rand m
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::hashers::Hashers<22usize, 67usize, 47usize, 32usize> for fips205::slh_dsa_sha2_256s::HashSuite}::prf]:
+    Source: 'src/lib.rs', lines 155:12-157:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.prf
+  (self : slh_dsa_sha2_256s.HashSuite) (pk_seed : Slice Std.U8)
+  (sk_seed : Slice Std.U8) (adrs : types.Adrs) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.prf 32#usize pk_seed sk_seed adrs
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::hashers::Hashers<22usize, 67usize, 47usize, 32usize> for fips205::slh_dsa_sha2_256s::HashSuite}::h_msg]:
+    Source: 'src/lib.rs', lines 151:12-153:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.h_msg
+  (self : slh_dsa_sha2_256s.HashSuite) (r : Slice Std.U8)
+  (pk_seed : Slice Std.U8) (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8))
+  :
+  Result (Array Std.U8 47#usize)
+  := do
+  hashers.sha2_cat_3_5.h_msg 47#usize r pk_seed pk_root m
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_256s::{impl fips205::hashers::Hashers<22usize, 67usize, 47usize, 32usize> for fips205::slh_dsa_sha2_256s::HashSuite}]
+    Source: 'src/lib.rs', lines 150:8-176:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+@[reducible]
+def slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732 :
+  hashers.Hashers slh_dsa_sha2_256s.HashSuite 22#usize 67#usize 47#usize
+  32#usize := {
+  h_msg :=
+    slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.h_msg
+  prf := slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.prf
+  prf_msg :=
+    slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.prf_msg
+  f := slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.f
+  h := slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.h
+  t_l := slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.t_l
+  t_len :=
+    slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732.t_len
+}
+
+/-- [fips205::slh_dsa_sha2_256s::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_256s::PrivateKey}::drop]:
+    Source: 'src/lib.rs', lines 183:33-183:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def slh_dsa_sha2_256s.PrivateKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_256s.PrivateKey) :
+  Result slh_dsa_sha2_256s.PrivateKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPrivateKey.Insts.ZeroizeZeroize 32#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_256s::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_256s::PublicKey}::drop]:
+    Source: 'src/lib.rs', lines 188:33-188:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def slh_dsa_sha2_256s.PublicKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_256s.PublicKey) :
+  Result slh_dsa_sha2_256s.PublicKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPublicKey.Insts.ZeroizeZeroize 32#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey> for fips205::slh_dsa_sha2_256s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<32usize>, fips205::types::SlhPublicKey<32usize>),), (fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey)> for fips205::slh_dsa_sha2_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey> for fips205::slh_dsa_sha2_256s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def
+  slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
+  (tupled_args : ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey
+  32#usize))) :
+  Result (slh_dsa_sha2_256s.PublicKey × slh_dsa_sha2_256s.PrivateKey)
+  := do
+  let (sk, pk) := tupled_args
+  ok (pk, sk)
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey> for fips205::slh_dsa_sha2_256s::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<32usize>, fips205::types::SlhPublicKey<32usize>),), (fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey)> for fips205::slh_dsa_sha2_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey> for fips205::slh_dsa_sha2_256s::KG}::try_keygen_with_rng::{closure}<'_0, T0>}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  T0) ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey 32#usize))
+  (slh_dsa_sha2_256s.PublicKey × slh_dsa_sha2_256s.PrivateKey) := {
+  call_once :=
+    slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey> for fips205::slh_dsa_sha2_256s::KG}::try_keygen_with_rng]:
+    Source: 'src/lib.rs', lines 291:12-296:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (rng : T0) :
+  Result ((core.result.Result (slh_dsa_sha2_256s.PublicKey ×
+    slh_dsa_sha2_256s.PrivateKey) Str) × T0)
+  := do
+  let (res, rng1) ←
+    slh.slh_keygen_with_rng 8#usize 64#usize 8#usize rand_coreCryptoRngCoreInst
+      slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732 rng
+      slh_dsa_sha2_256s.HASHERS
+  let r ←
+    core.result.Result.map
+      (slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
+      rand_coreCryptoRngCoreInst) res ()
+  ok (r, rng1)
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey> for fips205::slh_dsa_sha2_256s::KG}::keygen_from_seed]:
+    Source: 'src/lib.rs', lines 300:12-306:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+  {SN : Std.Usize} (sk_seed : Array Std.U8 SN) (sk_prf : Array Std.U8 SN)
+  (pk_seed : Array Std.U8 SN) :
+  Result (slh_dsa_sha2_256s.PublicKey × slh_dsa_sha2_256s.PrivateKey)
+  := do
+  massert (SN = slh_dsa_sha2_256s.N)
+  let (r, _) ←
+    slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+      (rand_core.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
+      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
+      }
+  core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
+    (toStr "rng will not fail")
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<14usize, 8usize, 8usize, 22usize, 67usize, 32usize>,), [u8; 29792usize]> for fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def
+  slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 14#usize 8#usize 8#usize 22#usize 67#usize
+  32#usize) :
+  Result (Array Std.U8 29792#usize)
+  := do
+  helpers.SlhDsaSig.serialize 29792#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<14usize, 8usize, 8usize, 22usize, 67usize, 32usize>,), [u8; 29792usize]> for fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure
+  T0) (types.SlhDsaSig 14#usize 8#usize 8#usize 22#usize 67#usize 32#usize)
+  (Array Std.U8 29792#usize) := {
+  call_once :=
+    slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_sign_with_rng]:
+    Source: 'src/lib.rs', lines 315:12-324:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_256s.PrivateKey) (rng : T0) (m : Slice Std.U8)
+  (ctx : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 29792#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let s ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
+    let (sig, rng1) ←
+      slh.slh_sign_with_rng 14#usize 8#usize 64#usize 8#usize
+        rand_coreCryptoRngCoreInst
+        slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732 rng
+        slh_dsa_sha2_256s.HASHERS mp self hedged
+    let r ←
+      core.result.Result.map
+        (slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
+        rand_coreCryptoRngCoreInst) sig ()
+    ok (r, rng1)
+  else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<14usize, 8usize, 8usize, 22usize, 67usize, 32usize>,), [u8; 29792usize]> for fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+def
+  slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 14#usize 8#usize 8#usize 22#usize 67#usize
+  32#usize) :
+  Result (Array Std.U8 29792#usize)
+  := do
+  helpers.SlhDsaSig.serialize 29792#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<14usize, 8usize, 8usize, 22usize, 67usize, 32usize>,), [u8; 29792usize]> for fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure
+  T0) (types.SlhDsaSig 14#usize 8#usize 8#usize 22#usize 67#usize 32#usize)
+  (Array Std.U8 29792#usize) := {
+  call_once :=
+    slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_hash_sign_with_rng]:
+    Source: 'src/lib.rs', lines 327:12-340:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_256s.PrivateKey) (rng : T0) (hash : Slice Std.U8)
+  (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 29792#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let r ← check_pre_hash hash hash_oid
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let s ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
+      let (sig, rng1) ←
+        slh.slh_sign_with_rng 14#usize 8#usize 64#usize 8#usize
+          rand_coreCryptoRngCoreInst
+          slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732 rng
+          slh_dsa_sha2_256s.HASHERS mp self hedged
+      let r1 ←
+        core.result.Result.map
+          (slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
+          rand_coreCryptoRngCoreInst) sig ()
+      ok (r1, rng1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Array Std.U8 29792#usize) (core.convert.FromSame Str) residual
+      ok (r1, rng)
+  else
+    ok (core.result.Result.Err (toStr "HashSLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::get_public_key]:
+    Source: 'src/lib.rs', lines 343:12-345:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.get_public_key
+  (self : slh_dsa_sha2_256s.PrivateKey) :
+  Result slh_dsa_sha2_256s.PublicKey
+  := do
+  ok { pk_seed := self.pk_seed, pk_root := self.pk_root }
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Verifier<[u8; 29792usize]> for fips205::slh_dsa_sha2_256s::PublicKey}::verify]:
+    Source: 'src/lib.rs', lines 389:12-399:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify
+  (self : slh_dsa_sha2_256s.PublicKey) (m : Slice Std.U8)
+  (sig_bytes : Array Std.U8 29792#usize) (ctx : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let s ← lift (Array.to_slice sig_bytes)
+    let sig ←
+      helpers.SlhDsaSig.deserialize 14#usize 8#usize 8#usize 22#usize 67#usize
+        32#usize s
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s1, s2, ctx, m ]))
+    slh.slh_verify 64#usize
+      slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732
+      slh_dsa_sha2_256s.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Verifier<[u8; 29792usize]> for fips205::slh_dsa_sha2_256s::PublicKey}::hash_verify]:
+    Source: 'src/lib.rs', lines 402:12-413:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.hash_verify
+  (self : slh_dsa_sha2_256s.PublicKey) (hash : Slice Std.U8)
+  (sig_bytes : Array Std.U8 29792#usize) (ctx : Slice Std.U8)
+  (hash_oid : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let r ← check_pre_hash hash hash_oid
+    let b ← core.result.Result.is_err r
+    if b
+    then ok false
+    else
+      let s ← lift (Array.to_slice sig_bytes)
+      let sig ←
+        helpers.SlhDsaSig.deserialize 14#usize 8#usize 8#usize 22#usize
+          67#usize 32#usize s
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s1, s2, ctx, hash_oid, hash ]))
+      slh.slh_verify 64#usize
+        slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732
+        slh_dsa_sha2_256s.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::SerDes<[u8; 64usize]> for fips205::slh_dsa_sha2_256s::PublicKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 442:12-447:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+  (self : slh_dsa_sha2_256s.PublicKey) : Result (Array Std.U8 64#usize) := do
+  let out := Array.repeat 64#usize 0#u8
+  let i ← slh_dsa_sha2_256s.PK_LEN / 2#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
+      { start := 0#usize, «end» := i }
+  let s1 ← lift (Array.to_slice self.pk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let out1 := index_mut_back s2
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) out1
+      { start := i }
+  let s4 ← lift (Array.to_slice self.pk_root)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  ok (index_mut_back1 s5)
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::SerDes<[u8; 64usize]> for fips205::slh_dsa_sha2_256s::PublicKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 450:12-455:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+  (ba : Array Std.U8 64#usize) :
+  Result (core.result.Result slh_dsa_sha2_256s.PublicKey Str)
+  := do
+  let a := Array.repeat 32#usize 0#u8
+  let a1 := Array.repeat 32#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_256s.PK_LEN / 2#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) ba
+      { «end» := i }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let a2 := to_slice_mut_back s2
+  let a3 := to_slice_mut_back1 s5
+  ok (core.result.Result.Ok { pk_seed := a2, pk_root := a3 })
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::SerDes<[u8; 128usize]> for fips205::slh_dsa_sha2_256s::PrivateKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 463:12-470:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+  (self : slh_dsa_sha2_256s.PrivateKey) : Result (Array Std.U8 128#usize) := do
+  let bytes := Array.repeat 128#usize 0#u8
+  let i ← slh_dsa_sha2_256s.SK_LEN
+  let i1 ← i / 4#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes
+      { start := 0#usize, «end» := i1 }
+  let s1 ← lift (Array.to_slice self.sk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let bytes1 := index_mut_back s2
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes1
+      { start := i2, «end» := i3 }
+  let s4 ← lift (Array.to_slice self.sk_prf)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let bytes2 := index_mut_back1 s5
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let (s6, index_mut_back2) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes2
+      { start := i4, «end» := i6 }
+  let s7 ← lift (Array.to_slice self.pk_seed)
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let bytes3 := index_mut_back2 s8
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let (s9, index_mut_back3) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) bytes3
+      { start := i8 }
+  let s10 ← lift (Array.to_slice self.pk_root)
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  ok (index_mut_back3 s11)
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::SerDes<[u8; 128usize]> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 473:12-489:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+  (ba : Array Std.U8 128#usize) :
+  Result (core.result.Result slh_dsa_sha2_256s.PrivateKey Str)
+  := do
+  let a := Array.repeat 32#usize 0#u8
+  let a1 := Array.repeat 32#usize 0#u8
+  let a2 := Array.repeat 32#usize 0#u8
+  let a3 := Array.repeat 32#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_256s.SK_LEN
+  let i1 ← i / 4#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := 0#usize, «end» := i1 }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i2, «end» := i3 }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let s7 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i4, «end» := i6 }
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let s10 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i8 }
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  let a4 := to_slice_mut_back s2
+  let a5 := to_slice_mut_back1 s5
+  let a6 := to_slice_mut_back2 s8
+  let (sk_test, _) ←
+    slh.slh_keygen_internal 8#usize 64#usize 8#usize
+      slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732
+      slh_dsa_sha2_256s.HASHERS a4 a5 a6
+  let a7 := to_slice_mut_back3 s11
+  let b ←
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 sk_test.pk_root
+      a7
+  if b
+  then
+    ok (core.result.Result.Ok
+      { sk_seed := a4, sk_prf := a5, pk_seed := a6, pk_root := a7 })
+  else ok (core.result.Result.Err (toStr "Corrupted key"))
+
 /-- [fips205::slh_dsa_shake_256s::N]
     Source: 'src/lib.rs', lines 1025:4-1025:28
     Visibility: public -/
@@ -6666,6 +10039,563 @@ def
     slh.slh_keygen_internal 8#usize 64#usize 8#usize
       slh_dsa_shake_256s.HashSuite.Insts.Fips205HashersHashers22674732
       slh_dsa_shake_256s.HASHERS a4 a5 a6
+  let a7 := to_slice_mut_back3 s11
+  let b ←
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 sk_test.pk_root
+      a7
+  if b
+  then
+    ok (core.result.Result.Ok
+      { sk_seed := a4, sk_prf := a5, pk_seed := a6, pk_root := a7 })
+  else ok (core.result.Result.Err (toStr "Corrupted key"))
+
+/-- [fips205::slh_dsa_sha2_256f::N]
+    Source: 'src/lib.rs', lines 1072:4-1072:28
+    Visibility: public -/
+@[global_simps, irreducible] def slh_dsa_sha2_256f.N : Std.Usize := 32#usize
+
+/-- [fips205::slh_dsa_sha2_256f::PK_LEN]
+    Source: 'src/lib.rs', lines 1082:4-1082:33
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_256f.PK_LEN : Std.Usize := 64#usize
+
+/-- [fips205::slh_dsa_sha2_256f::SK_LEN]
+    Source: 'src/lib.rs', lines 1088:4-1088:41
+    Visibility: public -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_256f.SK_LEN : Result Std.Usize :=
+  slh_dsa_sha2_256f.PK_LEN * 2#usize
+
+/-- [fips205::slh_dsa_sha2_256f::HASHERS]
+    Source: 'src/lib.rs', lines 148:8-148:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+@[global_simps, irreducible]
+def slh_dsa_sha2_256f.HASHERS : slh_dsa_sha2_256f.HashSuite := ()
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::hashers::Hashers<35usize, 67usize, 49usize, 32usize> for fips205::slh_dsa_sha2_256f::HashSuite}::t_len]:
+    Source: 'src/lib.rs', lines 173:12-175:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.t_len
+  (self : slh_dsa_sha2_256f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 32#usize) 35#usize) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::hashers::Hashers<35usize, 67usize, 49usize, 32usize> for fips205::slh_dsa_sha2_256f::HashSuite}::t_l]:
+    Source: 'src/lib.rs', lines 169:12-171:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.t_l
+  (self : slh_dsa_sha2_256f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (ml : Array (Array Std.U8 32#usize) 67#usize) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.t_l pk_seed adrs ml
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::hashers::Hashers<35usize, 67usize, 49usize, 32usize> for fips205::slh_dsa_sha2_256f::HashSuite}::h]:
+    Source: 'src/lib.rs', lines 165:12-167:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.h
+  (self : slh_dsa_sha2_256f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.h 32#usize pk_seed adrs m1 m2
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::hashers::Hashers<35usize, 67usize, 49usize, 32usize> for fips205::slh_dsa_sha2_256f::HashSuite}::f]:
+    Source: 'src/lib.rs', lines 163:12-163:99; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.f
+  (self : slh_dsa_sha2_256f.HashSuite) (pk_seed : Slice Std.U8)
+  (adrs : types.Adrs) (m1 : Slice Std.U8) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.f 32#usize pk_seed adrs m1
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::hashers::Hashers<35usize, 67usize, 49usize, 32usize> for fips205::slh_dsa_sha2_256f::HashSuite}::prf_msg]:
+    Source: 'src/lib.rs', lines 159:12-161:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.prf_msg
+  (self : slh_dsa_sha2_256f.HashSuite) (sk_prf : Slice Std.U8)
+  (opt_rand : Slice Std.U8) (m : Slice (Slice Std.U8)) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.prf_msg 32#usize sk_prf opt_rand m
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::hashers::Hashers<35usize, 67usize, 49usize, 32usize> for fips205::slh_dsa_sha2_256f::HashSuite}::prf]:
+    Source: 'src/lib.rs', lines 155:12-157:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.prf
+  (self : slh_dsa_sha2_256f.HashSuite) (pk_seed : Slice Std.U8)
+  (sk_seed : Slice Std.U8) (adrs : types.Adrs) :
+  Result (Array Std.U8 32#usize)
+  := do
+  hashers.sha2_cat_3_5.prf 32#usize pk_seed sk_seed adrs
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::hashers::Hashers<35usize, 67usize, 49usize, 32usize> for fips205::slh_dsa_sha2_256f::HashSuite}::h_msg]:
+    Source: 'src/lib.rs', lines 151:12-153:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.h_msg
+  (self : slh_dsa_sha2_256f.HashSuite) (r : Slice Std.U8)
+  (pk_seed : Slice Std.U8) (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8))
+  :
+  Result (Array Std.U8 49#usize)
+  := do
+  hashers.sha2_cat_3_5.h_msg 49#usize r pk_seed pk_root m
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_256f::{impl fips205::hashers::Hashers<35usize, 67usize, 49usize, 32usize> for fips205::slh_dsa_sha2_256f::HashSuite}]
+    Source: 'src/lib.rs', lines 150:8-176:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+@[reducible]
+def slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932 :
+  hashers.Hashers slh_dsa_sha2_256f.HashSuite 35#usize 67#usize 49#usize
+  32#usize := {
+  h_msg :=
+    slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.h_msg
+  prf := slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.prf
+  prf_msg :=
+    slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.prf_msg
+  f := slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.f
+  h := slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.h
+  t_l := slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.t_l
+  t_len :=
+    slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932.t_len
+}
+
+/-- [fips205::slh_dsa_sha2_256f::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_256f::PrivateKey}::drop]:
+    Source: 'src/lib.rs', lines 183:33-183:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def slh_dsa_sha2_256f.PrivateKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_256f.PrivateKey) :
+  Result slh_dsa_sha2_256f.PrivateKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPrivateKey.Insts.ZeroizeZeroize 32#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_256f::{impl core::ops::drop::Drop for fips205::slh_dsa_sha2_256f::PublicKey}::drop]:
+    Source: 'src/lib.rs', lines 188:33-188:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def slh_dsa_sha2_256f.PublicKey.Insts.CoreOpsDropDrop.drop
+  (self : slh_dsa_sha2_256f.PublicKey) :
+  Result slh_dsa_sha2_256f.PublicKey
+  := do
+  let __zeroize_field_0 ←
+    zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
+      (types.SlhPublicKey.Insts.ZeroizeZeroize 32#usize) self
+  ok __zeroize_field_0
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey> for fips205::slh_dsa_sha2_256f::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<32usize>, fips205::types::SlhPublicKey<32usize>),), (fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey)> for fips205::slh_dsa_sha2_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey> for fips205::slh_dsa_sha2_256f::KG}::try_keygen_with_rng::{closure}<'_0, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def
+  slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
+  (tupled_args : ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey
+  32#usize))) :
+  Result (slh_dsa_sha2_256f.PublicKey × slh_dsa_sha2_256f.PrivateKey)
+  := do
+  let (sk, pk) := tupled_args
+  ok (pk, sk)
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey> for fips205::slh_dsa_sha2_256f::KG}::try_keygen_with_rng::{impl core::ops::function::FnOnce<((fips205::types::SlhPrivateKey<32usize>, fips205::types::SlhPublicKey<32usize>),), (fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey)> for fips205::slh_dsa_sha2_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey> for fips205::slh_dsa_sha2_256f::KG}::try_keygen_with_rng::{closure}<'_0, T0>}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  T0) ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey 32#usize))
+  (slh_dsa_sha2_256f.PublicKey × slh_dsa_sha2_256f.PrivateKey) := {
+  call_once :=
+    slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey> for fips205::slh_dsa_sha2_256f::KG}::try_keygen_with_rng]:
+    Source: 'src/lib.rs', lines 291:12-296:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (rng : T0) :
+  Result ((core.result.Result (slh_dsa_sha2_256f.PublicKey ×
+    slh_dsa_sha2_256f.PrivateKey) Str) × T0)
+  := do
+  let (res, rng1) ←
+    slh.slh_keygen_with_rng 17#usize 68#usize 4#usize
+      rand_coreCryptoRngCoreInst
+      slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932 rng
+      slh_dsa_sha2_256f.HASHERS
+  let r ←
+    core.result.Result.map
+      (slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
+      rand_coreCryptoRngCoreInst) res ()
+  ok (r, rng1)
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey> for fips205::slh_dsa_sha2_256f::KG}::keygen_from_seed]:
+    Source: 'src/lib.rs', lines 300:12-306:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+  {SN : Std.Usize} (sk_seed : Array Std.U8 SN) (sk_prf : Array Std.U8 SN)
+  (pk_seed : Array Std.U8 SN) :
+  Result (slh_dsa_sha2_256f.PublicKey × slh_dsa_sha2_256f.PrivateKey)
+  := do
+  massert (SN = slh_dsa_sha2_256f.N)
+  let (r, _) ←
+    slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+      (rand_core.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
+      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
+      }
+  core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
+    (toStr "rng will not fail")
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<9usize, 17usize, 4usize, 35usize, 67usize, 32usize>,), [u8; 49856usize]> for fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def
+  slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 9#usize 17#usize 4#usize 35#usize 67#usize
+  32#usize) :
+  Result (Array Std.U8 49856#usize)
+  := do
+  helpers.SlhDsaSig.serialize 49856#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<9usize, 17usize, 4usize, 35usize, 67usize, 32usize>,), [u8; 49856usize]> for fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, T0>}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure
+  T0) (types.SlhDsaSig 9#usize 17#usize 4#usize 35#usize 67#usize 32#usize)
+  (Array Std.U8 49856#usize) := {
+  call_once :=
+    slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_sign_with_rng]:
+    Source: 'src/lib.rs', lines 315:12-324:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_256f.PrivateKey) (rng : T0) (m : Slice Std.U8)
+  (ctx : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 49856#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let s ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
+    let (sig, rng1) ←
+      slh.slh_sign_with_rng 9#usize 17#usize 68#usize 4#usize
+        rand_coreCryptoRngCoreInst
+        slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932 rng
+        slh_dsa_sha2_256f.HASHERS mp self hedged
+    let r ←
+      core.result.Result.map
+        (slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
+        rand_coreCryptoRngCoreInst) sig ()
+    ok (r, rng1)
+  else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<9usize, 17usize, 4usize, 35usize, 67usize, 32usize>,), [u8; 49856usize]> for fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}::call_once]:
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+def
+  slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (c :
+  slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure
+  T0)
+  (tupled_args : types.SlhDsaSig 9#usize 17#usize 4#usize 35#usize 67#usize
+  32#usize) :
+  Result (Array Std.U8 49856#usize)
+  := do
+  helpers.SlhDsaSig.serialize 49856#usize tupled_args
+
+/-- Trait implementation: [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_hash_sign_with_rng::{impl core::ops::function::FnOnce<(fips205::types::SlhDsaSig<9usize, 17usize, 4usize, 35usize, 67usize, 32usize>,), [u8; 49856usize]> for fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_hash_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, T0>}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+@[reducible]
+def
+  slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  core.ops.function.FnOnce
+  (slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure
+  T0) (types.SlhDsaSig 9#usize 17#usize 4#usize 35#usize 67#usize 32#usize)
+  (Array Std.U8 49856#usize) := {
+  call_once :=
+    slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
+    rand_coreCryptoRngCoreInst
+}
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_hash_sign_with_rng]:
+    Source: 'src/lib.rs', lines 327:12-340:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng
+  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  (self : slh_dsa_sha2_256f.PrivateKey) (rng : T0) (hash : Slice Std.U8)
+  (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
+  Result ((core.result.Result (Array Std.U8 49856#usize) Str) × T0)
+  := do
+  let i := Slice.len ctx
+  if i < 256#usize
+  then
+    let r ← check_pre_hash hash hash_oid
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let s ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
+      let (sig, rng1) ←
+        slh.slh_sign_with_rng 9#usize 17#usize 68#usize 4#usize
+          rand_coreCryptoRngCoreInst
+          slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932 rng
+          slh_dsa_sha2_256f.HASHERS mp self hedged
+      let r1 ←
+        core.result.Result.map
+          (slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
+          rand_coreCryptoRngCoreInst) sig ()
+      ok (r1, rng1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Array Std.U8 49856#usize) (core.convert.FromSame Str) residual
+      ok (r1, rng)
+  else
+    ok (core.result.Result.Err (toStr "HashSLH-DSA.Sign: ctx too long"), rng)
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::get_public_key]:
+    Source: 'src/lib.rs', lines 343:12-345:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.get_public_key
+  (self : slh_dsa_sha2_256f.PrivateKey) :
+  Result slh_dsa_sha2_256f.PublicKey
+  := do
+  ok { pk_seed := self.pk_seed, pk_root := self.pk_root }
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Verifier<[u8; 49856usize]> for fips205::slh_dsa_sha2_256f::PublicKey}::verify]:
+    Source: 'src/lib.rs', lines 389:12-399:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify
+  (self : slh_dsa_sha2_256f.PublicKey) (m : Slice Std.U8)
+  (sig_bytes : Array Std.U8 49856#usize) (ctx : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let s ← lift (Array.to_slice sig_bytes)
+    let sig ←
+      helpers.SlhDsaSig.deserialize 9#usize 17#usize 4#usize 35#usize 67#usize
+        32#usize s
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+    let i1 := Slice.len ctx
+    let a ← lift (core.num.Usize.to_le_bytes i1)
+    let i2 ← Array.index_usize a 0#usize
+    let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+    let mp ← lift (Array.to_slice (Array.make 4#usize [ s1, s2, ctx, m ]))
+    slh.slh_verify 68#usize
+      slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932
+      slh_dsa_sha2_256f.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Verifier<[u8; 49856usize]> for fips205::slh_dsa_sha2_256f::PublicKey}::hash_verify]:
+    Source: 'src/lib.rs', lines 402:12-413:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.hash_verify
+  (self : slh_dsa_sha2_256f.PublicKey) (hash : Slice Std.U8)
+  (sig_bytes : Array Std.U8 49856#usize) (ctx : Slice Std.U8)
+  (hash_oid : Slice Std.U8) :
+  Result Bool
+  := do
+  let i := Slice.len ctx
+  if i > 255#usize
+  then ok false
+  else
+    let r ← check_pre_hash hash hash_oid
+    let b ← core.result.Result.is_err r
+    if b
+    then ok false
+    else
+      let s ← lift (Array.to_slice sig_bytes)
+      let sig ←
+        helpers.SlhDsaSig.deserialize 9#usize 17#usize 4#usize 35#usize
+          67#usize 32#usize s
+      let s1 ← lift (Array.to_slice (Array.make 1#usize [ 1#u8 ]))
+      let i1 := Slice.len ctx
+      let a ← lift (core.num.Usize.to_le_bytes i1)
+      let i2 ← Array.index_usize a 0#usize
+      let s2 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
+      let mp ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ s1, s2, ctx, hash_oid, hash ]))
+      slh.slh_verify 68#usize
+        slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932
+        slh_dsa_sha2_256f.HASHERS mp sig self
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::SerDes<[u8; 64usize]> for fips205::slh_dsa_sha2_256f::PublicKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 442:12-447:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+  (self : slh_dsa_sha2_256f.PublicKey) : Result (Array Std.U8 64#usize) := do
+  let out := Array.repeat 64#usize 0#u8
+  let i ← slh_dsa_sha2_256f.PK_LEN / 2#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
+      { start := 0#usize, «end» := i }
+  let s1 ← lift (Array.to_slice self.pk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let out1 := index_mut_back s2
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) out1
+      { start := i }
+  let s4 ← lift (Array.to_slice self.pk_root)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  ok (index_mut_back1 s5)
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::SerDes<[u8; 64usize]> for fips205::slh_dsa_sha2_256f::PublicKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 450:12-455:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+  (ba : Array Std.U8 64#usize) :
+  Result (core.result.Result slh_dsa_sha2_256f.PublicKey Str)
+  := do
+  let a := Array.repeat 32#usize 0#u8
+  let a1 := Array.repeat 32#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_256f.PK_LEN / 2#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) ba
+      { «end» := i }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let a2 := to_slice_mut_back s2
+  let a3 := to_slice_mut_back1 s5
+  ok (core.result.Result.Ok { pk_seed := a2, pk_root := a3 })
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::SerDes<[u8; 128usize]> for fips205::slh_dsa_sha2_256f::PrivateKey}::into_bytes]:
+    Source: 'src/lib.rs', lines 463:12-470:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+  (self : slh_dsa_sha2_256f.PrivateKey) : Result (Array Std.U8 128#usize) := do
+  let bytes := Array.repeat 128#usize 0#u8
+  let i ← slh_dsa_sha2_256f.SK_LEN
+  let i1 ← i / 4#usize
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes
+      { start := 0#usize, «end» := i1 }
+  let s1 ← lift (Array.to_slice self.sk_seed)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let bytes1 := index_mut_back s2
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes1
+      { start := i2, «end» := i3 }
+  let s4 ← lift (Array.to_slice self.sk_prf)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let bytes2 := index_mut_back1 s5
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let (s6, index_mut_back2) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes2
+      { start := i4, «end» := i6 }
+  let s7 ← lift (Array.to_slice self.pk_seed)
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let bytes3 := index_mut_back2 s8
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let (s9, index_mut_back3) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) bytes3
+      { start := i8 }
+  let s10 ← lift (Array.to_slice self.pk_root)
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  ok (index_mut_back3 s11)
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::SerDes<[u8; 128usize]> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_from_bytes]:
+    Source: 'src/lib.rs', lines 473:12-489:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+def
+  slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+  (ba : Array Std.U8 128#usize) :
+  Result (core.result.Result slh_dsa_sha2_256f.PrivateKey Str)
+  := do
+  let a := Array.repeat 32#usize 0#u8
+  let a1 := Array.repeat 32#usize 0#u8
+  let a2 := Array.repeat 32#usize 0#u8
+  let a3 := Array.repeat 32#usize 0#u8
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+  let i ← slh_dsa_sha2_256f.SK_LEN
+  let i1 ← i / 4#usize
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := 0#usize, «end» := i1 }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
+  let i2 ← i / 4#usize
+  let i3 ← i / 2#usize
+  let s4 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i2, «end» := i3 }
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
+  let i4 ← i / 2#usize
+  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i6 ← i5 / 4#usize
+  let s7 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba
+      { start := i4, «end» := i6 }
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
+  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i8 ← i7 / 4#usize
+  let s10 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba
+      { start := i8 }
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  let a4 := to_slice_mut_back s2
+  let a5 := to_slice_mut_back1 s5
+  let a6 := to_slice_mut_back2 s8
+  let (sk_test, _) ←
+    slh.slh_keygen_internal 17#usize 68#usize 4#usize
+      slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932
+      slh_dsa_sha2_256f.HASHERS a4 a5 a6
   let a7 := to_slice_mut_back3 s11
   let b ←
     core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 sk_test.pk_root

@@ -183,10 +183,10 @@ def hypertree.ht_sign.closure (T7 : Type _) (D : Std.Usize) (H : Std.Usize) (HP
   Std.Usize) :=
 Unit
 
-/-- [fips205::slh_dsa_shake_128s::HashSuite]
-    Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+/-- [fips205::slh_dsa_sha2_128s::HashSuite]
+    Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
 @[reducible]
-def slh_dsa_shake_128s.HashSuite := Unit
+def slh_dsa_sha2_128s.HashSuite := Unit
 
 /-- [fips205::types::SlhPrivateKey]
     Source: 'src/types.rs', lines 114:0-119:1 -/
@@ -196,11 +196,11 @@ structure types.SlhPrivateKey (N : Std.Usize) where
   pk_seed : Array Std.U8 N
   pk_root : Array Std.U8 N
 
-/-- [fips205::slh_dsa_shake_128s::PrivateKey]
-    Source: 'src/lib.rs', lines 184:8-184:48; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+/-- [fips205::slh_dsa_sha2_128s::PrivateKey]
+    Source: 'src/lib.rs', lines 184:8-184:48; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
     Visibility: public -/
 @[reducible]
-def slh_dsa_shake_128s.PrivateKey := types.SlhPrivateKey 16#usize
+def slh_dsa_sha2_128s.PrivateKey := types.SlhPrivateKey 16#usize
 
 /-- [fips205::types::SlhPublicKey]
     Source: 'src/types.rs', lines 106:0-109:1 -/
@@ -208,11 +208,11 @@ structure types.SlhPublicKey (N : Std.Usize) where
   pk_seed : Array Std.U8 N
   pk_root : Array Std.U8 N
 
-/-- [fips205::slh_dsa_shake_128s::PublicKey]
-    Source: 'src/lib.rs', lines 189:8-189:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+/-- [fips205::slh_dsa_sha2_128s::PublicKey]
+    Source: 'src/lib.rs', lines 189:8-189:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20
     Visibility: public -/
 @[reducible]
-def slh_dsa_shake_128s.PublicKey := types.SlhPublicKey 16#usize
+def slh_dsa_sha2_128s.PublicKey := types.SlhPublicKey 16#usize
 
 /-- [fips205::slh::slh_keygen_with_rng::{closure#2}]
     Source: 'src/slh.rs', lines 39:45-39:70 -/
@@ -238,10 +238,10 @@ def slh.slh_keygen_with_rng.closure (T7 : Type _) (T8 : Type _) (D : Std.Usize)
   Std.Usize) (N : Std.Usize) :=
 Unit
 
-/-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{closure}]
-    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey> for fips205::slh_dsa_sha2_128s::KG}::try_keygen_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
 @[reducible]
-def slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+def slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   (T0 : Type _) :=
 Unit
 
@@ -275,6 +275,44 @@ def slh.slh_sign_with_rng.closure (T8 : Type _) (T9 : Type _) (A : Std.Usize)
   Std.Usize) (M : Std.Usize) (N : Std.Usize) :=
 Unit
 
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+@[reducible]
+def slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_hash_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
+@[reducible]
+def slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_shake_128s::HashSuite]
+    Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+@[reducible]
+def slh_dsa_shake_128s.HashSuite := Unit
+
+/-- [fips205::slh_dsa_shake_128s::PrivateKey]
+    Source: 'src/lib.rs', lines 184:8-184:48; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_shake_128s.PrivateKey := types.SlhPrivateKey 16#usize
+
+/-- [fips205::slh_dsa_shake_128s::PublicKey]
+    Source: 'src/lib.rs', lines 189:8-189:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_shake_128s.PublicKey := types.SlhPublicKey 16#usize
+
+/-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
+@[reducible]
+def slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
 /-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_shake_128s::PublicKey> for fips205::slh_dsa_shake_128s::PrivateKey}::try_sign_with_rng::{closure}]
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
 @[reducible]
@@ -286,6 +324,44 @@ Unit
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
 @[reducible]
 def slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_128f::HashSuite]
+    Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+@[reducible]
+def slh_dsa_sha2_128f.HashSuite := Unit
+
+/-- [fips205::slh_dsa_sha2_128f::PrivateKey]
+    Source: 'src/lib.rs', lines 184:8-184:48; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_128f.PrivateKey := types.SlhPrivateKey 16#usize
+
+/-- [fips205::slh_dsa_sha2_128f::PublicKey]
+    Source: 'src/lib.rs', lines 189:8-189:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_128f.PublicKey := types.SlhPublicKey 16#usize
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey> for fips205::slh_dsa_sha2_128f::KG}::try_keygen_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+@[reducible]
+def slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+@[reducible]
+def slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_hash_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
+@[reducible]
+def slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure
   (T0 : Type _) :=
 Unit
 
@@ -327,6 +403,44 @@ def slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_
   (T0 : Type _) :=
 Unit
 
+/-- [fips205::slh_dsa_sha2_192s::HashSuite]
+    Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+@[reducible]
+def slh_dsa_sha2_192s.HashSuite := Unit
+
+/-- [fips205::slh_dsa_sha2_192s::PrivateKey]
+    Source: 'src/lib.rs', lines 184:8-184:48; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_192s.PrivateKey := types.SlhPrivateKey 24#usize
+
+/-- [fips205::slh_dsa_sha2_192s::PublicKey]
+    Source: 'src/lib.rs', lines 189:8-189:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_192s.PublicKey := types.SlhPublicKey 24#usize
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey> for fips205::slh_dsa_sha2_192s::KG}::try_keygen_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+@[reducible]
+def slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+@[reducible]
+def slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_hash_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
+@[reducible]
+def slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
 /-- [fips205::slh_dsa_shake_192s::HashSuite]
     Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 855:4-855:20 -/
 @[reducible]
@@ -362,6 +476,44 @@ Unit
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 855:4-855:20 -/
 @[reducible]
 def slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_192f::HashSuite]
+    Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+@[reducible]
+def slh_dsa_sha2_192f.HashSuite := Unit
+
+/-- [fips205::slh_dsa_sha2_192f::PrivateKey]
+    Source: 'src/lib.rs', lines 184:8-184:48; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_192f.PrivateKey := types.SlhPrivateKey 24#usize
+
+/-- [fips205::slh_dsa_sha2_192f::PublicKey]
+    Source: 'src/lib.rs', lines 189:8-189:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_192f.PublicKey := types.SlhPublicKey 24#usize
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey> for fips205::slh_dsa_sha2_192f::KG}::try_keygen_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+@[reducible]
+def slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+@[reducible]
+def slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_hash_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
+@[reducible]
+def slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure
   (T0 : Type _) :=
 Unit
 
@@ -403,6 +555,44 @@ def slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_
   (T0 : Type _) :=
 Unit
 
+/-- [fips205::slh_dsa_sha2_256s::HashSuite]
+    Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+@[reducible]
+def slh_dsa_sha2_256s.HashSuite := Unit
+
+/-- [fips205::slh_dsa_sha2_256s::PrivateKey]
+    Source: 'src/lib.rs', lines 184:8-184:48; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_256s.PrivateKey := types.SlhPrivateKey 32#usize
+
+/-- [fips205::slh_dsa_sha2_256s::PublicKey]
+    Source: 'src/lib.rs', lines 189:8-189:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_256s.PublicKey := types.SlhPublicKey 32#usize
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey> for fips205::slh_dsa_sha2_256s::KG}::try_keygen_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+@[reducible]
+def slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+@[reducible]
+def slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_hash_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
+@[reducible]
+def slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
 /-- [fips205::slh_dsa_shake_256s::HashSuite]
     Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 1043:4-1043:20 -/
 @[reducible]
@@ -438,6 +628,44 @@ Unit
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1043:4-1043:20 -/
 @[reducible]
 def slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_256f::HashSuite]
+    Source: 'src/lib.rs', lines 146:8-146:25; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+@[reducible]
+def slh_dsa_sha2_256f.HashSuite := Unit
+
+/-- [fips205::slh_dsa_sha2_256f::PrivateKey]
+    Source: 'src/lib.rs', lines 184:8-184:48; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_256f.PrivateKey := types.SlhPrivateKey 32#usize
+
+/-- [fips205::slh_dsa_sha2_256f::PublicKey]
+    Source: 'src/lib.rs', lines 189:8-189:46; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20
+    Visibility: public -/
+@[reducible]
+def slh_dsa_sha2_256f.PublicKey := types.SlhPublicKey 32#usize
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey> for fips205::slh_dsa_sha2_256f::KG}::try_keygen_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+@[reducible]
+def slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+@[reducible]
+def slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure
+  (T0 : Type _) :=
+Unit
+
+/-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_hash_sign_with_rng::{closure}]
+    Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
+@[reducible]
+def slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure
   (T0 : Type _) :=
 Unit
 

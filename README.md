@@ -51,7 +51,7 @@ heuristic, which no theorem proves; the plan (§ 7) says what may be claimed.
 - for SLH-DSA, NIST's ACVP vectors for key generation, signing and verification with the SHAKE
   parameter sets. The hash inside is VCVio's SHAKE256, because `fips205` takes its hash from
   another crate that is not translated. The source is version 0.5.0 with
-  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...5f8d1013bcea5ba2a5c22d2cd163ff5daf959c92),
+  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...171a5bf1a536793b74294400f4d8b70a8e4fce8c),
   made in [our fork](https://github.com/swva-technologies/fips205) so that it can be translated.
   They do not change any result.
 

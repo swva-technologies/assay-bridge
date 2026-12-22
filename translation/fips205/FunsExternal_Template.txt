@@ -195,3 +195,24 @@ axiom hashers.shake.shake256
   Std.U8)) :
   Slice (Slice Std.U8) → Slice T → Slice Std.U8 → Result (Slice Std.U8)
 
+/-- [fips205::hashers::sha2_cat_1::sha2_256]:
+    Source: 'src/hashers.rs', lines 116:4-126:5 -/
+axiom hashers.sha2_cat_1.sha2_256
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) :
+  Slice (Slice Std.U8) → Slice T → Slice Std.U8 → Result (Slice Std.U8)
+
+/-- [fips205::hashers::sha2_cat_3_5::sha2_256]:
+    Source: 'src/hashers.rs', lines 244:4-254:5 -/
+axiom hashers.sha2_cat_3_5.sha2_256
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) :
+  Slice (Slice Std.U8) → Slice T → Slice Std.U8 → Result (Slice Std.U8)
+
+/-- [fips205::hashers::sha2_cat_3_5::sha2_512]:
+    Source: 'src/hashers.rs', lines 259:4-269:5 -/
+axiom hashers.sha2_cat_3_5.sha2_512
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) :
+  Slice (Slice Std.U8) → Slice T → Slice Std.U8 → Result (Slice Std.U8)
+

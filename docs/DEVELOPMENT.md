@@ -59,7 +59,7 @@ Then:
 3. Run `lake build`. If the generated Lean does not compile, repair it in `output.patch`, again
    with the reason at the top.
 4. Extend `tests/TranslationTests.lean` or `tests/AcvpTests.lean`, and run the test with `--full`
-   once. `lake exe acvp_tests --full 128f` runs one parameter set. If the code handles arrays of
+   once. `lake exe acvp_tests --full SHAKE-128f` runs one parameter set. If the code handles arrays of
    thousands of elements, import `Bridge.Refine.Compile` in `FunsExternal.lean`: without it, a
    write to part of an array takes quadratic time.
 

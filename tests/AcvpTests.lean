@@ -6,7 +6,7 @@ import VCVio.Algorithms.Sha2
 # NIST's ACVP vectors on the translated SLH-DSA
 
 Runs the Lean translation of the crate `fips205` on the SLH-DSA vector sets of NIST's
-ACVP-Server, fetched by `scripts/fetch_vectors.sh`, for the six SHAKE parameter sets:
+ACVP-Server, fetched by `scripts/fetch_vectors.sh`, for the twelve parameter sets:
 
 * key generation from the three seeds, comparing the serialized keys;
 * signing with a serialized private key, comparing every byte of the signature. A randomized
@@ -23,11 +23,12 @@ fails its test.
 
 By default the tests are a sample that finishes in minutes: every verification test, the first
 key-generation test of each parameter set, the first signing test of each group with a fast
-parameter set, and one signing test with SHAKE-128s. `--full` runs every test, which takes hours.
+parameter set, and one signing test each with SHAKE-128s and SHA2-128s. `--full` runs every test,
+which takes hours.
 The groups are checked in parallel.
 
-Usage: `lake exe acvp_tests [--full] [SET]...`, where a `SET` is `128s`, `128f` and so on; without
-one, all six.
+Usage: `lake exe acvp_tests [--full] [SET]...`, where a `SET` is `SHAKE-128s`, `SHA2-128f` and so
+on; without one, all twelve.
 -/
 
 open Aeneas Aeneas.Std VCVio.Algorithms Assay.Kat Assay.Kat.Acvp
@@ -106,12 +107,12 @@ structure ParameterSet where
   /-- `slh_verify_internal`. -/
   verifyInternal : (pk msg sig : ByteArray) → IO Bool
 
-/-- `parameter_set% "128s" n sig a d h hp k len m`: the functions of
+/-- `parameter_set% "shake" "128s" n sig a d h hp k len m`: the functions of
 `fips205::slh_dsa_shake_128s`, found by their generated names, with `n`, the signature's length
 and the other constants of that module. -/
-macro "parameter_set%" set:str n:num sig:num a:num d:num h:num hp:num k:num len:num m:num :
+macro "parameter_set%" family:str set:str n:num sig:num a:num d:num h:num hp:num k:num len:num m:num :
     term => do
-  let module := s!"slh_dsa_shake_{set.getString}"
+  let module := s!"slh_dsa_{family.getString}_{set.getString}"
   let fn (parts : List String) : Lean.Ident :=
     Lean.mkIdent (parts.foldl Lean.Name.str (.str (.str .anonymous "fips205") module))
   let pkLen := 2 * n.getNat
@@ -126,7 +127,8 @@ macro "parameter_set%" set:str n:num sig:num a:num d:num h:num hp:num k:num len:
     s!"Fips205HashersHashers{k.getNat}{len.getNat}{m.getNat}{n.getNat}"]
   let pkLit := Lean.Syntax.mkNatLit pkLen
   let skLit := Lean.Syntax.mkNatLit skLen
-  let nistName := Lean.Syntax.mkStrLit s!"SLH-DSA-SHAKE-{set.getString}"
+  let nistName :=
+    Lean.Syntax.mkStrLit s!"SLH-DSA-{family.getString.toUpper}-{set.getString}"
   `({ nistName := $nistName
       keyGen := fun skSeed skPrf pkSeed => do
         let (pk, sk) ← eval ($(fn ["KG", "Insts", "Fips205TraitsKeyGenPublicKeyPrivateKey",
@@ -172,14 +174,20 @@ macro "parameter_set%" set:str n:num sig:num a:num d:num h:num hp:num k:num len:
           (Array.to_slice (Array.make 1#usize [← toSlice msg])) sig pk)
       : ParameterSet })
 
-/-- The SHAKE parameter sets of FIPS 205, Table 2. -/
+/-- The parameter sets of FIPS 205, Table 2. -/
 def parameterSets : List ParameterSet := [
-  parameter_set% "128s" 16 7856 12 7 63 9 14 35 30,
-  parameter_set% "128f" 16 17088 6 22 66 3 33 35 34,
-  parameter_set% "192s" 24 16224 14 7 63 9 17 51 39,
-  parameter_set% "192f" 24 35664 8 22 66 3 33 51 42,
-  parameter_set% "256s" 32 29792 14 8 64 8 22 67 47,
-  parameter_set% "256f" 32 49856 9 17 68 4 35 67 49]
+  parameter_set% "shake" "128s" 16 7856 12 7 63 9 14 35 30,
+  parameter_set% "shake" "128f" 16 17088 6 22 66 3 33 35 34,
+  parameter_set% "shake" "192s" 24 16224 14 7 63 9 17 51 39,
+  parameter_set% "shake" "192f" 24 35664 8 22 66 3 33 51 42,
+  parameter_set% "shake" "256s" 32 29792 14 8 64 8 22 67 47,
+  parameter_set% "shake" "256f" 32 49856 9 17 68 4 35 67 49,
+  parameter_set% "sha2" "128s" 16 7856 12 7 63 9 14 35 30,
+  parameter_set% "sha2" "128f" 16 17088 6 22 66 3 33 35 34,
+  parameter_set% "sha2" "192s" 24 16224 14 7 63 9 17 51 39,
+  parameter_set% "sha2" "192f" 24 35664 8 22 66 3 33 51 42,
+  parameter_set% "sha2" "256s" 32 29792 14 8 64 8 22 67 47,
+  parameter_set% "sha2" "256f" 32 49856 9 17 68 4 35 67 49]
 
 /-! ## The vector sets -/
 
@@ -268,24 +276,26 @@ def vectorSet (mode : String) (expectedTests : Nat) (run : Test → IO Unit) : C
 
 /-- NIST's three vector sets, each with the number of tests per group in the default sample.
 Signing takes a minute or more with the small parameter sets, whose names end in `s`, so of those
-groups the sample has only one: deterministic signing of a pure message with SHAKE-128s. -/
+groups the sample has two: deterministic signing of a pure message with SHAKE-128s and with
+SHA2-128s. -/
 def vectorSets : List (Check × (Test → IO Nat)) := [
   (vectorSet "keyGen" 120 checkKeyGen, fun _ => pure 1),
   (vectorSet "sigVer" 504 checkSigVer, fun _ => pure 1000),
   (vectorSet "sigGen" 624 checkSigGen, fun t => do
     let set ← t.str "parameterSet"
-    let first := set == "SLH-DSA-SHAKE-128s" && (← t.bool "deterministic") &&
+    let first := (set == "SLH-DSA-SHAKE-128s" || set == "SLH-DSA-SHA2-128s") &&
+      (← t.bool "deterministic") &&
       (← t.str "preHash") == "pure"
     return if set.endsWith "f" || first then 1 else 0)]
 
 /-- Check the groups of the given parameter sets in parallel, in full or the default sample. -/
 def main (args : List String) : IO Unit := do
   let full := args.contains "--full"
-  let names := (args.filter (· != "--full")).map ("SLH-DSA-SHAKE-" ++ ·)
+  let names := (args.filter (· != "--full")).map ("SLH-DSA-" ++ ·)
   let known := parameterSets.map (·.nistName)
   for set in names do
     check (known.contains set) s!"unknown parameter set {set}\n\
-      usage: acvp_tests [--full] [128s|128f|192s|192f|256s|256f]..."
+      usage: acvp_tests [--full] [SHAKE-128s|SHA2-128f|...]..."
   let selected := if names.isEmpty then known else names
   let start ← IO.monoMsNow
   let mut jobs := #[]
