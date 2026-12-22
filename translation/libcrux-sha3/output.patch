@@ -1,0 +1,42 @@
+Make the const generic RATE an explicit argument of the methods of traits::Absorb.
+
+Aeneas declares RATE implicit in the trait's structure, but writes the instance as if it were
+explicit and calls the methods without it. RATE occurs in no argument type, so Lean cannot
+infer it. This adds the argument at the two calls and changes nothing else.
+
+diff -ru a/Translated/LibcruxSha3/Funs.lean b/Translated/LibcruxSha3/Funs.lean
+--- a/Translated/LibcruxSha3/Funs.lean
++++ b/Translated/LibcruxSha3/Funs.lean
+@@ -1164,7 +1164,7 @@
+   Result (generic_keccak.KeccakState T N)
+   := do
+   let self1 ←
+-    traitsAbsorbKeccakStateNInst.load_last DELIM self input start len
++    traitsAbsorbKeccakStateNInst.load_last RATE DELIM self input start len
+   generic_keccak.KeccakState.keccakf1600 traitsKeccakItemInst self1
+ 
+ /-- [libcrux_sha3::generic_keccak::{libcrux_sha3::generic_keccak::KeccakState<T, N>}::absorb_block]:
+@@ -1176,7 +1176,7 @@
+   (input : Array (Slice Std.U8) N) (start : Std.Usize) :
+   Result (generic_keccak.KeccakState T N)
+   := do
+-  let self1 ← traitsAbsorbKeccakStateNInst.load_block self input start
++  let self1 ← traitsAbsorbKeccakStateNInst.load_block RATE self input start
+   generic_keccak.KeccakState.keccakf1600 traitsKeccakItemInst self1
+ 
+ /-- [libcrux_sha3::generic_keccak::{libcrux_sha3::generic_keccak::KeccakState<T, N>}::new]:
+diff -ru a/Translated/LibcruxSha3/Types.lean b/Translated/LibcruxSha3/Types.lean
+--- a/Translated/LibcruxSha3/Types.lean
++++ b/Translated/LibcruxSha3/Types.lean
+@@ -31,9 +31,9 @@
+ /-- Trait declaration: [libcrux_sha3::traits::Absorb]
+     Source: 'src/traits.rs', lines 73:0-103:1 -/
+ structure traits.Absorb (Self : Type _) (N : Std.Usize) where
+-  load_block : forall {RATE : Std.Usize}, Self → Array (Slice Std.U8) N →
++  load_block : forall (RATE : Std.Usize), Self → Array (Slice Std.U8) N →
+     Std.Usize → Result Self
+-  load_last : forall {RATE : Std.Usize} (DELIMITER : Std.U8), Self → Array
++  load_last : forall (RATE : Std.Usize) (DELIMITER : Std.U8), Self → Array
+     (Slice Std.U8) N → Std.Usize → Std.Usize → Result Self
+ 
+ /-- Trait declaration: [libcrux_sha3::traits::KeccakItem]

@@ -17,5 +17,6 @@ jobs:
     # Pin to the Assay commit of lakefile.lean.
     uses: swva-technologies/assay/.github/workflows/assay-gates.yml@f9fe6955b4490a194e4d5e3af6c8db4a33d5d031
     with:
-      roots: Bridge
-      source-dirs: Bridge
+      roots: Bridge Translated
+      source-dirs: Bridge Translated
+      test-command: ./scripts/fetch_vectors.sh && lake exe translation_tests

@@ -1,0 +1,33 @@
+# The generated Lean is what the pinned translator makes of the pinned crates: regenerate it
+# and fail on any difference.
+name: Translation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Regenerate Translated/
+        run: ./scripts/translate.sh
+      - name: Compare with the committed files
+        run: |
+          changes="$(git status --porcelain)"
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            git diff
+            echo "ERROR: scripts/translate.sh changes the committed translation"
+            exit 1
+          fi

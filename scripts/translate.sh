@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+#
+# Regenerate Translated/ from the pinned crates with the pinned translator.
+#
+# Usage: scripts/translate.sh [CRATE...]   (directories of translation/; default: all)
+#
+# For each crate this downloads the published archive, applies translation/<crate>/source.patch,
+# runs Charon and Aeneas, applies translation/<crate>/output.patch, and writes
+#   Translated/<Module>/{Types,Funs}.lean             the generated Lean
+#   translation/<crate>/FunsExternal_Template.txt     the external functions Aeneas asks for
+# Every download is checked against a SHA-256 hash. Any error of the translator is fatal.
+# CI runs this script and fails if it changes a committed file.
+#
+# Needs Linux on x86-64, rustup, curl, tar and patch. Downloads are kept in .translate/.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cache="$root/.translate"
+# shellcheck source=translation/tools.sh
+source "$root/translation/tools.sh"
+
+die() { echo "error: $*" >&2; exit 1; }
+
+if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
+  die "the pinned translator runs on Linux x86-64 only"
+fi
+for tool in rustup curl tar patch sha256sum; do
+  command -v "$tool" >/dev/null || die "$tool is required"
+done
+grep -qF "\"$AENEAS_COMMIT\"" "$root/lakefile.lean" \
+  || die "translation/tools.sh and lakefile.lean pin different Aeneas commits"
+
+# fetch URL FILE SHA256: download FILE unless a copy with that hash is there.
+fetch() {
+  if ! echo "$3  $2" | sha256sum --check --status 2>/dev/null; then
+    curl -fsSL --retry 3 -A "assay-bridge" -o "$2" "$1" || die "cannot download $1"
+    echo "$3  $2" | sha256sum --check --status || die "$2 does not have SHA-256 $3"
+  fi
+}
+
+mkdir -p "$cache"
+work="$(mktemp -d "$cache/work.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+fetch "https://github.com/AeneasVerif/aeneas/releases/download/$AENEAS_RELEASE/$AENEAS_ARCHIVE" \
+  "$cache/$AENEAS_SHA256.tar.gz" "$AENEAS_SHA256"
+mkdir "$work/tools"
+tar -xzf "$cache/$AENEAS_SHA256.tar.gz" -C "$work/tools"
+
+# Charon needs exactly the nightly it was built with, including the compiler's own libraries.
+RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$work/tools/rust-toolchain")"
+[ -n "$RUSTUP_TOOLCHAIN" ] || die "no Rust channel in the release's rust-toolchain file"
+export RUSTUP_TOOLCHAIN
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
+  --component rustc-dev,llvm-tools,rust-src --target "$RUST_TARGET" >/dev/null 2>&1 \
+  || die "cannot install Rust $RUSTUP_TOOLCHAIN"
+
+translate() {
+  local crate="$1" dir="$root/translation/$1"
+  local CRATE_NAME CRATE_VERSION CRATE_SHA256 LEAN_MODULE LEAN_NAMESPACE
+  local -a CARGO_FEATURES START_FROM
+  # shellcheck source=/dev/null
+  source "$dir/crate.sh"
+  grep -qF "\"$CRATE_SHA256\"" "$root/Bridge/Implementations.lean" \
+    || die "Bridge/Implementations.lean does not list $CRATE_NAME with SHA-256 $CRATE_SHA256"
+  echo "translating $CRATE_NAME $CRATE_VERSION"
+
+  fetch "https://static.crates.io/crates/$CRATE_NAME/$CRATE_NAME-$CRATE_VERSION.crate" \
+    "$cache/$CRATE_SHA256.crate" "$CRATE_SHA256"
+  mkdir "$work/$crate"
+  tar -xzf "$cache/$CRATE_SHA256.crate" -C "$work/$crate"
+  local src="$work/$crate/$CRATE_NAME-$CRATE_VERSION"
+  if [ -f "$dir/source.patch" ]; then
+    patch -d "$src" -p1 --fuzz=0 --silent <"$dir/source.patch" || die "source.patch does not apply"
+  fi
+
+  local -a start=()
+  local item
+  for item in "${START_FROM[@]}"; do start+=(--start-from "$item"); done
+  (
+    cd "$src"
+    export CARGO_TARGET_DIR="$work/$crate/target"
+    "$work/tools/charon" cargo --preset aeneas --error-on-warnings "${start[@]}" \
+      --dest-file "$work/$crate/crate.llbc" -- \
+      --release --locked --lib --target "$RUST_TARGET" "${CARGO_FEATURES[@]}"
+  ) >"$work/$crate/charon.log" 2>&1 || { cat "$work/$crate/charon.log" >&2; die "Charon failed"; }
+
+  "$work/tools/aeneas" -backend lean -split-files -all-computable -no-progress-bar \
+    -dest "$work/$crate/lean" -subdir "Translated/$LEAN_MODULE" -namespace "$LEAN_NAMESPACE" \
+    "$work/$crate/crate.llbc" >"$work/$crate/aeneas.log" 2>&1 \
+    || { cat "$work/$crate/aeneas.log" >&2; die "Aeneas failed"; }
+
+  local out="$work/$crate/lean"
+  if [ -f "$dir/output.patch" ]; then
+    patch -d "$out" -p1 --fuzz=0 --silent <"$dir/output.patch" || die "output.patch does not apply"
+  fi
+  # Another set of files would need a decision on what is generated and what is hand-written.
+  local files
+  files="$(cd "$out/Translated/$LEAN_MODULE" && ls | sort | tr '\n' ' ')"
+  [ "$files" = "Funs.lean FunsExternal_Template.lean Types.lean " ] \
+    || die "unexpected generated files: $files"
+  mkdir -p "$root/Translated/$LEAN_MODULE"
+  cp "$out/Translated/$LEAN_MODULE/"{Types,Funs}.lean "$root/Translated/$LEAN_MODULE/"
+  cp "$out/Translated/$LEAN_MODULE/FunsExternal_Template.lean" "$dir/FunsExternal_Template.txt"
+}
+
+if [ "$#" -eq 0 ]; then
+  for dir in "$root"/translation/*/; do set -- "$@" "$(basename "$dir")"; done
+fi
+for crate in "$@"; do
+  [ -f "$root/translation/$crate/crate.sh" ] || die "no translation/$crate/crate.sh"
+  translate "$crate"
+done
