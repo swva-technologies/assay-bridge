@@ -1,6 +1,6 @@
 # Plan
 
-Status: **approved by Adam, 2026-12-22**. Milestones 0 to 6 are done; milestone 7 is next.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 to 7 are done; milestone 8 is next.
 
 ## Summary
 
@@ -505,6 +505,49 @@ RNG wrapper over a byte stream. **Risks:** recursive tree hashing needs terminat
 **Exit:** the two steps of § 1.2 as separate theorems, each naming its hypotheses, and a
 reviewed paragraph on what may be claimed publicly. **Risk:** the model's oracle and the
 trait's functions split their inputs differently, so the encoding must be shown to agree.
+
+**Done, 2026-12-22.** What it found:
+
+- Step 1 is `Bridge/SlhDsa/RandomOracle.lean`. For any hash functions that satisfy `Refines` and
+  `RefinesSecret`, VCVio's random-oracle scheme `SLHDSA.Security.romScheme`, with each query
+  answered by those functions, runs the crate's `slh_keygen_internal`, `slh_sign_internal` and
+  `slh_verify_internal` with the same functions (`keygen_answeredScheme`, `sign_answeredScheme`,
+  `verify_answeredScheme`). Its hypotheses are `Refines`, `RefinesSecret` and VCVio's condition
+  `hprf` that the secret-key PRF is the tweakable hash at secret-key addresses.
+- Step 2 is `Bridge/SlhDsa/Security.lean` and `Bridge/SlhDsa/Fips205Security.lean`. The crate's
+  public functions of a parameter set form a signature scheme, `Api.scheme`: key generation draws
+  three uniform seeds and calls `keygen_from_seed` and `into_bytes`; signing draws `n` uniform
+  bytes and calls `try_sign_with_rng` with a generator that returns them; verification calls
+  `try_from_bytes` and `verify`. `crateScheme_shake_128s_eq` and its five siblings prove that this
+  scheme is VCVio's random-oracle scheme in the crate's formats (`romWireScheme`, built from
+  `shakeRomScheme` and VCVio's wire adapter) with every query answered by SHAKE256. Their only
+  assumption is the one of milestones 5 and 6, that RustCrypto's `sha3` computes SHAKE256.
+- `unforgeable_shake_128s` and its siblings pair that equation with VCVio's bound
+  (`shakeStrongAdvantage_le_securityBound_hedged_validatedParams`, through
+  `SignatureAlg.Wire.strongUnforgeableAdvantage_le`): against every adversary that makes at most
+  `qh` oracle queries and `qs` signing queries, the strong unforgeability advantage against the
+  random-oracle scheme is at most `byteBoundHedged + honestAdrsCount / 2^256 * weakSeedFactor`.
+- The risk did not arise: milestone 5 had already related the model's oracle inputs to the trait's
+  calls. The work was in the formats. The crate's private keys are its own type, so the scheme
+  takes them through an equivalence (`Bridge.withSecretKey`), which leaves the advantage unchanged.
+- Only hedged signing is covered. Deterministic signing uses the public seed of the private key,
+  while the model's scheme takes the randomizer from the public key; the two agree on honestly
+  generated keys but not on every input, so the scheme equation fails. The model's deterministic
+  bound would need a scheme of its own.
+- The step is about 830 lines.
+
+**What may be claimed publicly.** For the six SHAKE parameter sets of `fips205` 0.5.0 with our
+changes, it is proved in Lean that the crate's key generation from seeds, hedged signing and
+verification, as a signature scheme with a fixed context, are exactly VCVio's model of SLH-DSA in
+the random-oracle model with every oracle query answered by SHAKE256, assuming that RustCrypto's
+`sha3` crate computes SHAKE256 (status **Proved for modelled SHAKE256**). VCVio proves that the
+random-oracle scheme is strongly unforgeable under chosen-message attack, with an explicit bound in
+the number of oracle and signing queries. Any claim that the crate is unforgeable must say that it
+rests on the random-oracle heuristic (that SHAKE256 behaves like a random oracle here), which no
+theorem proves; and that it covers a fixed context, hedged signing, adversaries with bounded
+queries, and seeds and randomizers drawn uniformly. It does not cover deterministic signing,
+`hash_sign` and `hash_verify` (whose correctness, not security, is proved), the quality of the
+random generator, side channels, or the compiled binary (§ 1.3).
 
 ### 8. SHA-2 and the six SHA-2 sets
 

@@ -23,6 +23,7 @@ public import Bridge.SlhDsa.Climb
 public import Bridge.SlhDsa.Digest
 public import Bridge.SlhDsa.Digits
 public import Bridge.SlhDsa.Fips205
+public import Bridge.SlhDsa.Fips205Security
 public import Bridge.SlhDsa.Fips205Sign
 public import Bridge.SlhDsa.Fors
 public import Bridge.SlhDsa.ForsSign
@@ -35,7 +36,9 @@ public import Bridge.SlhDsa.Model
 public import Bridge.SlhDsa.Parse
 public import Bridge.SlhDsa.PreHash
 public import Bridge.SlhDsa.Random
+public import Bridge.SlhDsa.RandomOracle
 public import Bridge.SlhDsa.Secret
+public import Bridge.SlhDsa.Security
 public import Bridge.SlhDsa.Serialize
 public import Bridge.SlhDsa.Shake
 public import Bridge.SlhDsa.Sign
