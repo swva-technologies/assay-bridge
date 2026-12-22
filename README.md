@@ -31,8 +31,10 @@ the right length; there are no other hypotheses.
   with VCVio's Keccak on random inputs;
 - for SLH-DSA, NIST's ACVP vectors for key generation, signing and verification with the SHAKE
   parameter sets. The hash inside is VCVio's SHAKE256, because `fips205` takes its hash from
-  another crate that is not translated. The crate is translated with a
-  [patch](translation/fips205/source.patch) that keeps its behaviour.
+  another crate that is not translated. The source is version 0.5.0 with
+  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...5f8d1013bcea5ba2a5c22d2cd163ff5daf959c92),
+  made in [our fork](https://github.com/swva-technologies/fips205) so that it can be translated.
+  They do not change any result.
 
 The exact statements are in [`docs/API_SURFACE.md`](docs/API_SURFACE.md). The route, the milestones, the trusted base and the decisions are in
 [`docs/PLAN.md`](docs/PLAN.md). The design and working rules are in

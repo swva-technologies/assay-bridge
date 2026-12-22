@@ -178,7 +178,7 @@ SLH-DSA, LMS, FAEST, SDitH or LESS crate.
 | Trusted base | Charon, Aeneas and the Rust library models are trusted. Larger than LNSym's or CompCert's, smaller than Eurydice's |
 | Latest stable Lean and Mathlib | Equal to Assay today; it can lag by months (§ 5) |
 | Coverage | Good for hash-based schemes. FAEST needs a different or restructured crate. SDitH needs a Rust implementation |
-| Deployed artifact | Yes for `libcrux-sha3`. For `fips205`, only if the patch is accepted upstream |
+| Deployed artifact | Yes for `libcrux-sha3`. For `fips205`, the fork; the published crate only if upstream accepts the changes |
 
 **Why `fips205` over the alternatives.** `slh-dsa` is used more, but making it translatable would
 mean modelling `typenum`, `hybrid-array` and `digest`, or rewriting it. rust-pq is already proved,
@@ -194,7 +194,7 @@ claims:
 - `fips205` as shipped: the same theorem, with "RustCrypto's `sha3` computes SHAKE256" as an
   explicit assumption.
 
-Milestone 4 follows the second. With the patch, all SHAKE calls go through one function,
+Milestone 4 follows the second. In the fork, all SHAKE calls go through one function,
 `hashers::shake::shake256`, and only its body calls `sha3`. The translation leaves that function
 out, and `Translated/Fips205/FunsExternal.lean` defines it by VCVio's SHAKE256.
 
@@ -232,10 +232,16 @@ Charon binaries are pinned by release and SHA-256 in `translation/tools.sh`, and
 by the toolchain file inside that release. `scripts/translate.sh` does everything from those
 files, with no manual step, and treats any translator error as fatal.
 
-Two kinds of change are allowed. Each is a patch file that states its reason:
+For `fips205` the source is a pinned commit of [our fork](https://github.com/swva-technologies/fips205),
+whose branch `aeneas-0.5.0` starts at the commit of the published version. The script checks that
+this commit has the published source, so everything that differs from the crate on crates.io is in
+the branch's own commits. The branch also commits a `Cargo.lock` with the published versions.
 
-- **`source.patch`**, only to reach the supported subset. It is offered upstream when upstream
-  would gain from it, and the crate's own tests must pass with it.
+Two kinds of change are allowed. Each states its reason:
+
+- **`source.patch`**, or commits in a fork when the change is large, only to reach the supported
+  subset. The crate's own tests must pass with it. It can be offered upstream when upstream would
+  gain from it.
 - **`output.patch`**, only to repair Lean that does not compile. It is part of the trusted base
   and is dropped when Aeneas fixes the cause.
 
@@ -413,20 +419,20 @@ SHAKE-128s pass, sampled if needed and with the sample stated; the crate's own t
 **Risks:** the maintainer declines the patch (question 2); interpreted signing at `128s` may be
 too slow for CI, in which case CI samples signing at `128f`.
 
-**Done, 2026-12-22, except the offer upstream**, which waits for Adam's agreement to the patch and
-the message. What it found:
+**Done, 2026-12-22, with a fork instead of an offer upstream** (§ 10, decision 2). What it found:
 
 - All six SHAKE sets are translated, not only 128s, because the code is shared: five more sets add
   about 3,000 generated lines. The translation covers every public function that takes its
   randomness as an argument, including the pre-hash variants.
-- The source patch changes about 180 lines of the crate, twelve of them the same line in the twelve
-  parameter sets. Its header lists the changes and why each is needed. The crate's own tests pass
-  with it, for the SHA-2 sets too.
+- The fork changes about 180 lines of the crate. The commit message lists the changes and why each
+  is needed. The crate's own tests pass, including every NIST vector for all twelve sets. A program
+  that uses one parameter set keeps its size; one that uses all twelve grows by about a third,
+  because the SHA-2 and SHAKE sets of one size no longer share code.
 - The output patch makes three repairs in nine places. None changes a result.
 - 3 external types and 19 external functions are modelled by hand. `shake256` is the one that
   matters: it is the assumption that RustCrypto's `sha3` computes SHAKE256.
-- The translation returns NIST's bytes and verdicts on every test that was run. CI runs 277 of the
-  624 ACVP tests for the SHAKE sets: all 252 verification tests, one key-generation test per set,
+- The translation returns NIST's bytes and verdicts on all 624 ACVP tests for the SHAKE sets, in
+  one run of 90 minutes on 4 cores. CI runs 277 of them: all 252 verification tests, one key-generation test per set,
   one signing test from each of the 18 groups with a fast (`f`) set, and one signing test at 128s.
   That takes about 2 minutes on 4 cores.
 - Aeneas's arrays are slow to compute with: a write to part of an array is quadratic in its length,
@@ -554,9 +560,9 @@ Adam approved the plan with its recommendations on 2026-12-22:
 
 1. **SLH-DSA target.** `fips205` stays the target, although rust-pq and rind have verified their
    own implementations.
-2. **Upstream contact.** The patch is offered to the `fips205` maintainer after milestone 4, once
-   Adam has seen it and the message. A fork
-   is considered only if it is declined.
+2. **Upstream contact.** Adam forked the crate on 2026-12-22 as [swva-technologies/fips205](https://github.com/swva-technologies/fips205), so
+   the changes live in a repository this project controls. They can still be offered to the
+   maintainer. Nothing is sent before Adam has seen it and agreed.
 3. **Native proofs.** `bv_decide` stays banned.
 4. **LESS** stays unscheduled.
 5. **Lean version.** Work starts on 4.36.0, where Assay, VCVio and Aeneas agree.

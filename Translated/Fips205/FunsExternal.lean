@@ -147,11 +147,11 @@ def core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt : core.num.error.TryFr
 def core.hint.black_box {T : Type _} : T → Result T :=
   fun x => ok x
 
-/-- `<u32 as Sub<&u32>>::sub`: subtraction, which fails on underflow as `-` on `u32` does in the
-translation. -/
+/-- `<u32 as Sub<&u32>>::sub`: subtraction. It wraps around, as `-` on `u32` does in a release
+build and in the translation. -/
 @[rust_fun "core::ops::arith::{core::ops::arith::Sub<u32, &'0 u32, u32>}::sub"]
 def U32.Insts.CoreOpsArithSubShared0U32U32.sub : Std.U32 → Std.U32 → Result Std.U32 :=
-  fun x y => x - y
+  fun x y => ok (Std.U32.wrapping_sub x y)
 
 /-- `core::panicking::panic_bounds_check`: the panic of an index out of bounds. -/
 @[rust_fun "core::panicking::panic_bounds_check"]

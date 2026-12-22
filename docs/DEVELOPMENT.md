@@ -31,7 +31,7 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | `Translated/` | Generated Lean, one directory per crate. Never edited by hand, except `TypesExternal.lean` and `FunsExternal.lean`, which are hand-written |
 | `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external types and functions Aeneas asks for |
 | `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies and keeps existing elan settings |
-| `scripts/translate.sh` | Fetches the pinned tools and source, applies the patches, writes `Translated/` |
+| `scripts/translate.sh` | Fetches the pinned tools and source, checks a fork against the published crate, applies the patches, writes `Translated/` |
 | `scripts/fetch_vectors.sh` | Fetches NIST's test vectors into `kat/`, SHA-256 verified |
 | `tests/TranslationTests.lean` | Runs the translated code on NIST's vectors and against the models |
 | `tests/AcvpTests.lean` | Runs the translated SLH-DSA on NIST's ACVP vectors |
@@ -48,7 +48,10 @@ Then:
 
 1. Run `scripts/translate.sh`. It stops on any error or unsupported construct. If the source must
    change, write the smallest `source.patch`, state the reason at its top, and run the crate's own
-   tests with the patch applied.
+   tests with the patch applied. Changes of more than a few lines go into a fork instead: a branch
+   that starts at the published version's commit and also commits a `Cargo.lock`. Set
+   `CRATE_REPOSITORY`, `CRATE_COMMIT` and `CRATE_BASE` in `crate.sh`; the script checks that the
+   branch builds on the published source.
 2. Compare `FunsExternal_Template.txt` with `Translated/<Module>/FunsExternal.lean`, and
    `TypesExternal_Template.txt` with `TypesExternal.lean`. Define each new function and type from
    its Rust source. Never copy an `axiom`.

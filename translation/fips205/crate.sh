@@ -1,8 +1,13 @@
-# The crate translated into Translated/Fips205, as published on crates.io. Sourced by
-# scripts/translate.sh. The archive's own Cargo.lock pins its dependencies.
+# The crate translated into Translated/Fips205. Sourced by scripts/translate.sh.
 CRATE_NAME="fips205"
 CRATE_VERSION="0.5.0"
 CRATE_SHA256="4a5a5dcc490a93ad15deabf0534af8b2b6e9d20e01e8066f6fcba4da7e316100"
+
+# The source is a branch of a fork: version 0.5.0 with the changes that Aeneas needs, and a
+# Cargo.lock. The script checks that the branch starts from the published source.
+CRATE_REPOSITORY="https://github.com/swva-technologies/fips205"
+CRATE_COMMIT="5f8d1013bcea5ba2a5c22d2cd163ff5daf959c92"
+CRATE_BASE="9199add82e2b647c908e416c4c7ece2c92112ae2"
 
 LEAN_MODULE="Fips205"
 LEAN_NAMESPACE="fips205"

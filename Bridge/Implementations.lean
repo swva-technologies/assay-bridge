@@ -3,9 +3,9 @@ module
 /-!
 # Implementations under verification
 
-The implementations translated in this repository, as data: each entry pins one published crate.
+The implementations translated in this repository, as data: each entry pins one crate.
 `scripts/translate.sh` reads its pins from `translation/` and checks that this list has the same
-archive hash. An entry says that the crate is translated, not that anything is proved about it:
+hashes. An entry says that the crate is translated, not that anything is proved about it:
 the status table in `README.md` says what is.
 -/
 
@@ -21,10 +21,13 @@ structure Implementation where
   version : String
   /-- The SHA-256 hash of the archive published on crates.io. -/
   sha256 : String
-  /-- The repository the archive was published from. -/
+  /-- The repository with the translated source: the one the archive was published from, or a
+  fork of it. -/
   repository : String
-  /-- The full commit hash of that repository, as recorded in the archive. -/
+  /-- The full hash of the translated commit. If the source is the archive, the commit it records. -/
   commit : String
+  /-- For a fork, the commit of the published version, which the translated commit builds on. -/
+  base : Option String := none
   /-- The directory of `Translated/` with the generated Lean. -/
   module : String
 
@@ -39,8 +42,9 @@ def implementations : List Implementation := [
   { crate := "fips205"
     version := "0.5.0"
     sha256 := "4a5a5dcc490a93ad15deabf0534af8b2b6e9d20e01e8066f6fcba4da7e316100"
-    repository := "https://github.com/integritychain/fips205"
-    commit := "9199add82e2b647c908e416c4c7ece2c92112ae2"
+    repository := "https://github.com/swva-technologies/fips205"
+    commit := "5f8d1013bcea5ba2a5c22d2cd163ff5daf959c92"
+    base := "9199add82e2b647c908e416c4c7ece2c92112ae2"
     module := "Fips205" }]
 
 end Bridge
