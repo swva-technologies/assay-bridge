@@ -197,4 +197,25 @@ theorem iterMut_next_done {α : Type u} (s : Slice α) :
       ok (none, ⟨s, s.val.length⟩, fun it _ => it) := by
   simp [core.slice.iter.IteratorIterMut.next]
 
+/-- The function by which a loop over an `IterMut` puts back its first `i` new entries. -/
+def putAll {α : Type u} (g : ℕ → α) : ℕ → core.slice.iter.IterMut α →
+    core.slice.iter.IterMut α
+  | 0 => fun it => it
+  | i + 1 => fun it => putAll g i (putBack i it (some (g i)))
+
+/-- What `putAll` writes. -/
+theorem putAll_val {α : Type u} (g : ℕ → α) (i : ℕ) (it : core.slice.iter.IterMut α)
+    (h : i ≤ it.slice.val.length) :
+    (putAll g i it).slice.val = (List.range i).map g ++ it.slice.val.drop i := by
+  induction i generalizing it with
+  | zero => simp [putAll]
+  | succ i ih =>
+    have hv : (putBack i it (some (g i))).slice.val = it.slice.val.set i (g i) := by
+      simp [putBack, Slice.setAtNat]
+    rw [putAll, ih _ (by rw [hv]; simp; omega), hv, List.range_succ, List.map_append,
+      List.append_assoc]
+    congr 1
+    rw [List.drop_eq_getElem_cons (by simp; omega)]
+    simp [List.drop_set]
+
 end Bridge.Refine

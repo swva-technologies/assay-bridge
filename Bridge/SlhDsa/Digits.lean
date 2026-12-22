@@ -201,27 +201,6 @@ theorem base2b_eq_map (x : List UInt8) (b n : ℕ) :
     rw [base2bGo, List.range'_succ, List.map_cons, ← ih (i + 1)]
     rfl
 
-/-- The function by which `base_2b` puts back the first `i` digits. -/
-def putDigits (g : ℕ → Std.U32) : ℕ → core.slice.iter.IterMut Std.U32 →
-    core.slice.iter.IterMut Std.U32
-  | 0 => fun it => it
-  | i + 1 => fun it => putDigits g i (putBack i it (some (g i)))
-
-/-- What `putDigits` writes. -/
-theorem putDigits_val (g : ℕ → Std.U32) (i : ℕ) (it : core.slice.iter.IterMut Std.U32)
-    (h : i ≤ it.slice.val.length) :
-    (putDigits g i it).slice.val = (List.range i).map g ++ it.slice.val.drop i := by
-  induction i generalizing it with
-  | zero => simp [putDigits]
-  | succ i ih =>
-    have hv : (putBack i it (some (g i))).slice.val = it.slice.val.set i (g i) := by
-      simp [putBack, Slice.setAtNat]
-    rw [putDigits, ih _ (by rw [hv]; simp; omega), hv, List.range_succ, List.map_append,
-      List.append_assoc]
-    congr 1
-    rw [List.drop_eq_getElem_cons (by simp; omega)]
-    simp [List.drop_set]
-
 /-- **`base_2b` is FIPS 205's `base_2^b`**: it fills the slice with the digits of the model. -/
 theorem base_2b_eq (x : Slice Std.U8) (hx : x.val.length < 2 ^ 32) (b n : ℕ) (h0 : 0 < b)
     (hb : b ≤ 24) (m : Std.U32) (s : Slice Std.U32) (hs : s.val.length = n)
@@ -260,17 +239,17 @@ theorem base_2b_eq (x : Slice Std.U8) (hx : x.val.length < 2 ^ 32) (b n : ℕ) (
     have := (hinn 0 (by omega)).2.2
     simp [digitState] at this
     exact this
-  have hout := putDigits_val g n ⟨s, n⟩ (by simp [hs])
-  refine ⟨(putDigits g n ⟨s, n⟩).slice, ?_, ?_⟩
+  have hout := putAll_val g n ⟨s, n⟩ (by simp [hs])
+  refine ⟨(putAll g n ⟨s, n⟩).slice, ?_, ?_⟩
   · rw [hout, base2b_eq_map, List.map_map, List.drop_eq_nil_of_le (by simp [hs]),
       List.append_nil]
     rfl
   have hz : (0#usize : Std.Usize) = usz (inn 0) := by rw [hinn0]; exact eq_usz rfl
   have hz' : (0#u32 : Std.U32) = u32 0 := eq_u32 rfl
   have hloop : helpers.base_2b_loop0 ⟨s, 0⟩ (fun im => im) x (u32 b) 0#usize 0#u32 0#u32 =
-      ok (putDigits g n ⟨s, n⟩) := by
+      ok (putAll g n ⟨s, n⟩) := by
     rw [helpers.base_2b_loop0, hz, hz']
-    refine loop_of_states _ (fun i => ((⟨s, i⟩, putDigits g i, usz (inn i),
+    refine loop_of_states _ (fun i => ((⟨s, i⟩, putAll g i, usz (inn i),
       u32 (digitState X b i).2.2, u32 (digitState X b i).2.1) :
       core.slice.iter.IterMut Std.U32 × (core.slice.iter.IterMut Std.U32 →
         core.slice.iter.IterMut Std.U32) × Std.Usize × Std.U32 × Std.U32)) n _ ?_ ?_

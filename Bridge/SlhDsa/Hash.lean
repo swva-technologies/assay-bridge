@@ -119,5 +119,7 @@ structure Sizes (p : Params) (A D H HP K LEN M N : Std.Usize) : Prop where
   hp_le : p.hp ≤ 24
   /-- A tree index fits a `u64`. -/
   tree_le : p.h - p.hp ≤ 64
+  /-- There are at least two layers: the code's mask for the tree index needs a bit. -/
+  tree_pos : 0 < p.h - p.hp
 
 end Bridge.SlhDsa

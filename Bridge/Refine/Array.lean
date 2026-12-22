@@ -76,4 +76,34 @@ theorem update_filled (l : List α) (d : α) (i : Usize) (hi : i.val < n.val) :
   · have : j < i.val ↔ j < i.val + 1 := by omega
     simp [h, this]
 
+/-- Replacing the next entry in memory. -/
+theorem set_filled (l : List α) (d : α) (i : Usize) (hi : i.val < n.val) (x : α)
+    (hx : l.getD i.val d = x) : (filled n l d i.val).set i x = filled n l d (i.val + 1) := by
+  have h := update_filled l d i hi
+  rw [update_eq _ _ _ hi, hx] at h
+  exact Result.ok_injective h
+
+/-- `&mut a[i]` inside the bounds, with the entry read through a default value `d`. -/
+theorem index_mut_eq (t : Array α n) (i : Usize) (d : α) (hi : i.val < n.val) :
+    Array.index_mut_usize t i = ok (t.val.getD i.val d, t.set i) := by
+  rw [Array.index_mut_usize, index_eq t i d hi, bind_tc_ok]
+
+/-- `core::array::from_fn` with a closure that always returns `v`. -/
+theorem from_fn_const {F : Type u} (inst : core.ops.function.FnMut F Usize α) (f : F) (v : α)
+    (h : ∀ i, inst.call_mut f i = ok (v, f)) :
+    core.array.from_fn n inst f = ok (Array.repeat n v) := by
+  have hs := core.array.from_fn.spec_stateless n inst f (post := fun _ r => r = (v, f))
+    (fun i _ => by rw [h i]; simp) (fun _ r hr => by rw [hr])
+  obtain ⟨a, ha, hp⟩ : ∃ a : Array α n, core.array.from_fn n inst f = ok a ∧
+      ∀ j (hj : j < a.val.length), (a.val[j], f) = (v, f) := by
+    cases hr : core.array.from_fn n inst f with
+    | ret a => exact ⟨a, rfl, (WP.spec_ok a).1 (hr ▸ hs)⟩
+    | vis e k => exact ((WP.spec_vis e k).1 (hr ▸ hs)).elim
+    | div => exact (WP.spec_div.1 (hr ▸ hs)).elim
+  rw [ha]
+  refine congrArg ok (Aeneas.Std.Array.ext _ _ (List.ext_getElem (by simp) ?_))
+  intro j h₁ h₂
+  have := hp j h₁
+  simpa [Array.repeat_val] using this
+
 end Bridge.Refine
