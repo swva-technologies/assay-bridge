@@ -189,15 +189,16 @@ cache_host_reachable() {
   local probe_url probe_body sample_hash
   probe_body="$(mktemp)"
 
-  # Find any one ltar hash the cache tool would fetch. If the tool isn't
-  # built yet or lookup fails, fall back to a hash that's been stable for
-  # months on the pinned Mathlib commit.
+  # Find any one ltar hash the cache tool would fetch.
   sample_hash=""
-  # Look up a real current-commit hash if the cache tool is already built
-  # AND can respond within 15s. Otherwise fall back to a previously-stable
-  # hash; the probe only needs SOME plausible .ltar URL to prove connectivity.
-  if command -v lake >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
-    sample_hash="$( (cd "${ROOT_DIR}" && timeout 15 lake exe cache lookup Mathlib.Init 2>/dev/null) \
+  # Look up a real current-commit hash, and fall back to a previously-stable
+  # one if that fails; the probe only needs SOME plausible .ltar URL to prove
+  # connectivity. No time limit here: on a fresh checkout this command clones
+  # the packages, and killing it during Mathlib's checkout leaves files that
+  # make every later `lake` command fail ("untracked working tree files would
+  # be overwritten by checkout"). The build needs the same packages anyway.
+  if command -v lake >/dev/null 2>&1; then
+    sample_hash="$( (cd "${ROOT_DIR}" && lake exe cache lookup Mathlib.Init 2>/dev/null) \
       | awk -F'/' '/\.ltar$/ {name=$NF; sub(/\.ltar$/, "", name); print name; exit}' )"
   fi
   [ -n "${sample_hash}" ] || sample_hash="9b9a4626d26ea70d"

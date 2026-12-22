@@ -30,7 +30,7 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | `Bridge/Keccak/` | Keccak, SHA-3 and SHAKE. The permutation: `State.lean` (the two forms of the state), `Round.lean` (a round lane by lane, equal to VCVio's), `Steps.lean` (each step of the code), `Permutation.lean` (the theorem). The sponge: `Sponge.lean` (the model's sponge block by block, without translated code), `Absorb.lean` and `Squeeze.lean` (the two phases of the code), `Hash.lean` (the theorems for the six functions) |
 | `Translated/` | Generated Lean, one directory per crate. Never edited by hand, except `TypesExternal.lean` and `FunsExternal.lean`, which are hand-written |
 | `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external types and functions Aeneas asks for |
-| `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies and keeps existing elan settings |
+| `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies, keeps existing elan settings, and does not cut off the first download of the packages |
 | `scripts/translate.sh` | Fetches the pinned tools and source, checks a fork against the published crate, applies the patches, writes `Translated/` |
 | `scripts/fetch_vectors.sh` | Fetches NIST's test vectors into `kat/`, SHA-256 verified |
 | `tests/TranslationTests.lean` | Runs the translated code on NIST's vectors and against the models |
