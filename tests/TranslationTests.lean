@@ -1,23 +1,27 @@
 import Assay.Kat.Rsp
+import Translated.LibcruxSha2.Funs
 import Translated.LibcruxSha3.Funs
 import VCVio.Algorithms.Keccak
+import VCVio.Algorithms.Sha2
 
 /-!
-# Tests of the translated SHA-3 and SHAKE functions
+# Tests of the translated SHA-2, SHA-3 and SHAKE functions
 
-Runs the Lean translation of `libcrux-sha3`, before anything is proved about it:
+Runs the Lean translations of `libcrux-sha3` and `libcrux-sha2`, before anything is proved about
+them:
 
 * on NIST's published byte-oriented vectors (CAVP), fetched by `scripts/fetch_vectors.sh`: the
-  short-message, long-message and variable-output tests;
-* against VCVio's Keccak on pseudorandom messages, with lengths on both sides of every block
-  boundary up to three blocks and at random, and output buffers that start with random bytes.
+  short-message, long-message and, for SHAKE, variable-output tests;
+* against VCVio's Keccak and SHA-2 on pseudorandom messages, with lengths on both sides of every
+  block boundary up to three blocks, on both sides of the last length whose padding fits in one
+  block, and at random, and output buffers that start with random bytes.
 
-VCVio's Keccak runs on every NIST vector too, so a disagreement shows which side is wrong. A
+VCVio's functions run on every NIST vector too, so a disagreement shows which side is wrong. A
 translated function that panics or diverges fails its test.
 
-The translation computes on lists and takes about 20 ms per Keccak permutation, so by default
-only every tenth long-message and variable-output vector is run. `--full` runs all of them.
-NIST's Monte Carlo tests, chains of 1,000 hashes per checkpoint, are not run.
+The translations compute on lists and take milliseconds per block, so by default only every
+tenth long-message and variable-output vector is run. `--full` runs all of them. NIST's Monte
+Carlo tests, chains of 1,000 hashes per checkpoint, are not run.
 
 Usage: `lake exe translation_tests [--full] [SEED]`.
 -/
@@ -37,8 +41,12 @@ def ofSlice (s : Slice U8) : ByteArray :=
 structure HashFunction where
   /-- The name NIST's files use. -/
   nistName : String
-  /-- The sponge's rate in bytes. -/
+  /-- The directory of its NIST vectors under `kat/cavp`. -/
+  dir : String
+  /-- The block size, or the sponge's rate, in bytes. -/
   rate : Nat
+  /-- The fewest bytes the padding adds to the last block. -/
+  padding : Nat
   /-- The digest length in bytes; `none` for the extendable-output functions. -/
   digestLen : Option Nat
   /-- The translated function: output buffer, message, new output buffer. -/
@@ -46,14 +54,27 @@ structure HashFunction where
   /-- VCVio's function: message, output length, output. -/
   model : ByteArray → Nat → ByteArray
 
-/-- The six functions translated from `libcrux_sha3::portable`. -/
+/-- The six functions translated from `libcrux_sha3::portable`, and the four from
+`libcrux_sha2::impl_hacl`. -/
 def hashFunctions : List HashFunction := [
-  ⟨"SHA3_224", 144, some 28, libcrux_sha3.portable.sha224, fun m _ => Keccak.sha3Digest224 m⟩,
-  ⟨"SHA3_256", 136, some 32, libcrux_sha3.portable.sha256, fun m _ => Keccak.sha3Digest256 m⟩,
-  ⟨"SHA3_384", 104, some 48, libcrux_sha3.portable.sha384, fun m _ => Keccak.sha3Digest384 m⟩,
-  ⟨"SHA3_512", 72, some 64, libcrux_sha3.portable.sha512, fun m _ => Keccak.sha3Digest512 m⟩,
-  ⟨"SHAKE128", 168, none, libcrux_sha3.portable.shake128, Keccak.shake128⟩,
-  ⟨"SHAKE256", 136, none, libcrux_sha3.portable.shake256, Keccak.shake256⟩]
+  ⟨"SHA3_224", "sha3", 144, 1, some 28, libcrux_sha3.portable.sha224,
+    fun m _ => Keccak.sha3Digest224 m⟩,
+  ⟨"SHA3_256", "sha3", 136, 1, some 32, libcrux_sha3.portable.sha256,
+    fun m _ => Keccak.sha3Digest256 m⟩,
+  ⟨"SHA3_384", "sha3", 104, 1, some 48, libcrux_sha3.portable.sha384,
+    fun m _ => Keccak.sha3Digest384 m⟩,
+  ⟨"SHA3_512", "sha3", 72, 1, some 64, libcrux_sha3.portable.sha512,
+    fun m _ => Keccak.sha3Digest512 m⟩,
+  ⟨"SHAKE128", "shake", 168, 1, none, libcrux_sha3.portable.shake128, Keccak.shake128⟩,
+  ⟨"SHAKE256", "shake", 136, 1, none, libcrux_sha3.portable.shake256, Keccak.shake256⟩,
+  ⟨"SHA224", "sha2/shabytetestvectors", 64, 9, some 28,
+    libcrux_sha2.impl_hacl.Sha224.Insts.Libcrux_traitsDigest28.hash, fun m _ => Sha2.sha224 m⟩,
+  ⟨"SHA256", "sha2/shabytetestvectors", 64, 9, some 32,
+    libcrux_sha2.impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.hash, fun m _ => Sha2.sha256 m⟩,
+  ⟨"SHA384", "sha2/shabytetestvectors", 128, 17, some 48,
+    libcrux_sha2.impl_hacl.Sha384.Insts.Libcrux_traitsDigest48.hash, fun m _ => Sha2.sha384 m⟩,
+  ⟨"SHA512", "sha2/shabytetestvectors", 128, 17, some 64,
+    libcrux_sha2.impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.hash, fun m _ => Sha2.sha512 m⟩]
 
 /-- Run a translated function on `buffer` and `msg`; `none` if it panics or diverges. -/
 def HashFunction.run (f : HashFunction) (buffer msg : ByteArray) : Option ByteArray := do
@@ -107,9 +128,9 @@ def readVectors (path : System.FilePath) : IO (Array (ByteArray × ByteArray)) :
 
 /-- The cases from NIST's vectors for one function, after running the model on every vector. -/
 def nistCases (f : HashFunction) (full : Bool) : IO (Array Case) := do
-  let (dir, kinds) : System.FilePath × List (String × Nat) :=
-    if f.digestLen.isSome then ("kat/cavp/sha3", [("ShortMsg", 1), ("LongMsg", 10)])
-    else ("kat/cavp/shake", [("ShortMsg", 1), ("LongMsg", 10), ("VariableOut", 10)])
+  let dir : System.FilePath := "kat/cavp" / f.dir
+  let kinds := if f.digestLen.isSome then [("ShortMsg", 1), ("LongMsg", 10)]
+    else [("ShortMsg", 1), ("LongMsg", 10), ("VariableOut", 10)]
   let mut cases := #[]
   for (kind, stride) in kinds do
     let file := dir / s!"{f.nistName}{kind}.rsp"
@@ -126,6 +147,7 @@ def nistCases (f : HashFunction) (full : Bool) : IO (Array Case) := do
 /-- Cases on pseudorandom inputs, with the model's output as the expected one. -/
 def randomCases (f : HashFunction) : IO (Array Case) := do
   let boundary := (List.range 4).flatMap fun k => [k * f.rate - 1, k * f.rate, k * f.rate + 1]
+    ++ [f.rate - f.padding, f.rate - f.padding + 1]
   let mut lengths := boundary.map fun n => (n, f.digestLen.getD 32)
   if f.digestLen.isNone then
     lengths := lengths ++ boundary.map fun n => (17, n)

@@ -1,6 +1,7 @@
 module
 
 public import Translated.Fips205.Funs
+public import Translated.LibcruxSha2.Funs
 public import Translated.LibcruxSha3.Funs
 
 /-!
