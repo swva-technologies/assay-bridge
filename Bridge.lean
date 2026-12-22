@@ -11,6 +11,7 @@ public import Bridge.Keccak.State
 public import Bridge.Keccak.Steps
 public import Bridge.Refine.Array
 public import Bridge.Refine.Byte
+public import Bridge.Refine.Compile
 public import Bridge.Refine.Loop
 public import Bridge.Refine.Slice
 public import Bridge.Refine.Word

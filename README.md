@@ -22,11 +22,19 @@ the right length; there are no other hypotheses.
 | Implementation | Covers | Status |
 |---|---|---|
 | `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | proved, and tested on NIST's vectors |
-| `fips205` | SLH-DSA (FIPS 205) | next |
+| `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | translated, and tested on NIST's vectors; not proved yet |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
-"Tested on NIST's vectors" means that the translation of the six functions also reproduces NIST's short, long and
-variable-output vectors and agrees with VCVio's Keccak on random inputs.
+"Tested on NIST's vectors" means that the Lean translation, when run, reproduces them:
+
+- for SHA-3 and SHAKE, NIST's short, long and variable-output vectors. The translation also agrees
+  with VCVio's Keccak on random inputs;
+- for SLH-DSA, NIST's ACVP vectors for key generation, signing and verification with the SHAKE
+  parameter sets. The hash inside is VCVio's SHAKE256, because `fips205` takes its hash from
+  another crate that is not translated. The source is version 0.5.0 with
+  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...5f8d1013bcea5ba2a5c22d2cd163ff5daf959c92),
+  made in [our fork](https://github.com/swva-technologies/fips205) so that it can be translated.
+  They do not change any result.
 
 The exact statements are in [`docs/API_SURFACE.md`](docs/API_SURFACE.md). The route, the milestones, the trusted base and the decisions are in
 [`docs/PLAN.md`](docs/PLAN.md). The design and working rules are in
@@ -49,9 +57,10 @@ lake exe cache get              # Mathlib build cache
 lake build                      # the Bridge and Translated libraries
 ./scripts/fetch_vectors.sh      # NIST's test vectors, SHA-256 verified
 lake exe translation_tests      # slow the first time: compiles Mathlib's C code
+lake exe acvp_tests             # a sample of NIST's SLH-DSA vectors; --full runs all
 ```
 
-`./scripts/translate.sh` regenerates `Translated/` from the pinned crate and translator. It needs
+`./scripts/translate.sh` regenerates `Translated/` from the pinned crates and translator. It needs
 Linux on x86-64 and rustup.
 
 CI runs Assay's shared gates (`assay-gates.yml`) at the Assay commit pinned in
@@ -61,4 +70,6 @@ CI runs Assay's shared gates (`assay-gates.yml`) at the Assay commit pinned in
 
 MIT; see [`LICENSE`](LICENSE). The generated files under `Translated/` are derived from the crates
 they translate: `libcrux-sha3` is under the Apache License 2.0
-([copy](translation/libcrux-sha3/LICENSE)).
+([copy](translation/libcrux-sha3/LICENSE)), and `fips205` is under the MIT license
+([copy](translation/fips205/LICENSE-MIT)) or the Apache License 2.0
+([copy](translation/fips205/LICENSE-APACHE)).

@@ -7,7 +7,7 @@ of a headline declaration updates this table and `scripts/HeadlineStatements.lea
 
 - **Proved**: no hypotheses beyond the theorem's explicit arguments and type-class context.
 - **Proved under assumption**: carries a named hypothesis. Every citation names it.
-- **Tested**: executable code checked by `lake exe translation_tests`; not a theorem.
+- **Tested**: executable code checked by `lake exe translation_tests` or `acvp_tests`; not a theorem.
 
 A proved theorem here is about the Lean translation of a crate. What it relies on besides Lean is
 in [`PLAN.md` § 8](PLAN.md#8-trusted-base-and-assumptions).
@@ -24,6 +24,19 @@ in [`PLAN.md` § 8](PLAN.md#8-trusted-base-and-assumptions).
 "Every message" means every slice, so at most `usize::MAX` bytes. The theorems hold for 32-bit and
 64-bit `usize`. The caller's old buffer contents do not affect the result.
 
+## `fips205` 0.5.0, SHAKE parameter sets
+
+Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...5f8d1013bcea5ba2a5c22d2cd163ff5daf959c92).
+"Each set" is SLH-DSA-SHAKE-128s, 128f, 192s, 192f, 256s and
+256f. The tests run NIST's ACVP vectors for FIPS 205 on the translation, with VCVio's SHAKE256 as
+the hash function.
+
+| Rust function | What is tested | Status |
+|---|---|---|
+| `KG::keygen_from_seed`, `into_bytes` of both keys, `get_public_key`, for each set | The serialized keys | Tested |
+| `PrivateKey::try_sign_with_rng`, `try_hash_sign_with_rng`, for each set | Every byte of the signature, deterministic and hedged | Tested |
+| `PublicKey::verify`, `hash_verify`, for each set | The verdict on valid and invalid signatures | Tested |
+
 ## Refinement layer
 
 | Declaration | Content | Status |
@@ -32,3 +45,4 @@ in [`PLAN.md` § 8](PLAN.md#8-trusted-base-and-assumptions).
 | `Bridge.Refine.loop_range_eq_foldl`, `loop_range_eq_foldl_of_inv` | a translated `for i in a..b` loop is a `List.foldl` over the indices, without or with an invariant | Proved |
 | `Bridge.Refine.from_le_bytes_eq`, `to_le_bytes_val` | Rust's `u64::from_le_bytes` and `to_le_bytes` are the little-endian word of eight bytes and its bytes | Proved |
 | `Bridge.Refine.index_range`, `index_mut_range`, `copy_from_slice_eq` | `&s[a..b]`, `&mut s[a..b]` and `copy_from_slice` succeed inside the bounds, and what they return | Proved |
+| `Bridge.Refine.slice_from_eq` and the other equations in `Bridge/Refine/Compile.lean` | linear-time versions of ten Aeneas functions on arrays and slices, for compiled code, equal the originals | Proved |

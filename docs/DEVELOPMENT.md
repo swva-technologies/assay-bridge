@@ -26,32 +26,41 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | Path | Content |
 |---|---|
 | `Bridge.lean`, `Bridge/` | Hand-written Lean. `Bridge/Implementations.lean` lists the pinned implementations as data |
-| `Bridge/Refine/` | The refinement layer: machine words, arrays, byte order, slices and loops in general. Imports only Mathlib, Aeneas and itself (`scripts/check_layering.sh`) |
+| `Bridge/Refine/` | The refinement layer: machine words, arrays, byte order, slices and loops in general, and faster compiled code for Aeneas's arrays (`Compile.lean`). Imports only Mathlib, Aeneas and itself (`scripts/check_layering.sh`) |
 | `Bridge/Keccak/` | Keccak, SHA-3 and SHAKE. The permutation: `State.lean` (the two forms of the state), `Round.lean` (a round lane by lane, equal to VCVio's), `Steps.lean` (each step of the code), `Permutation.lean` (the theorem). The sponge: `Sponge.lean` (the model's sponge block by block, without translated code), `Absorb.lean` and `Squeeze.lean` (the two phases of the code), `Hash.lean` (the theorems for the six functions) |
-| `Translated/` | Generated Lean, one directory per crate. Never edited by hand, except `FunsExternal.lean`, which is hand-written |
-| `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external functions Aeneas asks for |
-| `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies and keeps existing elan settings |
-| `scripts/translate.sh` | Fetches the pinned tools and source, applies the patches, writes `Translated/` |
+| `Translated/` | Generated Lean, one directory per crate. Never edited by hand, except `TypesExternal.lean` and `FunsExternal.lean`, which are hand-written |
+| `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external types and functions Aeneas asks for |
+| `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies, keeps existing elan settings, and does not cut off the first download of the packages |
+| `scripts/translate.sh` | Fetches the pinned tools and source, checks a fork against the published crate, applies the patches, writes `Translated/` |
 | `scripts/fetch_vectors.sh` | Fetches NIST's test vectors into `kat/`, SHA-256 verified |
 | `tests/TranslationTests.lean` | Runs the translated code on NIST's vectors and against the models |
+| `tests/AcvpTests.lean` | Runs the translated SLH-DSA on NIST's ACVP vectors |
 | `scripts/HeadlineStatements.lean` | The headline theorems restated in full, so that a changed claim breaks the build |
 | `docs/API_SURFACE.md` | Headline theorems and their status |
 | `docs/PLAN.md` | Route, milestones, trusted base, decisions |
 
 ## 3. Translating
 
-To translate more functions of a crate, add them to `START_FROM` in its `crate.sh`. To add a
+To translate more functions of a crate, add them to `START_FROM` in its `crate.sh`. To leave one out
+and model it by hand, add it to `OPAQUE`. To add a
 crate, create `translation/<crate>/crate.sh` and list the crate in `Bridge/Implementations.lean`.
 Then:
 
 1. Run `scripts/translate.sh`. It stops on any error or unsupported construct. If the source must
    change, write the smallest `source.patch`, state the reason at its top, and run the crate's own
-   tests with the patch applied.
-2. Compare `FunsExternal_Template.txt` with `Translated/<Module>/FunsExternal.lean` and define each
-   new function from its Rust source. Never copy an `axiom`.
+   tests with the patch applied. Changes of more than a few lines go into a fork instead: a branch
+   that starts at the published version's commit and also commits a `Cargo.lock`. Set
+   `CRATE_REPOSITORY`, `CRATE_COMMIT` and `CRATE_BASE` in `crate.sh`; the script checks that the
+   branch builds on the published source.
+2. Compare `FunsExternal_Template.txt` with `Translated/<Module>/FunsExternal.lean`, and
+   `TypesExternal_Template.txt` with `TypesExternal.lean`. Define each new function and type from
+   its Rust source. Never copy an `axiom`.
 3. Run `lake build`. If the generated Lean does not compile, repair it in `output.patch`, again
    with the reason at the top.
-4. Extend `tests/TranslationTests.lean`, and run `lake exe translation_tests --full` once.
+4. Extend `tests/TranslationTests.lean` or `tests/AcvpTests.lean`, and run the test with `--full`
+   once. `lake exe acvp_tests --full 128f` runs one parameter set. If the code handles arrays of
+   thousands of elements, import `Bridge.Refine.Compile` in `FunsExternal.lean`: without it, a
+   write to part of an array takes quadratic time.
 
 The `Translation` workflow repeats step 1 on every pull request and fails if a committed file
 changes.
