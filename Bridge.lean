@@ -17,19 +17,34 @@ public import Bridge.Refine.Nat
 public import Bridge.Refine.Slice
 public import Bridge.Refine.Word
 public import Bridge.SlhDsa.Address
+public import Bridge.SlhDsa.AuthPath
 public import Bridge.SlhDsa.Bytes
 public import Bridge.SlhDsa.Climb
+public import Bridge.SlhDsa.Digest
 public import Bridge.SlhDsa.Digits
 public import Bridge.SlhDsa.Fips205
+public import Bridge.SlhDsa.Fips205Sign
 public import Bridge.SlhDsa.Fors
+public import Bridge.SlhDsa.ForsSign
 public import Bridge.SlhDsa.Hash
 public import Bridge.SlhDsa.Hypertree
+public import Bridge.SlhDsa.HypertreeSign
+public import Bridge.SlhDsa.Interface
+public import Bridge.SlhDsa.Keys
+public import Bridge.SlhDsa.Model
 public import Bridge.SlhDsa.Parse
+public import Bridge.SlhDsa.PreHash
+public import Bridge.SlhDsa.Random
+public import Bridge.SlhDsa.Secret
+public import Bridge.SlhDsa.Serialize
 public import Bridge.SlhDsa.Shake
+public import Bridge.SlhDsa.Sign
 public import Bridge.SlhDsa.Verify
 public import Bridge.SlhDsa.Wire
 public import Bridge.SlhDsa.Wots
+public import Bridge.SlhDsa.WotsSign
 public import Bridge.SlhDsa.Xmss
+public import Bridge.SlhDsa.XmssSign
 
 /-!
 # Bridge

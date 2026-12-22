@@ -33,13 +33,26 @@ Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologie
 256f. The tests run NIST's ACVP vectors for FIPS 205 on the translation, with VCVio's SHAKE256 as
 the hash function.
 
+**Random generators.** A theorem about a function that takes a generator holds for every generator.
+Its hypothesis `Bridge.SlhDsa.Fills` says that a call of `try_fill_bytes` succeeds and which bytes it
+returns. `Bridge.SlhDsa.streamRng_fills` proves it for a generator that reads a sequence of bytes.
+
+**Pre-hash strength.** FIPS 205 § 10.2 wants a digest of at least `2 n` bytes. The crate's
+documentation leaves this to the caller, and `hash_sign` and `hash_verify` accept shorter ones.
+VCVio's `Prehash.verify` adds this check; on hash functions that pass it, it is the same function
+(`Bridge.SlhDsa.prehash_verify_eq`).
+
 | Rust function | Lean statement, or what is tested | Status |
 |---|---|---|
 | `PublicKey::try_from_bytes` and `verify`, for each set | `Bridge.SlhDsa.verify_shake_128s`, `verify_shake_128f`, `verify_shake_192s`, `verify_shake_192f`, `verify_shake_256s`, `verify_shake_256f` (`Bridge/SlhDsa/Fips205.lean`): on every public key, message, signature and context, both calls return, and the verdict is that of VCVio's strict decoders followed by `SLHDSA.External.verifyPure` on `approvedPrimitives` | Proved for modelled SHAKE256 |
 | `slh::slh_verify_internal`, for any const generics within `Bridge.SlhDsa.Sizes` | `Bridge.SlhDsa.slh_verify_internal_eq` (`Bridge/SlhDsa/Verify.lean`): for any hash functions that compute the model's primitives (`Bridge.SlhDsa.Refines`), the call returns the verdict of `SLHDSA.GeneralScheme.verifyInternal` | Proved under assumption: `Refines`, which `Bridge.SlhDsa.shakeRefines` proves for SHAKE |
-| `KG::keygen_from_seed`, `into_bytes` of both keys, `get_public_key`, for each set | The serialized keys | Tested |
-| `PrivateKey::try_sign_with_rng`, `try_hash_sign_with_rng`, for each set | Every byte of the signature, deterministic and hedged | Tested |
-| `PublicKey::verify`, `hash_verify`, for each set | The verdict on valid and invalid signatures | Tested |
+| `KG::keygen_from_seed` and `try_keygen_with_rng`, for each set | `Bridge.SlhDsa.keygen_shake_128s` and its five siblings (`Bridge/SlhDsa/Fips205Sign.lean`): on every three seeds, the call returns, and the bytes of both keys are those of `SLHDSA.GeneralScheme.keygenInternal`. `try_keygen_with_rng` returns the same keys if the generator returns those seeds | Proved for modelled SHAKE256 |
+| `PrivateKey::try_sign_with_rng`, for each set | `Bridge.SlhDsa.sign_shake_128s` and siblings: on every private key, message and context, the call returns the signature of `SLHDSA.External.signPureDeterministic`, or of `signPureWithRandomizer` with the bytes that the generator returns. It returns an error exactly if the context is longer than 255 bytes | Proved for modelled SHAKE256 |
+| `PrivateKey::try_hash_sign_with_rng`, for each set | `Bridge.SlhDsa.hash_sign_shake_128s` and siblings: on every digest and hash identifier, the call returns the model's signature, or an error if the context is too long or `Bridge.SlhDsa.preHashAccepts` rejects them. For the digest of a message under one of the model's twelve hash functions, this is `signPrehashWithDescriptorAndRandomizer`, or its deterministic variant (`modelSignDigest_eq`) | Proved for modelled SHAKE256 |
+| `PublicKey::hash_verify`, for each set | `Bridge.SlhDsa.hash_verify_shake_128s` and siblings: the same for the verdict, with `verifyPrehashWithDescriptor` (`modelVerifyDigest_eq`) | Proved for modelled SHAKE256 |
+| `into_bytes` and `try_from_bytes` of both keys, `get_public_key`, for each set | `Bridge.SlhDsa.public_key_shake_128s`, `private_key_shake_128s`, `get_public_key_shake_128s` and siblings: a public key is read back from its bytes; a private key is read exactly if its public root is that of its seeds in the model; the public key is the last `2 n` bytes of the private key | Proved for modelled SHAKE256 |
+| `slh::slh_keygen_internal`, `slh_sign_internal`, for any const generics within `Bridge.SlhDsa.Sizes` | `Bridge.SlhDsa.slh_keygen_internal_eq`, `slh_sign_internal_eq` (`Bridge/SlhDsa/Sign.lean`): for any hash functions that compute the model's primitives, the calls return the results of `SLHDSA.GeneralScheme.keygenInternal` and `signInternal` | Proved under assumption: `Refines` and `RefinesSecret`, which `shakeRefines` and `shakeRefinesSecret` prove for SHAKE |
+| `slh::slh_keygen_with_rng`, `slh_sign_with_rng`, if the generator fails | `Bridge.SlhDsa.slh_keygen_with_rng_fails`, `slh_sign_with_rng_fails` (`Bridge/SlhDsa/Random.lean`): the call returns an error. Not restated for each set | Proved |
 
 ## Refinement layer
 

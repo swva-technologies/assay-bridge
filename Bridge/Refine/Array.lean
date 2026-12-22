@@ -76,6 +76,10 @@ theorem update_filled (l : List α) (d : α) (i : Usize) (hi : i.val < n.val) :
   · have : j < i.val ↔ j < i.val + 1 := by omega
     simp [h, this]
 
+/-- The next entry is not written yet. -/
+theorem filled_getD_self (l : List α) (d : α) (i : ℕ) : (filled n l d i).val.getD i d = d := by
+  by_cases h : i < n.val <;> simp [filled, List.getD_eq_getElem?_getD, h]
+
 /-- Replacing the next entry in memory. -/
 theorem set_filled (l : List α) (d : α) (i : Usize) (hi : i.val < n.val) (x : α)
     (hx : l.getD i.val d = x) : (filled n l d i.val).set i x = filled n l d (i.val + 1) := by
@@ -88,6 +92,14 @@ theorem index_mut_eq (t : Array α n) (i : Usize) (d : α) (hi : i.val < n.val) 
     Array.index_mut_usize t i = ok (t.val.getD i.val d, t.set i) := by
   rw [Array.index_mut_usize, index_eq t i d hi, bind_tc_ok]
 
+/-- A computation that meets a specification returns a value. -/
+theorem exists_ok_of_spec {β : Type u} {r : Result β} {post : β → Prop} (h : WP.spec r post) :
+    ∃ b, r = ok b ∧ post b := by
+  cases hr : r with
+  | ret b => exact ⟨b, rfl, (WP.spec_ok b).1 (hr ▸ h)⟩
+  | vis e k => exact ((WP.spec_vis e k).1 (hr ▸ h)).elim
+  | div => exact (WP.spec_div.1 (hr ▸ h)).elim
+
 /-- `core::array::from_fn` with a closure that always returns `v`. -/
 theorem from_fn_const {F : Type u} (inst : core.ops.function.FnMut F Usize α) (f : F) (v : α)
     (h : ∀ i, inst.call_mut f i = ok (v, f)) :
@@ -96,10 +108,7 @@ theorem from_fn_const {F : Type u} (inst : core.ops.function.FnMut F Usize α) (
     (fun i _ => by rw [h i]; simp) (fun _ r hr => by rw [hr])
   obtain ⟨a, ha, hp⟩ : ∃ a : Array α n, core.array.from_fn n inst f = ok a ∧
       ∀ j (hj : j < a.val.length), (a.val[j], f) = (v, f) := by
-    cases hr : core.array.from_fn n inst f with
-    | ret a => exact ⟨a, rfl, (WP.spec_ok a).1 (hr ▸ hs)⟩
-    | vis e k => exact ((WP.spec_vis e k).1 (hr ▸ hs)).elim
-    | div => exact (WP.spec_div.1 (hr ▸ hs)).elim
+    exact exists_ok_of_spec hs
   rw [ha]
   refine congrArg ok (Aeneas.Std.Array.ext _ _ (List.ext_getElem (by simp) ?_))
   intro j h₁ h₂

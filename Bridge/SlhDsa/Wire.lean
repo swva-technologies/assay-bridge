@@ -94,6 +94,15 @@ theorem messageBytes_pure (b : Std.U8) (ctx m : Slice Std.U8) :
   simp [messageBytes, Array.to_slice, toBytes]
   rfl
 
+/-- The length byte of the context. -/
+theorem context_length_eq (ctx : Slice Std.U8) (h : ctx.val.length ≤ 255) :
+    Array.index_usize (core.num.Usize.to_le_bytes (Slice.len ctx)) 0#usize =
+      ok (ofUInt8 (UInt8.ofNat ctx.val.length)) := by
+  have hu : Slice.len ctx = usz ctx.val.length := eq_usz rfl
+  obtain ⟨l, hl⟩ := to_le_bytes_head_usz (n := ctx.val.length) (by omega)
+  rw [hu]
+  simp [Array.index_usize, hl, Nat.mod_eq_of_lt (show ctx.val.length < 256 by omega)]
+
 section Verify
 
 variable {T : Type} {A D H HP K LEN M N PL SL : Std.Usize} {vp : ValidatedParams}
@@ -144,6 +153,40 @@ theorem public_key_try_from_bytes_eq (hn : N.val = vp.params.n) (hPL : PL.val = 
     congr 1 <;> apply Aeneas.Std.Array.ext <;> rw [Array.from_slice_val _ _ (by simp [l1, l4])] <;>
       simp
 
+/-- Reading a signature and verifying it, for any encoded message. -/
+theorem deserialize_verify_eq (R : Refines inst hs (shakePrimitives vp.params))
+    (S : Sizes vp.params A D H HP K LEN M N) (hnode : R.node = encodeBytes S.n_val)
+    (hseed : R.seed = encodeBytes S.n_val) (hSL : SL.val = vp.params.signatureBytes)
+    (hSL' : vp.params.signatureBytes < 2 ^ 32)
+    (pk : PublicKeyCore (shakePrimitives vp.params).core) (sig_bytes : Array Std.U8 SL) :
+    ∃ (sig : GeneralScheme.SignatureCore vp (shakePrimitives vp.params).core)
+      (esig : types.SlhDsaSig A D HP K LEN N),
+      decodeSignature vp (shakeWireCodec vp.params) (toBytes sig_bytes.val) = .ok sig ∧
+      helpers.SlhDsaSig.deserialize A D HP K LEN N sig_bytes.to_slice = ok esig ∧
+      ∀ mp, slh.slh_verify H inst hs mp esig
+        ⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩ =
+        ok (GeneralScheme.verifyInternal vp (shakePrimitives vp.params) (messageBytes mp) sig
+          pk) := by
+  obtain ⟨sig, hsig⟩ := exists_encodeSignature vp (toBytes sig_bytes.val) (by simp [hSL])
+  have hwire : sig_bytes.to_slice.val =
+      (signatureNodes (prims := shakePrimitives vp.params) R.node sig).flatMap (·.val) := by
+    rw [flatMap_signatureNodes (shakeWireCodec vp.params) R.node
+      (fun y => by rw [hnode]; exact encodeBytes_val S.n_val y), ← hsig, ofBytes_toBytes,
+      Array.val_to_slice]
+  have hlen : (signatureNodes (prims := shakePrimitives vp.params) R.node sig).length *
+      vp.params.n = vp.params.signatureBytes := by
+    rw [← length_flatMap (fun x : Array Std.U8 N => x.val) vp.params.n
+      (fun x => by simp [S.n_val]), ← hwire]
+    simp [hSL]
+  have hk := S.k_le
+  have hd := S.d_le
+  have hpk' : (⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩ :
+      types.SlhPublicKey N) = encodePk R pk := by rw [encodePk, hnode, hseed]; rfl
+  refine ⟨sig, _, (decodeSignature_eq_ok_iff _ _ _ _).mpr hsig,
+    deserialize_eq S.n_val S.a_val S.d_val S.hp_val S.k_val S.len_val R.node _ sig hwire
+      (by rw [hlen]; exact hSL') (by omega) (by omega), fun mp => ?_⟩
+  rw [slh.slh_verify, hpk', slh_verify_internal_eq R S]
+
 /-- **`verify` on byte strings is the model's verification**, for any parameters within `Sizes`
 whose hash functions are SHAKE. -/
 theorem verify_eq (R : Refines inst hs (shakePrimitives vp.params))
@@ -165,24 +208,12 @@ theorem verify_eq (R : Refines inst hs (shakePrimitives vp.params))
         ⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩) =
       ok (verifyBytes vp (shakePrimitives vp.params) (shakeWireCodec vp.params) pkb
         (toBytes m.val) (toBytes sig_bytes.val) (toBytes ctx.val)) := by
-  obtain ⟨sig, hsig⟩ := exists_encodeSignature vp (toBytes sig_bytes.val) (by simp [hSL])
-  have hwire : sig_bytes.to_slice.val =
-      (signatureNodes (prims := shakePrimitives vp.params) R.node sig).flatMap (·.val) := by
-    rw [flatMap_signatureNodes (shakeWireCodec vp.params) R.node
-      (fun y => by rw [hnode]; exact encodeBytes_val S.n_val y), ← hsig, ofBytes_toBytes,
-      Array.val_to_slice]
-  have hlen : (signatureNodes (prims := shakePrimitives vp.params) R.node sig).length *
-      vp.params.n = vp.params.signatureBytes := by
-    rw [← length_flatMap (fun x : Array Std.U8 N => x.val) vp.params.n
-      (fun x => by simp [S.n_val]), ← hwire]
-    simp [hSL]
+  obtain ⟨sig, esig, hsig, hdes, hver⟩ :=
+    deserialize_verify_eq R S hnode hseed hSL hSL' pk sig_bytes
   have hmodel : verifyBytes vp (shakePrimitives vp.params) (shakeWireCodec vp.params) pkb
       (toBytes m.val) (toBytes sig_bytes.val) (toBytes ctx.val) =
       External.verifyPure vp (shakePrimitives vp.params) (toBytes m.val) sig (toBytes ctx.val)
-        pk := by
-    exact verifyBytes_eq _ _ _ _ _ _ _ _ _ hpk ((decodeSignature_eq_ok_iff _ _ _ _).mpr hsig)
-  have hk := S.k_le
-  have hd := S.d_le
+        pk := verifyBytes_eq _ _ _ _ _ _ _ _ _ hpk hsig
   have hc : (Slice.len ctx > 255#usize) ↔ 255 < ctx.val.length := by
     simp [Slice.len, UScalar.lt_equiv]
   rw [hmodel, External.verifyPure]
@@ -192,17 +223,7 @@ theorem verify_eq (R : Refines inst hs (shakePrimitives vp.params))
       External.requireContext_eq_error _ (by simpa using h)]
     rfl
   · rw [ite_eq_right (mt hc.mp h), External.encodePureMessage_eq_ok _ _ (by simpa using h)]
-    have hu : Slice.len ctx = usz ctx.val.length := eq_usz rfl
-    obtain ⟨l, hl⟩ := to_le_bytes_head_usz (n := ctx.val.length) (by omega)
-    have hidx : Array.index_usize (core.num.Usize.to_le_bytes (usz ctx.val.length)) 0#usize =
-        ok (ofUInt8 (UInt8.ofNat ctx.val.length)) := by
-      simp [Array.index_usize, hl, Nat.mod_eq_of_lt (show ctx.val.length < 256 by omega)]
-    have hpk' : (⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩ :
-        types.SlhPublicKey N) = encodePk R pk := by rw [encodePk, hnode, hseed]; rfl
-    simp only [lift, bind_ok, hu, hidx, slh.slh_verify]
-    rw [deserialize_eq S.n_val S.a_val S.d_val S.hp_val S.k_val S.len_val R.node _ sig hwire
-      (by rw [hlen]; exact hSL') (by omega) (by omega)]
-    rw [bind_ok, hpk', slh_verify_internal_eq R S, messageBytes_pure]
+    simp only [lift, bind_ok, hdes, context_length_eq ctx (by omega), hver, messageBytes_pure]
     simp
 
 end Verify
