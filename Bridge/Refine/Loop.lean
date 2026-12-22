@@ -37,9 +37,37 @@ theorem next_of_not_lt (i e : Usize) (h : ¬ i.val < e.val) :
     core.iter.range.UScalarStep, core.cmp.impls.PartialOrdUsize.lt, h]
 
 /-- **Loop rule for ranges.** `enc` encodes the states `τ` of the model into the states `σ` of
-the translated code. If the body maps the encoding of `t` at index `i` to the encoding of
-`f t i`, and leaves the loop with the state unchanged when the range is finished, the loop
-succeeds and computes the fold of `f` over the indices. -/
+the translated code, and `inv` is an invariant of the states that occur, such as the length of a
+buffer. If the body maps the encoding of `t` at index `i` to the encoding of `f t i`, and leaves
+the loop with the state unchanged when the range is finished, the loop succeeds and computes the
+fold of `f` over the indices. -/
+theorem loop_range_eq_foldl_of_inv {σ : Type u} {τ : Type v}
+    (body : core.ops.range.Range Usize × σ →
+      Result (ControlFlow (core.ops.range.Range Usize × σ) σ))
+    (enc : τ → σ) (f : τ → ℕ → τ) (inv : τ → Prop) (a e : Usize)
+    (hcont : ∀ (i : Usize) (t : τ), a.val ≤ i.val → i.val < e.val → inv t →
+      inv (f t i.val) ∧ ∃ i' : Usize, i'.val = i.val + 1 ∧
+        body (⟨i, e⟩, enc t) = ok (cont (⟨i', e⟩, enc (f t i.val))))
+    (hdone : ∀ (i : Usize) (t : τ), ¬ i.val < e.val → body (⟨i, e⟩, enc t) = ok (done (enc t)))
+    (t : τ) (ht : inv t) :
+    loop body (⟨a, e⟩, enc t) =
+      ok (enc ((List.range' a.val (e.val - a.val)).foldl f t)) := by
+  suffices h : ∀ (k : ℕ) (b : Usize) (t : τ), a.val ≤ b.val → inv t → e.val - b.val = k →
+      loop body (⟨b, e⟩, enc t) = ok (enc ((List.range' b.val k).foldl f t)) from
+    h _ a t le_rfl ht rfl
+  intro k
+  induction k with
+  | zero =>
+    intro b t _ _ hk
+    rw [loop, hdone b t (by omega)]
+    simp
+  | succ k ih =>
+    intro b t hab ht hk
+    obtain ⟨hinv, i', hi', hb⟩ := hcont b t hab (by omega) ht
+    rw [loop, hb]
+    simp [ih i' (f t b.val) (by omega) hinv (by omega), hi', List.range'_succ]
+
+/-- The loop rule without an invariant. -/
 theorem loop_range_eq_foldl {σ : Type u} {τ : Type v}
     (body : core.ops.range.Range Usize × σ →
       Result (ControlFlow (core.ops.range.Range Usize × σ) σ))
@@ -49,14 +77,8 @@ theorem loop_range_eq_foldl {σ : Type u} {τ : Type v}
     (hdone : ∀ (i : Usize) (t : τ), ¬ i.val < e.val → body (⟨i, e⟩, enc t) = ok (done (enc t)))
     (a : Usize) (t : τ) :
     loop body (⟨a, e⟩, enc t) =
-      ok (enc ((List.range' a.val (e.val - a.val)).foldl f t)) := by
-  induction hk : e.val - a.val generalizing a t with
-  | zero =>
-    rw [loop, hdone a t (by omega)]
-    simp
-  | succ k ih =>
-    obtain ⟨i', hi', hb⟩ := hcont a t (by omega)
-    rw [loop, hb]
-    simp [ih i' (f t a.val) (by omega), hi', List.range'_succ]
+      ok (enc ((List.range' a.val (e.val - a.val)).foldl f t)) :=
+  loop_range_eq_foldl_of_inv body enc f (fun _ => True) a e
+    (fun i t _ hi _ => ⟨trivial, hcont i t hi⟩) hdone t trivial
 
 end Bridge.Refine
