@@ -145,6 +145,17 @@ $A/gates/check_naming.sh origin/main
 scripts/check_layering.sh
 ```
 
+The tests on a pull request are a sample. The `Full NIST vectors` workflow runs both test programs
+with `--full` every Sunday, with one job per SLH-DSA parameter set, because a job on a GitHub-hosted
+runner may take at most 6 hours.
+
+- To run it on a branch, for example after a change to a translation, start it by hand under
+  Actions. A pull request that changes the workflow file runs it too.
+- If a scheduled run does not pass, it opens an issue, or comments on the one that is open.
+- GitHub disables the schedule of a public repository after 60 days without activity. Enable it
+  again under Actions.
+- A new parameter set needs a line in the workflow's matrix.
+
 The gates apply to generated code as well. Two consequences:
 
 - Aeneas writes `sorry` for a body it cannot translate and an `axiom` for each external

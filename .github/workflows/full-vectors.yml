@@ -1,0 +1,135 @@
+# Once a week, every test that tests/ can run on the translated code, NIST's SLH-DSA (ACVP) and hash
+# (CAVP) vectors. Pull requests run only a sample (lean4-build.yml), because all of them take hours.
+#
+# One job builds the test programs, and one job per parameter set runs them: a job on a
+# GitHub-hosted runner may take at most 6 hours. To run it on a branch, start it by hand on that
+# branch (Actions, "Full NIST vectors", "Run workflow"). A pull request that changes this file
+# runs it too.
+name: Full NIST vectors
+
+on:
+  schedule:
+    - cron: "17 5 * * 0" # Sundays at 05:17 UTC
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/full-vectors.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    # `bash -eo pipefail`, so a failing test piped into `tee` fails its step.
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v7
+      - name: Install elan (SHA-256 verified)
+        run: |
+          ./scripts/setup_lean_env.sh --quiet
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # The cache that Assay's gates save on `main`: same paths and same key.
+      - name: Restore toolchain and packages
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.elan/toolchains
+            .lake
+          key: lake-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'lake-manifest.json') }}
+      - name: Fetch dependencies
+        run: |
+          lake env true
+          lake exe cache get || true
+      - name: Build the test programs
+        run: lake build acvp_tests translation_tests
+      - name: Fetch the vectors (SHA-256 verified)
+        run: ./scripts/fetch_vectors.sh
+      - name: Pack programs and vectors
+        run: tar -czf tests.tar.gz kat -C .lake/build/bin acvp_tests translation_tests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tests
+          path: tests.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  slh-dsa:
+    name: SLH-DSA-${{ matrix.set }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        set:
+          - SHAKE-128s
+          - SHAKE-128f
+          - SHAKE-192s
+          - SHAKE-192f
+          - SHAKE-256s
+          - SHAKE-256f
+          - SHA2-128s
+          - SHA2-128f
+          - SHA2-192s
+          - SHA2-192f
+          - SHA2-256s
+          - SHA2-256f
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: tests
+      - run: tar -xzf tests.tar.gz
+      - name: Run every ACVP test of the set
+        run: ./acvp_tests --full ${{ matrix.set }} | tee -a "$GITHUB_STEP_SUMMARY"
+
+  hashes:
+    name: SHA-2, SHA-3 and SHAKE
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: tests
+      - run: tar -xzf tests.tar.gz
+      - name: Run every short, long and variable-output test
+        run: ./translation_tests --full | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # GitHub emails a failed scheduled run only to the last editor of the schedule, so a failure
+  # also opens an issue, or adds a comment to the one that is open.
+  report:
+    needs: [build, slh-dsa, hashes]
+    # A job that exceeds its time limit counts as cancelled, not failed.
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: The weekly run of all NIST vectors did not pass
+      BODY: "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+    steps:
+      - run: |
+          open="$(gh issue list --state open --limit 1000 --json number,title \
+            --jq '[.[] | select(.title == env.TITLE) | .number][0] // empty')"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi

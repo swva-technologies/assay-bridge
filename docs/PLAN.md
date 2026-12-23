@@ -724,8 +724,9 @@ anything about it. This finds wrong external models, wrong options and bad patch
    mismatch means the translation, or our model of the Rust library, is wrong.
 3. **Model against translation** on the same inputs, before the equivalence proof.
 
-CI runs a bounded sample. A full run is recorded in the pull request that changes a translation. Tests stay
-after the proof: they check the trusted parts, which no theorem covers.
+CI runs a bounded sample on each pull request, and all the vectors once a week
+(`.github/workflows/full-vectors.yml`). A full run is recorded in the pull request that changes a
+translation. Tests stay after the proof: they check the trusted parts, which no theorem covers.
 
 Code that is proved can be swapped for its model in a test when executing it is too slow. Since
 milestone 8a, `fips205` hashes with translated `libcrux` code, which runs 30 to 80 times slower than
