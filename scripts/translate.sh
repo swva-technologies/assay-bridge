@@ -6,11 +6,18 @@
 #
 # For each crate this downloads the published archive and applies translation/<crate>/source.patch,
 # or takes the pinned commit of a fork and checks that it builds on the published source. It then
-# runs Charon and Aeneas, applies translation/<crate>/output.patch, and writes
-#   Translated/<Module>/{Types,Funs}.lean             the generated Lean
+# runs Charon and Aeneas twice, on the crate as two kinds of build compile it:
+#   checked     with overflow checks and debug assertions, as `cargo build` does
+#   unchecked   without them, as `cargo build --release` does
+# It applies translation/<crate>/output.patch or output-unchecked.patch, and writes
+#   Translated/<Module>/{Types,Funs}.lean             the generated Lean of the checked build
+#   Translated/<Module>/Unchecked.lean                the functions of the unchecked build, in the
+#                                                     namespace <crate>.unchecked; its types must
+#                                                     be those of the checked build
 #   translation/<crate>/FunsExternal_Template.txt     the external functions Aeneas asks for
 #   translation/<crate>/TypesExternal_Template.txt    the external types, if there are any
-# Every download is checked against a SHA-256 hash or is a Git commit named by its hash. Any error of the translator is fatal.
+# Every download is checked against a SHA-256 hash or is a Git commit named by its hash. Any error
+# of the translator is fatal.
 # CI runs this script and fails if it changes a committed file.
 #
 # Needs Linux on x86-64, rustup, curl, git, tar and patch. Downloads are kept in .translate/.
@@ -68,6 +75,31 @@ rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update 
   --component rustc-dev,llvm-tools,rust-src --target "$RUST_TARGET" >/dev/null 2>&1 \
   || die "cannot install Rust $RUSTUP_TOOLCHAIN"
 
+# generate BUILD CHECKS NAMESPACE PATCH: run Charon and Aeneas on $src, with overflow checks and
+# debug assertions if CHECKS is true, and apply PATCH to the result in $work/$crate/BUILD. Uses
+# the variables of translate.
+generate() {
+  local log="$work/$crate/$1" out="$work/$crate/$1"
+  (
+    cd "$src"
+    export CARGO_TARGET_DIR="$work/$crate/target-$1"
+    export CARGO_PROFILE_DEV_OVERFLOW_CHECKS="$2" CARGO_PROFILE_DEV_DEBUG_ASSERTIONS="$2"
+    "$work/tools/charon" cargo --preset aeneas --error-on-warnings "${items[@]}" \
+      --dest-file "$work/$crate/$1.llbc" -- \
+      --locked --lib --target "$RUST_TARGET" "${CARGO_FEATURES[@]}"
+  ) >"$log.charon.log" 2>&1 || { cat "$log.charon.log" >&2; die "Charon failed"; }
+
+  "$work/tools/aeneas" -backend lean -split-files -all-computable -no-progress-bar \
+    -dest "$out" -subdir "Translated/$LEAN_MODULE" -namespace "$3" \
+    "$work/$crate/$1.llbc" >"$log.aeneas.log" 2>&1 \
+    || { cat "$log.aeneas.log" >&2; die "Aeneas failed"; }
+
+  if [ -f "$4" ]; then
+    patch -d "$out" -p1 --fuzz=0 --silent --no-backup-if-mismatch <"$4" \
+      || die "$(basename "$4") does not apply"
+  fi
+}
+
 translate() {
   local crate="$1" dir="$root/translation/$1"
   local CRATE_NAME CRATE_VERSION CRATE_SHA256 LEAN_MODULE LEAN_NAMESPACE
@@ -101,34 +133,49 @@ translate() {
   for item in "${OPAQUE[@]}"; do items+=(--opaque "$item"); done
   for item in "${INCLUDE[@]}"; do items+=(--include "$item"); done
   for item in "${EXCLUDE[@]}"; do items+=(--exclude "$item"); done
-  (
-    cd "$src"
-    export CARGO_TARGET_DIR="$work/$crate/target"
-    "$work/tools/charon" cargo --preset aeneas --error-on-warnings "${items[@]}" \
-      --dest-file "$work/$crate/crate.llbc" -- \
-      --release --locked --lib --target "$RUST_TARGET" "${CARGO_FEATURES[@]}"
-  ) >"$work/$crate/charon.log" 2>&1 || { cat "$work/$crate/charon.log" >&2; die "Charon failed"; }
+  # The two builds are independent: translate them at the same time.
+  local build checked unchecked
+  generate checked true "$LEAN_NAMESPACE" "$dir/output.patch" &
+  checked=$!
+  generate unchecked false "$LEAN_NAMESPACE.unchecked" "$dir/output-unchecked.patch" &
+  unchecked=$!
+  wait "$checked" || die "the checked build of $CRATE_NAME was not translated"
+  wait "$unchecked" || die "the unchecked build of $CRATE_NAME was not translated"
 
-  "$work/tools/aeneas" -backend lean -split-files -all-computable -no-progress-bar \
-    -dest "$work/$crate/lean" -subdir "Translated/$LEAN_MODULE" -namespace "$LEAN_NAMESPACE" \
-    "$work/$crate/crate.llbc" >"$work/$crate/aeneas.log" 2>&1 \
-    || { cat "$work/$crate/aeneas.log" >&2; die "Aeneas failed"; }
-
-  local out="$work/$crate/lean"
-  if [ -f "$dir/output.patch" ]; then
-    patch -d "$out" -p1 --fuzz=0 --silent <"$dir/output.patch" || die "output.patch does not apply"
-  fi
   # Any other file would need a decision on whether it is generated or hand-written.
   local file
+  for build in checked unchecked; do
+    for file in "$work/$crate/$build/Translated/$LEAN_MODULE/"*; do
+      case "$(basename "$file")" in
+        Types.lean | Funs.lean | TypesExternal_Template.lean | FunsExternal_Template.lean) ;;
+        *) die "unexpected generated file: $file" ;;
+      esac
+    done
+  done
+
+  # Both builds must have the same types and ask for the same external functions.
+  checked="$work/$crate/checked/Translated/$LEAN_MODULE"
+  unchecked="$work/$crate/unchecked/Translated/$LEAN_MODULE"
+  sed -i "s/\b$LEAN_NAMESPACE\.unchecked\b/$LEAN_NAMESPACE/g" "$unchecked/Types.lean" \
+    "$unchecked/"*_Template.lean
+  for file in "$checked/"*; do
+    if [ "$(basename "$file")" != Funs.lean ]; then
+      diff "$file" "$unchecked/$(basename "$file")" >&2 \
+        || die "the two builds of $CRATE_NAME differ in $(basename "$file")"
+    fi
+  done
+
   mkdir -p "$root/Translated/$LEAN_MODULE"
   rm -f "$dir/"*_Template.txt
-  for file in "$out/Translated/$LEAN_MODULE/"*; do
-    case "$(basename "$file")" in
-      Types.lean | Funs.lean) cp "$file" "$root/Translated/$LEAN_MODULE/" ;;
-      TypesExternal_Template.lean | FunsExternal_Template.lean)
-        cp "$file" "$dir/$(basename "$file" .lean).txt" ;;
-      *) die "unexpected generated file: $file" ;;
-    esac
+  cp "$checked/Types.lean" "$checked/Funs.lean" "$root/Translated/$LEAN_MODULE/"
+  # A crate whose external functions depend on the build defines those of the unchecked build in
+  # UncheckedExternal.lean.
+  local external=FunsExternal
+  if [ -f "$root/Translated/$LEAN_MODULE/UncheckedExternal.lean" ]; then external=UncheckedExternal; fi
+  sed "s/^public import Translated\.$LEAN_MODULE\.FunsExternal$/public import Translated.$LEAN_MODULE.$external/" \
+    "$unchecked/Funs.lean" >"$root/Translated/$LEAN_MODULE/Unchecked.lean"
+  for file in "$checked/"*_Template.lean; do
+    if [ -f "$file" ]; then cp "$file" "$dir/$(basename "$file" .lean).txt"; fi
   done
 }
 

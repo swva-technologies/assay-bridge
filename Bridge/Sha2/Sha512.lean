@@ -246,9 +246,11 @@ theorem update_last_gen64 (tot rem : ℕ) (htot : tot < 2 ^ 64) (hrem : rem ≤ 
   rw [hif]
   have hsub : core.num.U32.wrapping_sub (u32 (B * 128)) (u32 16) = u32 (B * 128 - 16) :=
     u32_sub (by omega)
+  have eEnd : usz (B * 128 - 16) + usz 16 = ok (usz (B * 128 - 16 + 16)) :=
+    usz_add_ok (by omega)
   simp only [bind_ok, Array.to_slice_mut, core_mul_u32, hsub,
     cast_u32 hm, cast_u32 (show B * 128 - 16 < 2 ^ 32 by omega),
-    show (16#usize : Usize) = usz 16 from eq_usz rfl, usz_add, uncurry]
+    show (16#usize : Usize) = usz 16 from eq_usz rfl, eEnd, uncurry]
   rw [store128_be_eq _ (by simp [Array.to_slice])]
   rw [array_index_mut_range _ _ _ (by simp [usz_val hm]) (by simp [usz_val hm]; omega)]
   rw [index_range _ _ _ (by simp [usz_val hm]) (by simp [usz_val hm]; omega)]
@@ -486,10 +488,14 @@ theorem digest512 (l : List UInt8) :
   rfl
 
 /-- `Sha512::hash` checks that the length fits in a `u32` and calls `hash_512`. -/
-theorem digest64_hash (digest payload : Slice U8) (hp : payload.val.length < 2 ^ 32) :
+theorem digest64_hash (digest payload : Slice U8) (hd : digest.val.length = 64)
+    (hp : payload.val.length < 2 ^ 32) :
     impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.hash digest payload =
       hacl.hash_512 digest payload (u32 payload.val.length) := by
   simp only [impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.hash]
+  rw [massert_of (show Slice.len digest = 64#usize from
+    UScalar.eq_of_val_eq (by simpa using hd))]
+  simp only [bind_ok]
   rw [try_from_usize (n := payload.val.length) (by simp) hp]
   simp only [bind_ok, core.result.Result.unwrap]
 
@@ -498,7 +504,7 @@ theorem hash512_eq (digest payload : Slice U8) (hd : digest.val.length = 64)
     (hp : payload.val.length < 2 ^ 32) :
     ∃ d : Slice U8, impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.hash digest payload = ok d ∧
       toByteArray d.val = sha512 (toByteArray payload.val) := by
-  rw [digest64_hash _ _ hp, hash_512_eq digest payload hd hp]
+  rw [digest64_hash _ _ hd hp, hash_512_eq digest payload hd hp]
   refine ⟨_, rfl, ?_⟩
   apply ByteArray.ext
   simp only [toByteArray, Slice.from_val]
@@ -508,8 +514,9 @@ theorem hash512_eq (digest payload : Slice U8) (hd : digest.val.length = 64)
 theorem sha512_eq (payload : Slice U8) (hp : payload.val.length < 2 ^ 32) :
     ∃ d : Array U8 64#usize, impl_hacl.sha512 payload = ok d ∧
       toByteArray d.val = sha512 (toByteArray payload.val) := by
-  simp only [impl_hacl.sha512, lift, Array.to_slice_mut, bind_ok, uncurry, digest64_hash _ _ hp]
-  rw [hash_512_eq _ _ (by simp [Array.to_slice]) hp]
+  simp only [impl_hacl.sha512, lift, Array.to_slice_mut, bind_ok, uncurry]
+  rw [digest64_hash _ _ (by simp [Array.to_slice]) hp,
+    hash_512_eq _ _ (by simp [Array.to_slice]) hp]
   simp only [bind_ok]
   refine ⟨_, rfl, ?_⟩
   apply ByteArray.ext

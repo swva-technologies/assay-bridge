@@ -46,7 +46,8 @@ theorem xmss_node_eq (H HP : Std.Usize) (Q : RefinesSecret R) (hlen : LEN.val = 
     have hle : (2 * t + 1 + 1) * 2 ^ z ≤ 2 ^ 32 := by
       rw [pow_succ] at ht; nlinarith
     have hle' : (2 * t + 1) * 2 ^ z ≤ 2 ^ 32 := by nlinarith
-    have ht32 : t < 2 ^ 32 := by nlinarith
+    have ht2 : 2 * t + 1 + 1 ≤ 2 ^ 32 := (Nat.le_mul_of_pos_right _ hpos).trans hle
+    have ht32 : t < 2 ^ 32 := by omega
     have h1 : (1#u32 : Std.U32) = u32 1 := eq_u32 rfl
     have h2 : (2#u32 : Std.U32) = u32 2 := eq_u32 rfl
     have hadr : ((a.setTypeAndClear .tree).setTreeHeight (z + 1)).setTreeIndex t =
@@ -56,7 +57,9 @@ theorem xmss_node_eq (H HP : Std.Usize) (Q : RefinesSecret R) (hlen : LEN.val = 
     rw [ite_eq_right (fun h => by
       have := (u32_eq_zero (show z + 1 < 2 ^ 32 by omega)).1 h
       omega)]
-    simp only [lift, bind_ok, h1, h2, u32_mul, u32_add, u32_sub (show 1 ≤ z + 1 by omega),
+    simp only [lift, bind_ok, h1, h2, u32_mul_ok (show 2 < 2 ^ 32 by norm_num) ht32
+        (show 2 * t < 2 ^ 32 by omega), u32_add_ok (show 2 * t + 1 < 2 ^ 32 by omega),
+      u32_sub_ok (show z + 1 < 2 ^ 32 by omega) (show 1 ≤ z + 1 by omega),
       Nat.add_sub_cancel, ih (by omega) (2 * t) hle', ih (by omega) (2 * t + 1) hle, tree_eq,
       set_type_and_clear_eq, set_tree_height_eq, set_tree_index_eq, hadr,
       R.h_eq _ _ _ _ (ha.xmssNode (show z + 1 < 2 ^ 32 by omega) ht32), xmssNode_succ]
@@ -106,7 +109,7 @@ theorem xmss_sign_eq (H : Std.Usize) (Q : RefinesSecret R) (hlen : LEN.val = p.l
       simp only [xmss.xmss_sign_loop.body]
       rw [next_u32 hi (by omega)]
       simp only [bind_ok, uncurry_apply_pair, lift, cast_u32 (show i < 2 ^ 32 by omega),
-        u32_shr hidx32 (show i < 32 by omega), u32_xor_one_eq_sibling,
+        u32_shr_ok hidx32 (show i < 32 by omega), u32_xor_one_eq_sibling,
         xmss_node_eq H HP Q hlen hL hw sk sd a ha i (by omega) _ hbound]
       refine (congrArg (· >>= _) hup).trans ((bind_ok _ _).trans ?_)
       rfl

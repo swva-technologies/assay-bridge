@@ -12,6 +12,11 @@ of a headline declaration updates this table and `scripts/HeadlineStatements.lea
 A proved theorem here is about the Lean translation of a crate. What it relies on besides Lean is
 in [`PLAN.md` § 8](PLAN.md#8-trusted-base-and-assumptions).
 
+The tables of the crates are about the translation of a build with overflow checks and debug
+assertions. That a call returns therefore also says that no integer operation overflows and that no
+debug assertion fails. [The release build](#the-release-build), which compiles neither, returns the
+same values.
+
 ## `libcrux-sha3` 0.0.13, portable
 
 | Rust function | Lean statement | Status |
@@ -51,7 +56,7 @@ SHA-512; one bound serves both).
 
 ## `fips205` 0.5.0, SHAKE parameter sets
 
-Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...2c0e0be0f2ef748b450ef7d61b8a26d3b1cf2556).
+Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...a1fa403a9ac0b11e5ffa44352d159612c5f15a85).
 "Each set" is SLH-DSA-SHAKE-128s, 128f, 192s, 192f, 256s and
 256f. The crate hashes through `libcrux-sha3`'s `Shake256Xof`, which is translated and proved with
 it, so no hash function is assumed. The tests run NIST's ACVP vectors for FIPS 205 on the
@@ -110,6 +115,20 @@ The tests run NIST's ACVP vectors on the translation, in the same two ways as fo
 
 There is no security corollary for these sets: VCVio's unforgeability bound is for SHAKE only.
 
+## The release build
+
+The same source translated without overflow checks and debug assertions, as `cargo build --release`
+compiles it, is in the namespaces `libcrux_sha3.unchecked`, `libcrux_sha2.unchecked` and
+`fips205.unchecked`.
+
+| Functions | Lean statement | Status |
+|---|---|---|
+| Every translated function `f` of the three crates that can fail | `f.agrees` (`Bridge/Unchecked/Sha3.lean`, `Sha2.lean`, `Fips205.lean`): whenever `f` returns a value on the build with checks, `unchecked.f` returns the same value on the same arguments. A function that takes a random generator may be given another generator that agrees with the first. The two exceptions are the last loops of `SlhDsaSig::serialize` and `deserialize`, whose types differ between the builds; `loop_dropPosition` relates them inside the theorems about their callers. With the tables above, `unchecked.f` returns the model's bytes. The headline file states this for every public function | Proved |
+| The public functions of `fips205` as a signature scheme, for each SHAKE set | `Bridge.Unchecked.uncheckedApi_shake_128s_eq` and its five siblings (`Bridge/Unchecked/Security.lean`): the functions that `Bridge.SlhDsa.Api.scheme` is built from are the same in both builds, so the unforgeability statements hold for the release build | Proved |
+
+A build with overflow checks but without debug assertions, or the reverse, is not translated. It
+runs a part of the checks of the first build, and a check that passes has no effect.
+
 ## Refinement layer
 
 | Declaration | Content | Status |
@@ -119,4 +138,6 @@ There is no security corollary for these sets: VCVio's unforgeability bound is f
 | `Bridge.Refine.from_le_bytes_eq`, `to_le_bytes_val` | Rust's `u64::from_le_bytes` and `to_le_bytes` are the little-endian word of eight bytes and its bytes | Proved |
 | `Bridge.Refine.loop_of_states` | a translated loop that passes through a given sequence of states returns what the last one gives | Proved |
 | `Bridge.Refine.index_range`, `index_mut_range`, `copy_from_slice_eq` | `&s[a..b]`, `&mut s[a..b]` and `copy_from_slice` succeed inside the bounds, and what they return | Proved |
+| `Bridge.Refine.add_eq_ok`, `sub_eq_ok`, `mul_eq_ok` and the shifts in `Bridge/Refine/Checked.lean` | a checked operation that returns gives the wrapped result, and it fits | Proved |
+| `Bridge.Refine.loop_map`, `Agrees.loop` | two loops whose bodies agree return the same, up to a map on the result | Proved |
 | `Bridge.Refine.slice_from_eq` and the other equations in `Bridge/Refine/Compile.lean` | linear-time versions of ten Aeneas functions on arrays and slices, for compiled code, equal the originals | Proved |

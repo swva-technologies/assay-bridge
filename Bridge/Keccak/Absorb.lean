@@ -71,18 +71,6 @@ theorem val_foldl_setLane (g : ℕ → U64 → U64) (t : Array U64 25#usize) (q 
       have h3 : ¬ i < q := by omega
       simp only [h1, h2, h3, ite_false]
 
-/-- The code finds lane `i` as lane `(i / 5, i % 5)`. -/
-theorem val_lane (i c d : Usize) (hi : i.val < 25) (hc : c.val = i.val / (5#usize).val)
-    (hd : d.val = i.val % (5#usize).val) :
-    (Usize.wrapping_add (Usize.wrapping_mul 5#usize c) d).val = i.val := by
-  have h5 : (5#usize).val = 5 := rfl
-  have hmax : 25 ≤ Usize.max := by scalar_tac
-  rw [h5] at hc hd
-  have v1 := val_wrapping_mul 5#usize c (by rw [h5]; omega)
-  rw [h5] at v1
-  rw [val_wrapping_add _ _ (by omega)]
-  omega
-
 /-! ## Loading a block -/
 
 /-- The bytes of a slice as the model's bytes, reading `0` past the end. -/
@@ -129,7 +117,12 @@ theorem load_block_loop0_eq (blocks : Slice U8) (start e : Usize) (t : Array U64
     have v3 := val_wrapping_add (Usize.wrapping_add start (Usize.wrapping_mul 8#usize i)) 8#usize
       (by omega)
     rw [h8] at v3
-    simp only [simd.portable.load_block_loop0.body, hnext, bind_ok, lift, id]
+    have e1 : 8#usize * i = ok _ := usize_mul (by rw [h8]; omega)
+    have e2 : start + Usize.wrapping_mul 8#usize i = ok _ := usize_add (by omega)
+    have e3 : Usize.wrapping_add start (Usize.wrapping_mul 8#usize i) + 8#usize = ok _ :=
+      usize_add (by rw [h8]; omega)
+    simp only [simd.portable.load_block_loop0.body, hnext, bind_ok, uncurry_apply_pair, lift, e1,
+      e2, e3, id]
     change (do
       let s ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) blocks
         ⟨Usize.wrapping_add start (Usize.wrapping_mul 8#usize i),
@@ -154,12 +147,14 @@ theorem load_block_loop1_eq (e : Usize) (t flat : Array U64 25#usize) (he : e.va
   · intro i t hi
     obtain ⟨i', hi', hnext⟩ := next_of_lt i e hi
     refine ⟨i', hi', ?_⟩
-    have h5 : (5#usize).val = 5 := rfl
     obtain ⟨c, hc, hdiv⟩ := div_eq i 5#usize (by decide)
     obtain ⟨d, hd, hmod⟩ := mod_eq i 5#usize (by decide)
-    have v := val_lane i c d (by omega) hc hd
-    simp [simd.portable.load_block_loop1.body, hnext, hdiv, hmod, lift, traits.get_ij,
-      traits.set_ij, index_eq _ _ 0#u64, update_eq, v, show i.val < 25 by omega, setLane]
+    change c.val = i.val / 5 at hc
+    change d.val = i.val % 5 at hd
+    obtain ⟨k, hk, hget, hset⟩ := ij_eq c d (by omega)
+    have v : k.val = i.val := by omega
+    simp [simd.portable.load_block_loop1.body, hnext, hdiv, hmod, lift, hget, hset,
+      index_eq _ _ 0#u64, update_eq, v, show i.val < 25 by omega, setLane]
   · intro i t hi
     simp [simd.portable.load_block_loop1.body, next_of_not_lt i _ hi]
 
@@ -172,7 +167,13 @@ theorem load_block_eq (r : Usize) (a : _root_.Array UInt64) (ha : a.size = 25)
   obtain ⟨c, hc, hdiv⟩ := div_eq r 8#usize (by decide)
   have h8 : (8#usize).val = 8 := rfl
   have hcq : c.val = q := by rw [hc, h8, hr]; omega
-  simp only [simd.portable.load_block, hdiv, bind_ok]
+  obtain ⟨m, hm, hmod⟩ := mod_eq r 8#usize (by decide)
+  have hm0 : m = 0#usize := UScalar.eq_of_val_eq (by rw [hm, h8, hr]; simp)
+  have hmax : blocks.val.length ≤ Usize.max := blocks.property
+  have v := val_wrapping_add start r (by omega)
+  simp only [simd.portable.load_block, hdiv, hmod, usize_add (hlen.trans hmax), bind_ok]
+  rw [massert_of (show Usize.wrapping_add start r ≤ Slice.len blocks by scalar_tac), massert_of hm0]
+  simp only [bind_ok]
   rw [load_block_loop0_eq _ _ _ _ (by omega) (by omega)]
   simp only [bind_ok]
   rw [load_block_loop1_eq _ _ _ (by omega)]
@@ -217,7 +218,9 @@ theorem load_last_eq (r : Usize) (pad : U8) (a : _root_.Array UInt64) (ha : a.si
   have hsl : (blocks.val.slice start.val (Usize.wrapping_add start len).val).length = len.val := by
     simp only [List.slice, List.length_take, List.length_drop, v1]
     omega
-  simp only [simd.portable.load_last, lift, bind_ok]
+  simp only [simd.portable.load_last, lift, usize_add (hb.trans hmax),
+    usize_sub (show (1#usize).val ≤ r.val by omega), bind_ok]
+  rw [massert_of (show Usize.wrapping_add start len ≤ Slice.len blocks by scalar_tac), bind_ok]
   rw [array_index_mut_range _ _ _ (by omega) (by omega),
     index_range blocks _ _ (by omega) (by omega)]
   simp only [bind_ok, uncurry_apply_pair]
@@ -306,7 +309,9 @@ theorem absorb_final_eq (r : Usize) (pad : U8) (a : _root_.Array UInt64) (ha : a
         let c := if i < len.val then byteAt input (start.val + i)
           else if i = len.val then toUInt8 pad else 0
         if i = r.val - 1 then c ||| 0x80 else c))) := by
-  simp only [KeccakState.absorb_final, KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_last]
+  simp only [KeccakState.absorb_final, KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_last,
+    massert_of (show (1#usize : Usize) > 0#usize by decide), massert_of (show len < r from hlen),
+    bind_ok]
   rw [show Array.index_usize (Array.make 1#usize [input]) 0#usize = ok input from
     index_make _ _ 0#usize (by simp)]
   simp only [bind_ok]
@@ -341,7 +346,8 @@ theorem keccak1_loop0_eq (r n : Usize) (input : Slice U8) (a : _root_.Array UInt
         _ ≤ n.val * r.val := Nat.mul_le_mul_right _ hi
         _ ≤ _ := hn
     have v := val_wrapping_mul i r (by omega)
-    simp only [portable.keccak1_loop0.body, hnext, bind_ok, uncurry_apply_pair, lift]
+    have e : i * r = ok _ := usize_mul (by omega)
+    simp only [portable.keccak1_loop0.body, hnext, bind_ok, uncurry_apply_pair, e]
     rw [absorb_block_eq r t ht input _ q hr hq (by omega)]
     simp only [bind_ok, v, hr, byteAt_eq_getD]
   · intro i t hi

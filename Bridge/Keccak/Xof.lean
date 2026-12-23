@@ -110,8 +110,10 @@ theorem absorb_blocks_eq (r : Usize) (q : ℕ) (hr : r.val = 8 * q) (hq : q ≤ 
       rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hi
     have v1 := val_wrapping_mul i r (by omega)
     have v2 := val_wrapping_add (Usize.wrapping_mul i r) c (by rw [v1]; omega)
+    have e1 : i * r = ok _ := usize_mul (by omega)
+    have e2 : Usize.wrapping_mul i r + c = ok _ := usize_add (by rw [v1]; omega)
     simp only [xof.KeccakXofStateSTATE1RATE.absorb_blocks_loop.body, hnext, bind_ok,
-      uncurry_apply_pair, lift, KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_block]
+      uncurry_apply_pair, e1, e2, KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_block]
     rw [show Array.index_usize (Array.make 1#usize [input]) 0#usize = ok input from
       index_make _ _ 0#usize (by simp)]
     simp only [bind_ok]
@@ -166,7 +168,8 @@ theorem fill_buffer_fill {r : Usize} (st : XofState r) (s : Slice U8) (hk : st.b
     rw [List.take_append_drop, hl, hx] at h
     rw [Array.from_val, h, List.append_assoc, List.drop_drop]
     simp; omega
-  · simp only [xof.KeccakXofStateSTATE1RATE.fill_buffer, index_input, bind_ok, lift, hne,
+  · have e : r - st.buf_len = ok _ := usize_sub hkr
+    simp only [xof.KeccakXofStateSTATE1RATE.fill_buffer, index_input, bind_ok, e, hne,
       ite_true]
     rw [ite_eq_left hge]
     rw [index_mut_eq _ _ (Array.repeat r 0#u8) (by decide)]
@@ -185,7 +188,8 @@ theorem fill_buffer_none {r : Usize} (st : XofState r) (s : Slice U8)
     xof.KeccakXofStateSTATE1RATE.fill_buffer laneInst st (Array.make 1#usize [s]) =
       ok (0#usize, st) := by
   have v := val_wrapping_sub r st.buf_len hkr
-  simp only [xof.KeccakXofStateSTATE1RATE.fill_buffer, index_input, bind_ok, lift]
+  have e : r - st.buf_len = ok _ := usize_sub hkr
+  simp only [xof.KeccakXofStateSTATE1RATE.fill_buffer, index_input, bind_ok, e]
   rcases h with h | h
   · have : (st.buf_len != 0#usize) = false := by simp; scalar_tac
     rw [this]; rfl
@@ -266,7 +270,7 @@ theorem absorb_full_rest (r : Usize) (q : ℕ) (hr : r.val = 8 * q) (hq : 0 < q)
       (do
         let s1 ← Array.index_usize (Array.make 1#usize [s]) 0#usize
         let i := Slice.len s1
-        let input_to_consume ← lift (Usize.wrapping_sub i c)
+        let input_to_consume ← i - c
         let num_blocks ← input_to_consume / r
         let remainder ← input_to_consume % r
         let self3 ← xof.KeccakXofStateSTATE1RATE.absorb_blocks laneInst absorbInst st s1 c
@@ -285,7 +289,8 @@ theorem absorb_full_rest (r : Usize) (q : ℕ) (hr : r.val = 8 * q) (hq : 0 < q)
     rw [hnb]
     have := Nat.div_mul_le_self (s.val.length - c.val) r.val
     omega
-  simp only [index_input, bind_ok, lift, hdiv, hmod]
+  have e : Slice.len s - c = ok _ := usize_sub (by simpa using hc)
+  simp only [index_input, bind_ok, e, hdiv, hmod]
   rw [absorb_blocks_eq r q hr hq' st a ha hst s c nb hle, hnb, bind_ok]
 
 /-- What `absorb_full` leaves: the full blocks of `l'` in the lanes, the first bytes of its rest in
@@ -326,6 +331,8 @@ theorem absorb_full_eq (r : Usize) (q : ℕ) (hr : r.val = 8 * q) (hq : 0 < q) (
   have hA0' : A0 = absorbBlocks (l ++ m) q (L / r.val) (_root_.Array.replicate 25 0) :=
     absorbBlocks_congr _ _ _ fun i hi => (List.getD_append _ _ _ _ (by
       rw [← hr] at hi; have := Nat.div_mul_le_self L r.val; omega)).symm
+  have hassert : massert (st.buf_len ≤ r) = ok () :=
+    massert_of (show st.buf_len.val ≤ r.val by omega)
   by_cases hA : L % r.val ≠ 0 ∧ r.val - L % r.val ≤ S
   · -- the buffer and the start of the input make a block
     obtain ⟨b, hb, hfill⟩ := fill_buffer_fill st s (by omega) (by omega) (by omega)
@@ -355,7 +362,8 @@ theorem absorb_full_eq (r : Usize) (q : ℕ) (hr : r.val = 8 * q) (hq : 0 < q) (
     refine ⟨rem, withLanes (withLanes { st1 with buf_len := 0#usize } A1)
       (absorbBlocks ((s.val.map toUInt8).drop c.val) q ((s.val.length - c.val) / r.val) A1), ?_,
       by rw [hrem]; exact (Nat.mod_le _ _).trans (by omega), ?_⟩
-    · simp only [xof.KeccakXofStateSTATE1RATE.absorb_full, hfill, bind_ok, uncurry_apply_pair]
+    · simp only [xof.KeccakXofStateSTATE1RATE.absorb_full, hassert, hfill, bind_ok,
+        uncurry_apply_pair]
       rw [absorb_buffer_full r q hr hq' st1 A0 hA0s h.inner rfl]
       simp only [bind_ok]
       exact hrest
@@ -390,7 +398,8 @@ theorem absorb_full_eq (r : Usize) (q : ℕ) (hr : r.val = 8 * q) (hq : 0 < q) (
     simp only [show (0#usize).val = 0 from rfl, Nat.sub_zero, List.drop_zero] at hrem hrest
     refine ⟨rem, withLanes st (absorbBlocks (s.val.map toUInt8) q (s.val.length / r.val) A0), ?_,
       by rw [hrem]; exact Nat.mod_le _ _, ?_⟩
-    · simp only [xof.KeccakXofStateSTATE1RATE.absorb_full, hnone, bind_ok, uncurry_apply_pair]
+    · simp only [xof.KeccakXofStateSTATE1RATE.absorb_full, hassert, hnone, bind_ok,
+        uncurry_apply_pair]
       rw [absorb_buffer_not r st hne]
       simp only [bind_ok]
       exact hrest
@@ -455,8 +464,14 @@ theorem xof_absorb_eq (r : Usize) (q : ℕ) (hr : r.val = 8 * q) (hq : 0 < q) (h
     refine ⟨{ st1 with buf := st1.buf.set 0#usize (Array.from ((buf0 st1).val.setSlice!
         st1.buf_len.val t.val) (by simp)), buf_len := Usize.wrapping_add st1.buf_len rem }, ?_,
       ?_⟩
-    · simp only [xof.KeccakXofStateSTATE1RATE.absorb, hfull, bind_ok, uncurry_apply_pair,
-        ite_eq_left h0, index_input, lift]
+    · have e1 : st1.buf_len + rem = ok _ := usize_add (by have := hf.len; scalar_tac)
+      have e2 : Slice.len s - rem = ok _ := usize_sub (by simpa using hremS)
+      have hassert : massert (Usize.wrapping_add st1.buf_len rem ≤ r) = ok () :=
+        massert_of (show (Usize.wrapping_add st1.buf_len rem).val ≤ r.val by
+          have := hf.len
+          omega)
+      simp only [xof.KeccakXofStateSTATE1RATE.absorb, hfull, bind_ok, uncurry_apply_pair,
+        ite_eq_left h0, index_input, e1, e2, hassert]
       rw [index_mut_eq _ _ (Array.repeat r 0#u8) (by decide)]
       simp only [bind_ok, uncurry_apply_pair]
       rw [show st1.buf.val.getD (0#usize).val (Array.repeat r 0#u8) = buf0 st1 from rfl,
@@ -597,8 +612,11 @@ theorem squeeze_loop_eq (r n : Usize) (a : _root_.Array UInt64) (ha : a.size = 2
     obtain ⟨o, ho, hov⟩ := store_block_eq r (Keccak.f1600 t.1) (size_f1600 _) t.2
       (Usize.wrapping_add 0#usize (Usize.wrapping_mul i r)) r hr (by
         rw [v0, v, show (0#usize).val = 0 from rfl]; omega)
+    have e1 : i * r = ok _ := usize_mul (by omega)
+    have e2 : 0#usize + Usize.wrapping_mul i r = ok _ := usize_add (by
+      rw [v, show (0#usize).val = 0 from rfl]; omega)
     simp only [xof.KeccakXofStateSTATE1RATE.squeeze_loop.body, hnext, bind_ok,
-      uncurry_apply_pair, lift, KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze]
+      uncurry_apply_pair, e1, e2, KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze]
     rw [keccakf1600_ofLanes _ ht.2]
     simp only [bind_ok, ho, step]
     refine congrArg (fun x => ok (cont ((⟨i', n⟩ : core.ops.range.Range Usize), _, x))) ?_
@@ -636,11 +654,14 @@ theorem xof_squeeze_eq (r : Usize) (hr0 : 0 < r.val) (hr : r.val ≤ 200) (st : 
   have hbuf : st.squeeze_buf.val.length = r.val := st.squeeze_buf.property
   have hnot : ¬ st.squeeze_pos < r := by rw [hpos]; exact lt_irrefl _
   have hne : ¬ (0#usize = Slice.len out) := fun h => hz h.symm
+  have e1 : Slice.len out - 0#usize = ok _ := usize_sub (by rw [h0]; omega)
+  have e2 : nb * r = ok _ := usize_mul (by omega)
+  have e3 : 0#usize + Usize.wrapping_mul nb r = ok _ := usize_add (by rw [v2, h0]; omega)
   simp only [xof.KeccakXofStateSTATE1RATE.squeeze, ite_eq_right hz, ite_eq_right hnot, bind_ok,
     hsp, Bool.false_eq_true, ite_false, lift, hst]
-  simp only [uncurry_apply_pair]
-  rw [ite_eq_right hne, hdiv]
-  simp only [bind_ok, Array.to_slice_mut,
+  simp only [uncurry_apply_pair, e1]
+  rw [ite_eq_right hne, bind_ok, hdiv]
+  simp only [bind_ok, e2, e3, Array.to_slice_mut,
     KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze]
   by_cases hb0 : nb = 0#usize
   · rw [ite_eq_left hb0]
@@ -686,6 +707,9 @@ theorem xof_squeeze_eq (r : Usize) (hr0 : 0 < r.val) (hr : r.val ≤ 200) (st : 
       (Usize.wrapping_add 0#usize (Usize.wrapping_mul nb r))
       (by rw [v3, hL]; omega)
     rw [v3, hL] at v4
+    have e4 : Slice.len out - Usize.wrapping_add 0#usize (Usize.wrapping_mul nb r) = ok _ :=
+      usize_sub (by rw [v3, hL]; omega)
+    rw [e4, bind_ok]
     have hsl : s'.val.length = out.val.length := by simp [hsv]
     by_cases ht : out.val.length - nb.val * r.val = 0
     · have ht' : ¬ (Usize.wrapping_sub (Slice.len out)

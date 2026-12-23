@@ -114,8 +114,6 @@ theorem sign_serialize_eq (R : Refines inst hs B.prims) (Q : RefinesSecret R)
       helpers.SlhDsaSig.serialize SL sig = ok out ∧
       toBytes out.val = encodeSignature vp B.codec
         (GeneralScheme.signInternal vp B.prims (messageBytes mp) sk y) := by
-  have hk := S.k_le
-  have hd := S.d_le
   set sig := GeneralScheme.signInternal vp B.prims (messageBytes mp) sk y
   have hwire := flatMap_signatureNodes B.codec R.node
     (fun y => by rw [hnode]; exact encodeBytes_val S.n_val y) sig
@@ -123,8 +121,7 @@ theorem sign_serialize_eq (R : Refines inst hs B.prims) (Q : RefinesSecret R)
       vp.params.n = SL.val := by
     rw [← length_flatMap (fun x : Array Std.U8 N => x.val) vp.params.n
       (fun x => by simp [S.n_val]), hwire, length_ofBytes, encodeSignature_length, hSL]
-  obtain ⟨out, hout, hval⟩ := serialize_eq S.n_val S.a_val S.d_val S.hp_val S.k_val S.len_val
-    R.node sig hlen (by omega) (by omega) (by omega)
+  obtain ⟨out, hout, hval⟩ := serialize_eq S R.node sig hlen (by omega)
   exact ⟨_, out, slh_sign_internal_eq Q S mp sk y hmsg, hout,
     by rw [hval, hwire, toBytes_ofBytes]⟩
 

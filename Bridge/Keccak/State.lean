@@ -1,7 +1,7 @@
 module
 
 public import Bridge.Refine.Array
-public import Bridge.Refine.Word
+public import Bridge.Refine.Checked
 public import Translated.LibcruxSha3.Funs
 public import VCVio.Algorithms.Keccak
 import Mathlib.Tactic.IntervalCases
@@ -103,23 +103,29 @@ theorem exists_mk (s : RustState) :
   obtain ⟨st⟩ := s
   exact ⟨st.val, st.property, congrArg KeccakState.mk (Array.val_from st st.property).symm⟩
 
-/-- The index computation of the code does not wrap around on the lanes of a state. -/
-private theorem val_index (i j : Usize) (hij : 5 * i.val + j.val < 25) :
-    (Usize.wrapping_add (Usize.wrapping_mul 5#usize i) j).val = 5 * i.val + j.val := by
-  have hsize : 25 < Usize.size := by scalar_tac
-  simp only [Usize.wrapping_add_val_eq, Usize.wrapping_mul_val_eq]
-  rw [Nat.mod_eq_of_lt (a := (5#usize).val * i.val) (by simp; omega)]
-  exact Nat.mod_eq_of_lt (by simp; omega)
+/-- The code reads and writes lane `(i, j)` at index `5 * i + j`, whose computation does not
+overflow. -/
+theorem ij_eq (i j : Usize) (hij : 5 * i.val + j.val < 25) :
+    ∃ k : Usize, k.val = 5 * i.val + j.val ∧
+      (∀ arr : Array U64 25#usize, traits.get_ij laneInst arr i j = Array.index_usize arr k) ∧
+      ∀ (arr : Array U64 25#usize) (v : U64),
+        traits.set_ij laneInst arr i j v = Array.update arr k v := by
+  have hmax : 25 ≤ Usize.max := by scalar_tac
+  have h5 : (5#usize).val * i.val = 5 * i.val := rfl
+  have v := val_wrapping_mul 5#usize i (by omega)
+  refine ⟨_, (val_wrapping_add (Usize.wrapping_mul 5#usize i) j (by omega)).trans (by omega),
+    fun arr => ?_, fun arr x => ?_⟩
+  · rw [traits.get_ij, usize_mul (by omega), bind_ok, usize_add (by omega), bind_ok]
+  · rw [traits.set_ij, usize_mul (by omega), bind_ok, usize_add (by omega), bind_ok]
 
 /-- Reading lane `(i, j)` of a state given as a list. -/
 theorem index_mk (l : List U64) (h : l.length = (25#usize).val) (i j : Usize)
     (hij : 5 * i.val + j.val < l.length) :
     KeccakState.Insts.CoreOpsIndexIndexPairUsizeUsizeT.index laneInst
       ⟨Array.make 25#usize l h⟩ (i, j) = ok l[5 * i.val + j.val] := by
-  have hv := val_index i j (by simpa [h] using hij)
-  simp only [KeccakState.Insts.CoreOpsIndexIndexPairUsizeUsizeT.index, traits.get_ij, lift,
-    bind_ok]
-  change Array.index_usize _ (Usize.wrapping_add (Usize.wrapping_mul 5#usize i) j) = _
+  obtain ⟨k, hv, hk, -⟩ := ij_eq i j (by simpa [h] using hij)
+  change traits.get_ij laneInst _ i j = _
+  rw [hk]
   rw [index_make l h _ (by rw [hv]; exact hij)]
   simp only [hv]
 
@@ -128,8 +134,8 @@ theorem set_mk (l : List U64) (h : l.length = (25#usize).val) (i j : Usize) (v :
     (hij : 5 * i.val + j.val < l.length) :
     KeccakState.set laneInst ⟨Array.make 25#usize l h⟩ i j v =
       ok ⟨Array.make 25#usize (l.set (5 * i.val + j.val) v) (by simpa using h)⟩ := by
-  have hv := val_index i j (by simpa [h] using hij)
-  simp only [KeccakState.set, traits.set_ij, lift, bind_ok]
+  obtain ⟨k, hv, -, hk⟩ := ij_eq i j (by simpa [h] using hij)
+  simp only [KeccakState.set, hk]
   rw [update_make l h _ v (by rw [hv]; exact hij)]
   simp only [hv, bind_ok]
 

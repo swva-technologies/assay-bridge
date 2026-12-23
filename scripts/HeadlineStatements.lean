@@ -13,7 +13,12 @@ In the status vocabulary of `docs/API_SURFACE.md`, every theorem here is **Prove
 hashes with the translated `libcrux` code, so no hash function is modelled. The only hypotheses say
 what is given: the bytes that a random generator returns, which message a digest is of, and for the
 SHA-2 sets of `fips205` a message shorter than `2 ^ 59 - 257` bytes.
-The unforgeability statements at the end are about the random-oracle scheme: that the bound
+
+The functions named here are translated from a build with overflow checks and debug assertions, so
+that a function returns says that no check fails. The section on the release build, at the end,
+carries every result over to the build without the checks.
+
+The unforgeability statements are about the random-oracle scheme: that the bound
 carries over to SHAKE256 is the random-oracle heuristic, which they name and do not prove.
 -/
 
@@ -1352,3 +1357,1177 @@ example (ctx : SLHDSA.Security.PureContext)
   revert adv
   rw [romScheme_eq]
   exact fun adv hadv => Bridge.SlhDsa.unforgeable_shake_256f ctx adv hadv
+
+/-! ## The release build
+
+Cargo's release profile leaves out the overflow checks and the debug assertions. The same source
+translated from such a build is in the namespaces `libcrux_sha3.unchecked`,
+`libcrux_sha2.unchecked` and `fips205.unchecked`. -/
+
+/-- Whenever the first computation returns, the second returns the same value. -/
+def SameWhenReturned {α : Type} (checked unchecked : Result α) : Prop :=
+  ∀ v, checked = ok v → unchecked = ok v
+
+-- `libcrux-sha3` 0.0.13, portable: the release build of the hash functions returns what the build
+-- with checks returns.
+example (digest data : Slice U8) :
+    SameWhenReturned (libcrux_sha3.portable.sha224 digest data)
+      (libcrux_sha3.unchecked.portable.sha224 digest data) ∧
+    SameWhenReturned (libcrux_sha3.portable.sha256 digest data)
+      (libcrux_sha3.unchecked.portable.sha256 digest data) ∧
+    SameWhenReturned (libcrux_sha3.portable.sha384 digest data)
+      (libcrux_sha3.unchecked.portable.sha384 digest data) ∧
+    SameWhenReturned (libcrux_sha3.portable.sha512 digest data)
+      (libcrux_sha3.unchecked.portable.sha512 digest data) ∧
+    SameWhenReturned (libcrux_sha3.portable.shake128 digest data)
+      (libcrux_sha3.unchecked.portable.shake128 digest data) ∧
+    SameWhenReturned (libcrux_sha3.portable.shake256 digest data)
+      (libcrux_sha3.unchecked.portable.shake256 digest data) :=
+  ⟨libcrux_sha3.portable.sha224.agrees digest data,
+    libcrux_sha3.portable.sha256.agrees digest data,
+    libcrux_sha3.portable.sha384.agrees digest data,
+    libcrux_sha3.portable.sha512.agrees digest data,
+    libcrux_sha3.portable.shake128.agrees digest data,
+    libcrux_sha3.portable.shake256.agrees digest data⟩
+
+-- `libcrux-sha2` 0.0.11 with our changes, portable: the same for SHA-256 and SHA-512.
+example (payload : Slice U8) :
+    SameWhenReturned (libcrux_sha2.impl_hacl.sha256 payload)
+      (libcrux_sha2.unchecked.impl_hacl.sha256 payload) ∧
+    SameWhenReturned (libcrux_sha2.impl_hacl.sha512 payload)
+      (libcrux_sha2.unchecked.impl_hacl.sha512 payload) :=
+  ⟨libcrux_sha2.impl_hacl.sha256.agrees payload, libcrux_sha2.impl_hacl.sha512.agrees payload⟩
+
+-- `fips205` 0.5.0 with our changes: on every input, the release build of the crate's public
+-- functions returns what the build with checks returns: key generation from seeds and from a
+-- generator, signing, `hash_sign`, `verify`, `hash_verify`, the public key of a private key, and
+-- reading and writing both keys. One statement per parameter set.
+example (skSeed skPrf pkSeed : Array U8 16#usize) (key : fips205.slh_dsa_shake_128s.PrivateKey)
+    (publicKey : fips205.slh_dsa_shake_128s.PublicKey) (pk : Array U8 32#usize)
+    (sk : Array U8 64#usize) (message context oid : Slice U8) (signature : Array U8 7856#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 16#usize) (key : fips205.slh_dsa_shake_128f.PrivateKey)
+    (publicKey : fips205.slh_dsa_shake_128f.PublicKey) (pk : Array U8 32#usize)
+    (sk : Array U8 64#usize) (message context oid : Slice U8) (signature : Array U8 17088#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 24#usize) (key : fips205.slh_dsa_shake_192s.PrivateKey)
+    (publicKey : fips205.slh_dsa_shake_192s.PublicKey) (pk : Array U8 48#usize)
+    (sk : Array U8 96#usize) (message context oid : Slice U8) (signature : Array U8 16224#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 24#usize) (key : fips205.slh_dsa_shake_192f.PrivateKey)
+    (publicKey : fips205.slh_dsa_shake_192f.PublicKey) (pk : Array U8 48#usize)
+    (sk : Array U8 96#usize) (message context oid : Slice U8) (signature : Array U8 35664#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 32#usize) (key : fips205.slh_dsa_shake_256s.PrivateKey)
+    (publicKey : fips205.slh_dsa_shake_256s.PublicKey) (pk : Array U8 64#usize)
+    (sk : Array U8 128#usize) (message context oid : Slice U8) (signature : Array U8 29792#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 32#usize) (key : fips205.slh_dsa_shake_256f.PrivateKey)
+    (publicKey : fips205.slh_dsa_shake_256f.PublicKey) (pk : Array U8 64#usize)
+    (sk : Array U8 128#usize) (message context oid : Slice U8) (signature : Array U8 49856#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 16#usize) (key : fips205.slh_dsa_sha2_128s.PrivateKey)
+    (publicKey : fips205.slh_dsa_sha2_128s.PublicKey) (pk : Array U8 32#usize)
+    (sk : Array U8 64#usize) (message context oid : Slice U8) (signature : Array U8 7856#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 16#usize) (key : fips205.slh_dsa_sha2_128f.PrivateKey)
+    (publicKey : fips205.slh_dsa_sha2_128f.PublicKey) (pk : Array U8 32#usize)
+    (sk : Array U8 64#usize) (message context oid : Slice U8) (signature : Array U8 17088#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 24#usize) (key : fips205.slh_dsa_sha2_192s.PrivateKey)
+    (publicKey : fips205.slh_dsa_sha2_192s.PublicKey) (pk : Array U8 48#usize)
+    (sk : Array U8 96#usize) (message context oid : Slice U8) (signature : Array U8 16224#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 24#usize) (key : fips205.slh_dsa_sha2_192f.PrivateKey)
+    (publicKey : fips205.slh_dsa_sha2_192f.PublicKey) (pk : Array U8 48#usize)
+    (sk : Array U8 96#usize) (message context oid : Slice U8) (signature : Array U8 35664#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 32#usize) (key : fips205.slh_dsa_sha2_256s.PrivateKey)
+    (publicKey : fips205.slh_dsa_sha2_256s.PublicKey) (pk : Array U8 64#usize)
+    (sk : Array U8 128#usize) (message context oid : Slice U8) (signature : Array U8 29792#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes.agrees
+      key⟩
+
+example (skSeed skPrf pkSeed : Array U8 32#usize) (key : fips205.slh_dsa_sha2_256f.PrivateKey)
+    (publicKey : fips205.slh_dsa_sha2_256f.PublicKey) (pk : Array U8 64#usize)
+    (sk : Array U8 128#usize) (message context oid : Slice U8) (signature : Array U8 49856#usize)
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (rng : G) (hedged : Bool) :
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed)
+      (fips205.unchecked.slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng)
+      (fips205.unchecked.slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
+        inst rng) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+        inst key rng message context hedged)
+      (fips205.unchecked.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+        inst key rng message context hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged)
+      (fips205.unchecked.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng
+        inst key rng message context oid hedged) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify
+        publicKey message signature context)
+      (fips205.unchecked.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify
+        publicKey message signature context) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.hash_verify
+        publicKey message signature context oid)
+      (fips205.unchecked.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.hash_verify
+        publicKey message signature context oid) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.get_public_key
+        key)
+      (fips205.unchecked.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.get_public_key
+        key) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        pk)
+      (fips205.unchecked.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        pk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        publicKey)
+      (fips205.unchecked.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        publicKey) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+        sk)
+      (fips205.unchecked.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes
+        sk) ∧
+    SameWhenReturned
+      (fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+        key)
+      (fips205.unchecked.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
+        key) :=
+  ⟨fips205.slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed.agrees
+      skSeed skPrf pkSeed,
+    fips205.slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng.agrees
+      inst (.refl inst) rng,
+    fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng.agrees
+      inst (.refl inst) key rng message context hedged,
+    fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng.agrees
+      inst (.refl inst) key rng message context oid hedged,
+    fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify.agrees
+      publicKey message signature context,
+    fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.hash_verify.agrees
+      publicKey message signature context oid,
+    fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.get_public_key.agrees
+      key,
+    fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes.agrees
+      pk,
+    fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes.agrees
+      publicKey,
+    fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.try_from_bytes.agrees
+      sk,
+    fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes.agrees
+      key⟩
+
+-- So each result above holds for the release build. For one: parsing a public key and verifying
+-- return, and the verdict is that of VCVio's SLH-DSA model.
+example (pk : Array U8 32#usize) (message : Slice U8) (signature : Array U8 7856#usize)
+    (context : Slice U8) :
+    ∃ key, fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk = ok (.Ok key) ∧
+      fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify key
+          message signature context =
+        ok (slhVerify .SLHDSA_SHAKE_128s (bytes pk.val) (bytes message.val) (bytes signature.val)
+          (bytes context.val)) :=
+  let ⟨key, hk, hv⟩ := Bridge.SlhDsa.verify_shake_128s pk message signature context
+  ⟨key,
+    fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes.agrees
+      _ _ hk,
+    slhVerify_eq ▸
+      fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify.agrees
+        _ _ _ _ _ hv⟩
+
+-- `fips205` 0.5.0 with our changes: the signature scheme that the release build's public functions
+-- make is the one of the unforgeability statements above. One statement per SHAKE parameter set.
+example (ctx : SLHDSA.Security.PureContext) :
+    crateScheme .SLHDSA_SHAKE_128s (by decide)
+        fips205.unchecked.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify ctx =
+      crateScheme .SLHDSA_SHAKE_128s (by decide)
+        fips205.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify ctx := by
+  rw [crateScheme_eq, crateScheme_eq]
+  exact congrArg (fun api => Bridge.SlhDsa.Api.scheme api _ _ ctx)
+    Bridge.Unchecked.uncheckedApi_shake_128s_eq
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateScheme .SLHDSA_SHAKE_128f (by decide)
+        fips205.unchecked.slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.unchecked.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify ctx =
+      crateScheme .SLHDSA_SHAKE_128f (by decide)
+        fips205.slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify ctx := by
+  rw [crateScheme_eq, crateScheme_eq]
+  exact congrArg (fun api => Bridge.SlhDsa.Api.scheme api _ _ ctx)
+    Bridge.Unchecked.uncheckedApi_shake_128f_eq
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateScheme .SLHDSA_SHAKE_192s (by decide)
+        fips205.unchecked.slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.unchecked.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify ctx =
+      crateScheme .SLHDSA_SHAKE_192s (by decide)
+        fips205.slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify ctx := by
+  rw [crateScheme_eq, crateScheme_eq]
+  exact congrArg (fun api => Bridge.SlhDsa.Api.scheme api _ _ ctx)
+    Bridge.Unchecked.uncheckedApi_shake_192s_eq
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateScheme .SLHDSA_SHAKE_192f (by decide)
+        fips205.unchecked.slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.unchecked.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify ctx =
+      crateScheme .SLHDSA_SHAKE_192f (by decide)
+        fips205.slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify ctx := by
+  rw [crateScheme_eq, crateScheme_eq]
+  exact congrArg (fun api => Bridge.SlhDsa.Api.scheme api _ _ ctx)
+    Bridge.Unchecked.uncheckedApi_shake_192f_eq
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateScheme .SLHDSA_SHAKE_256s (by decide)
+        fips205.unchecked.slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.unchecked.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify ctx =
+      crateScheme .SLHDSA_SHAKE_256s (by decide)
+        fips205.slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify ctx := by
+  rw [crateScheme_eq, crateScheme_eq]
+  exact congrArg (fun api => Bridge.SlhDsa.Api.scheme api _ _ ctx)
+    Bridge.Unchecked.uncheckedApi_shake_256s_eq
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateScheme .SLHDSA_SHAKE_256f (by decide)
+        fips205.unchecked.slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.unchecked.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify ctx =
+      crateScheme .SLHDSA_SHAKE_256f (by decide)
+        fips205.slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_shake_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify ctx := by
+  rw [crateScheme_eq, crateScheme_eq]
+  exact congrArg (fun api => Bridge.SlhDsa.Api.scheme api _ _ ctx)
+    Bridge.Unchecked.uncheckedApi_shake_256f_eq

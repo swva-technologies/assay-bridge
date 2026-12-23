@@ -36,6 +36,7 @@ theorem keccak1_eq (r : Usize) (pad : U8) (input out : Slice U8) (q : ℕ) (hr :
   have hle : m.val ≤ input.val.length := by rw [hm]; exact Nat.mod_le _ _
   have hs : (Usize.wrapping_sub (Slice.len input) m).val = input.val.length - m.val := by
     rw [val_wrapping_sub _ _ (by rw [hL]; exact hle), hL]
+  have e : Slice.len input - m = ok _ := usize_sub (by rw [hL]; exact hle)
   obtain ⟨s1, h1, hA⟩ := absorb_phase r n m _ pad input q hr hq hq' hn hm hs
   set A := Keccak.absorb (toByteArray input.val) r.val (toUInt8 pad) with hAdef
   have hsize : A.size = 25 := by
@@ -43,12 +44,12 @@ theorem keccak1_eq (r : Usize) (pad : U8) (input out : Slice U8) (q : ℕ) (hr :
     exact size_f1600 _
   obtain ⟨o, ho, hov⟩ := squeeze_phase r n' m' A hsize out (by omega) (by omega) hn' hm'
   refine ⟨o, ?_, ?_⟩
-  · simp only [portable.keccak1, new_eq, bind_ok, hdiv, hmod, hdiv', hmod', lift]
+  · simp only [portable.keccak1, new_eq, bind_ok, hdiv, hmod, hdiv', hmod', e]
     rw [h1]
     simp only [bind_ok]
     rw [hA]
     simp only [bind_ok]
-    simpa only [lift, bind_ok] using ho
+    exact ho
   · apply ByteArray.ext
     apply _root_.Array.toList_inj.mp
     rw [toList_squeezeXof _ _ _ (by omega), toByteArray, hov]

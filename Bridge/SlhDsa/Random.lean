@@ -72,7 +72,8 @@ theorem dummyRng_fills {N : Std.Usize} (seeds : Array (Array Std.U8 N) 3#usize) 
   refine ⟨(seeds.val[k]'(by simpa using hk)).to_slice, by simp, ?_⟩
   simp only [traits.DummyRng.Insts.Rand_core_1RngCore.try_fill_bytes, hidx, bind_ok, lift]
   rw [copy_from_slice_eq _ _ _ (by simp [hs])]
-  simp only [bind_ok, show (1#usize : Std.Usize) = usz 1 from eq_usz rfl, usz_add]
+  simp only [bind_ok, show (1#usize : Std.Usize) = usz 1 from eq_usz rfl,
+    usz_add_ok (show k + 1 < 2 ^ 32 by omega)]
 
 /-! ## Drawing into arrays -/
 

@@ -509,18 +509,15 @@ def shani.compress_loop.body
   match o with
   | none => ok (done (abef, cdgh))
   | some j =>
-    let i ← lift (Std.Usize.wrapping_mul 4#usize j)
-    let i1 ← lift (Std.Usize.wrapping_add i 3#usize)
+    let i ← 4#usize * j
+    let i1 ← i + 3#usize
     let i2 ← Array.index_usize hacl.k224_256 i1
-    let i3 ← lift (Std.Usize.wrapping_mul 4#usize j)
-    let i4 ← lift (Std.Usize.wrapping_add i3 2#usize)
-    let i5 ← Array.index_usize hacl.k224_256 i4
-    let i6 ← lift (Std.Usize.wrapping_mul 4#usize j)
-    let i7 ← lift (Std.Usize.wrapping_add i6 1#usize)
-    let i8 ← Array.index_usize hacl.k224_256 i7
-    let i9 ← lift (Std.Usize.wrapping_mul 4#usize j)
-    let i10 ← Array.index_usize hacl.k224_256 i9
-    let mi ← shani.words i2 i5 i8 i10
+    let i3 ← i + 2#usize
+    let i4 ← Array.index_usize hacl.k224_256 i3
+    let i5 ← i + 1#usize
+    let i6 ← Array.index_usize hacl.k224_256 i5
+    let i7 ← Array.index_usize hacl.k224_256 i
+    let mi ← shani.words i2 i4 i6 i7
     let wk ← core.core_arch.x86.sse2._mm_add_epi32 m0 mi
     let cdgh1 ← core.core_arch.x86.sha._mm_sha256rnds2_epu32 cdgh abef wk
     let mi1 ← core.core_arch.x86.sse2._mm_shuffle_epi32 14#i32 wk
@@ -640,7 +637,7 @@ def shani.sha256_update_loop.body
   match o with
   | none => ok (done ws)
   | some i =>
-    let i1 ← lift (Std.Usize.wrapping_mul 4#usize i)
+    let i1 ← 4#usize * i
     let s ←
       core.slice.index.Slice.index
         (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) b
@@ -960,7 +957,7 @@ def hacl.sha256_update_last
   let i6 ← lift (UScalar.cast .Usize i5)
   let i7 ← lift (core.num.U32.wrapping_sub fin 8#u32)
   let i8 ← lift (UScalar.cast .Usize i7)
-  let i9 ← lift (Std.Usize.wrapping_add i8 8#usize)
+  let i9 ← i8 + 8#usize
   let (s5, index_mut_back1) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) last2
@@ -1650,7 +1647,7 @@ def hacl.sha512_update_last
   let i6 ← lift (UScalar.cast .Usize i5)
   let i7 ← lift (core.num.U32.wrapping_sub fin 16#u32)
   let i8 ← lift (UScalar.cast .Usize i7)
-  let i9 ← lift (Std.Usize.wrapping_add i8 16#usize)
+  let i9 ← i8 + 16#usize
   let (s5, index_mut_back1) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) last2
@@ -3117,8 +3114,10 @@ def impl_hacl.Sha384.Insts.Libcrux_traitsDigest48.hash
   (digest : Slice Std.U8) (payload : Slice Std.U8) :
   Result (Slice Std.U8)
   := do
-  let i := Slice.len payload
-  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i
+  let i := Slice.len digest
+  massert (i = 48#usize)
+  let i1 := Slice.len payload
+  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i1
   let payload_len ←
     core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
       r
@@ -3131,8 +3130,10 @@ def impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.hash
   (digest : Slice Std.U8) (payload : Slice Std.U8) :
   Result (Slice Std.U8)
   := do
-  let i := Slice.len payload
-  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i
+  let i := Slice.len digest
+  massert (i = 64#usize)
+  let i1 := Slice.len payload
+  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i1
   let payload_len ←
     core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
       r
@@ -3145,8 +3146,10 @@ def impl_hacl.Sha224.Insts.Libcrux_traitsDigest28.hash
   (digest : Slice Std.U8) (payload : Slice Std.U8) :
   Result (Slice Std.U8)
   := do
-  let i := Slice.len payload
-  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i
+  let i := Slice.len digest
+  massert (i = 28#usize)
+  let i1 := Slice.len payload
+  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i1
   let payload_len ←
     core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
       r
@@ -3159,8 +3162,10 @@ def impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.hash
   (digest : Slice Std.U8) (payload : Slice Std.U8) :
   Result (Slice Std.U8)
   := do
-  let i := Slice.len payload
-  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i
+  let i := Slice.len digest
+  massert (i = 32#usize)
+  let i1 := Slice.len payload
+  let r ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from i1
   let payload_len ←
     core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
       r

@@ -92,8 +92,8 @@ theorem xmss_climb_eq (R : Refines inst hs prims) (hhp : HP.val = p.hp) (hp : p.
       ha.xmssNode (by omega) ((Nat.div_le_self _ _).trans_lt hidx)
     simp only [xmss.xmss_pk_from_sig_loop.body]
     rw [next_u32 hk (by omega)]
-    simp only [bind_ok, uncurry_apply_pair, lift, h1, u32_add, set_tree_height_eq,
-      u32_shr hidx (show k < 32 by omega), get_tree_index_eq, hget]
+    simp only [bind_ok, uncurry_apply_pair, lift, h1, u32_add_ok (show k + 1 < 2 ^ 32 by omega),
+      set_tree_height_eq, u32_shr_ok hidx (show k < 32 by omega), get_tree_index_eq, hget]
     rw [← h1, u32_and_one]
     by_cases hbit : idx / 2 ^ k % 2 = 0
     · rw [ite_eq_left ((u32_eq_zero (by omega)).2 hbit), h2, u32_div hdiv (by norm_num)
@@ -102,7 +102,9 @@ theorem xmss_climb_eq (R : Refines inst hs prims) (hhp : HP.val = p.hp) (hp : p.
         R.h_eq _ _ _ _ hdom, hcs, climbStep, hbit, ↓reduceIte, xmssNodeHash_eq_h]
     · have hsub : (idx / 2 ^ k - 1) / 2 = idx / 2 ^ k / 2 := by omega
       rw [ite_eq_right (fun h => hbit ((u32_eq_zero (by omega)).1 h)), h1, h2,
-        u32_sub (by omega), u32_div (by omega) (by norm_num) (by norm_num)]
+        u32_sub_ok hdiv (by omega)]
+      simp only [bind_ok]
+      rw [u32_div (by omega) (by norm_num) (by norm_num)]
       simp only [bind_ok, set_tree_index_eq, hsub, hset, cast_u32 (show k < 2 ^ 32 by omega),
         hauth, R.h_eq _ _ _ _ hdom, hcs, climbStep, hbit, ↓reduceIte, xmssNodeHash_eq_h]
   · simp only [xmss.xmss_pk_from_sig_loop.body]

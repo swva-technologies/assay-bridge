@@ -63,8 +63,12 @@ theorem loop_body (b : ℕ → UInt8) (s : RoundState) (j : ℕ) (hj : j < 16) :
   have h3 : (3#usize : Usize) = usz 3 := eq_usz (by simp)
   have h2 : (2#usize : Usize) = usz 2 := eq_usz (by simp)
   have h1 : (1#usize : Usize) = usz 1 := eq_usz (by simp)
-  simp only [shani.compress_loop.body, next_usz hj (by norm_num), bind_ok, uncurry, lift]
-  simp only [h4, h3, h2, h1, usz_mul, usz_add, bind_ok,
+  have e0 : usz 4 * usz j = ok _ := usz_mul_ok (by omega) (by omega) (by omega)
+  have e1 : usz (4 * j) + usz 1 = ok _ := usz_add_ok (by omega)
+  have e2 : usz (4 * j) + usz 2 = ok _ := usz_add_ok (by omega)
+  have e3 : usz (4 * j) + usz 3 = ok _ := usz_add_ok (by omega)
+  simp only [shani.compress_loop.body, next_usz hj (by norm_num), bind_ok, uncurry]
+  simp only [h4, h3, h2, h1, e0, e1, e2, e3, bind_ok,
     index_k _ (show 4 * j + 3 < 64 by omega), index_k _ (show 4 * j + 2 < 64 by omega),
     index_k _ (show 4 * j + 1 < 64 by omega), index_k _ (show 4 * j < 64 by omega), words_eq,
     core.core_arch.x86.sse2._mm_add_epi32, core.core_arch.x86.sha._mm_sha256rnds2_epu32,
@@ -182,8 +186,8 @@ theorem load_body (b : Slice U8) (hb : 64 ≤ b.val.length) (i : ℕ) (hi : i < 
         filled 16#usize (wordList (bytesOf b)) 0#u32 (i + 1))) := by
   have h4 : (4#usize : Usize) = usz 4 := eq_usz (by simp)
   have hv : (usz (4 * i)).val = 4 * i := usz_val (by omega)
-  simp only [shani.sha256_update_loop.body, next_usz hi (by norm_num), bind_ok, uncurry, lift, h4,
-    usz_mul]
+  have e : usz 4 * usz i = ok _ := usz_mul_ok (by omega) (by omega) (by omega)
+  simp only [shani.sha256_update_loop.body, next_usz hi (by norm_num), bind_ok, uncurry, h4, e]
   rw [slice_index_from _ _ (by rw [hv]; omega)]
   simp only [bind_ok, hv]
   rw [load_drop _ _ (by omega)]

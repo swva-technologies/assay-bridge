@@ -1,5 +1,6 @@
 module
 
+public import Bridge.Refine.Checked
 public import Bridge.Refine.Loop
 public import Bridge.Refine.Slice
 public import Bridge.SlhDsa.Bytes
@@ -207,8 +208,9 @@ theorem to_32_bytes_eq (a : SLHDSA.Adrs) :
       have hb : (usz (4 * i)).val = 4 * i := usz_val (by omega)
       have hb' : (usz (4 * i + 4)).val = 4 * i + 4 := usz_val (by omega)
       have h4 : (4#usize : Std.Usize) = usz 4 := eq_usz rfl
+      have e : usz (4 * i) + usz 4 = ok (usz (4 * i + 4)) := usz_add_ok (by omega)
       simp only [helpers.Adrs.to_32_bytes_loop.body, hd,
-        intoIter_next_cons, bind_ok, uncurry_apply_pair, lift, h4, usz_add]
+        intoIter_next_cons, bind_ok, uncurry_apply_pair, lift, h4, e]
       rw [array_index_mut_range _ _ _ (by omega) (by rw [hb']; simp; omega)]
       simp only [bind_ok, uncurry_apply_pair]
       rw [copy_from_slice_eq _ _ _ (by simp [List.slice, hb, hb']; omega)]

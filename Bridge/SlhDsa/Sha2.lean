@@ -573,10 +573,14 @@ theorem sha2_cat_1_mgf1_eq {M : Std.Usize} {L : ℕ} (hM : M.val = L) (hL : L < 
         exact hjL
       have hm : min (L - 32 * j) 32 ≤ 32 := Nat.min_le_right _ _
       simp only [st, hashers.sha2_cat_1.mgf1_loop.body, hlt, ↓reduceIte,
-        sha2_cat_1_mgf1_block_eq r pk dg (show j < 2 ^ 32 by omega) hrp, bind_ok, lift,
-        usz_sub hjL.le, show (32#usize : Std.Usize) = usz 32 from eq_usz rfl,
-        min_usz (show L - 32 * j < 2 ^ 32 by omega) (show 32 < 2 ^ 32 by omega), usz_add,
-        show (1#u32 : Std.U32) = u32 1 from eq_u32 rfl, u32_add]
+        sha2_cat_1_mgf1_block_eq r pk dg (show j < 2 ^ 32 by omega) hrp, bind_ok,
+        usz_sub_ok (show L < 2 ^ 32 by omega) hjL.le,
+        show (32#usize : Std.Usize) = usz 32 from eq_usz rfl,
+        min_usz (show L - 32 * j < 2 ^ 32 by omega) (show 32 < 2 ^ 32 by omega),
+        usz_add_ok (show 32 * j + min (L - 32 * j) 32 < 2 ^ 32 by omega),
+        usz_add_ok (show 32 * j + 32 < 2 ^ 32 by omega),
+        show (1#u32 : Std.U32) = u32 1 from eq_u32 rfl,
+        u32_add_ok (show j + 1 < 2 ^ 32 by omega)]
       rw [array_index_mut_range _ _ _ (by rw [usz_val (by omega), usz_val (by omega)]; omega)
         (by rw [usz_val (by omega), usz_val (by omega)]; omega)]
       obtain ⟨s1, hs1, he⟩ := array_index_range
@@ -646,10 +650,14 @@ theorem sha2_cat_3_5_mgf1_eq {M : Std.Usize} {L : ℕ} (hM : M.val = L) (hL : L 
         exact hjL
       have hm : min (L - 64 * j) 64 ≤ 64 := Nat.min_le_right _ _
       simp only [st, hashers.sha2_cat_3_5.mgf1_loop.body, hlt, ↓reduceIte,
-        sha2_cat_3_5_mgf1_block_eq r pk dg (show j < 2 ^ 32 by omega) hrp, bind_ok, lift,
-        usz_sub hjL.le, show (64#usize : Std.Usize) = usz 64 from eq_usz rfl,
-        min_usz (show L - 64 * j < 2 ^ 32 by omega) (show 64 < 2 ^ 32 by omega), usz_add,
-        show (1#u32 : Std.U32) = u32 1 from eq_u32 rfl, u32_add]
+        sha2_cat_3_5_mgf1_block_eq r pk dg (show j < 2 ^ 32 by omega) hrp, bind_ok,
+        usz_sub_ok (show L < 2 ^ 32 by omega) hjL.le,
+        show (64#usize : Std.Usize) = usz 64 from eq_usz rfl,
+        min_usz (show L - 64 * j < 2 ^ 32 by omega) (show 64 < 2 ^ 32 by omega),
+        usz_add_ok (show 64 * j + min (L - 64 * j) 64 < 2 ^ 32 by omega),
+        usz_add_ok (show 64 * j + 64 < 2 ^ 32 by omega),
+        show (1#u32 : Std.U32) = u32 1 from eq_u32 rfl,
+        u32_add_ok (show j + 1 < 2 ^ 32 by omega)]
       rw [array_index_mut_range _ _ _ (by rw [usz_val (by omega), usz_val (by omega)]; omega)
         (by rw [usz_val (by omega), usz_val (by omega)]; omega)]
       obtain ⟨s1, hs1, he⟩ := array_index_range
@@ -693,10 +701,10 @@ def adrsc (a : SLHDSA.Adrs) : Bytes 22 := ⟨a.compressSha2.toArray, by simp⟩
 
 /-- `64 - N` and `128 - N` as the code computes them. -/
 theorem usize_sub_eq {N : Std.Usize} {n : ℕ} (hn : N.val = n) (c : ℕ) (hc : n ≤ c)
-    (_hc' : c < 2 ^ 32) : Std.Usize.wrapping_sub (usz c) N = usz (c - n) := by
+    (hc' : c < 2 ^ 32) : (usz c - N : Result Std.Usize) = ok (usz (c - n)) := by
   have : N = usz n := eq_usz (by rw [hn])
   subst this
-  exact usz_sub hc
+  exact usz_sub_ok hc' hc
 
 /-- The first `k` of the zeros that the code keeps for padding the public seed. -/
 theorem zeros_slice {Zs : Std.Usize} {Z : ℕ} (hZ : Zs.val = Z) (hZ' : Z < 2 ^ 32) (k : ℕ)

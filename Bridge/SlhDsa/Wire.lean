@@ -190,13 +190,10 @@ theorem deserialize_verify_eq (R : Refines inst hs B.prims)
     rw [← length_flatMap (fun x : Array Std.U8 N => x.val) vp.params.n
       (fun x => by simp [S.n_val]), ← hwire]
     simp [hSL]
-  have hk := S.k_le
-  have hd := S.d_le
   have hpk' : (⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩ :
       types.SlhPublicKey N) = encodePk R pk := by rw [encodePk, hnode, hseed]; rfl
   refine ⟨sig, _, (decodeSignature_eq_ok_iff _ _ _ _).mpr hsig,
-    deserialize_eq S.n_val S.a_val S.d_val S.hp_val S.k_val S.len_val R.node _ sig hwire
-      (by rw [hlen]; exact hSL') (by omega) (by omega), fun mp hm => ?_⟩
+    deserialize_eq S R.node _ sig hwire (by rw [hlen]; exact hSL'), fun mp hm => ?_⟩
   rw [slh.slh_verify, hpk', slh_verify_internal_eq R S _ _ _ hm]
 
 /-- **`verify` on byte strings is the model's verification**, for any parameters within `Sizes`

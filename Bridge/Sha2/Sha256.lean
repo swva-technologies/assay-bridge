@@ -262,9 +262,11 @@ theorem update_last_gen (tot rem : ℕ) (htot : tot < 2 ^ 61) (hrem : rem ≤ 64
   have hsub : core.num.U32.wrapping_sub (u32 (B * 64)) (u32 8) = u32 (B * 64 - 8) :=
     u32_sub (by omega)
   have hr32 : rem < 2 ^ 32 := by omega
+  have eEnd : usz (B * 64 - 8) + usz 8 = ok (usz (B * 64 - 8 + 8)) :=
+    usz_add_ok (by omega)
   simp only [bind_ok, Array.to_slice_mut, core_mul_u32, hshl, hsub,
     cast_u32 hr32, cast_u32 (show B * 64 - 8 < 2 ^ 32 by omega),
-    show (8#usize : Usize) = usz 8 from eq_usz rfl, usz_add, uncurry]
+    show (8#usize : Usize) = usz 8 from eq_usz rfl, eEnd, uncurry]
   rw [store64_be_eq _ (by simp [Array.to_slice])]
   rw [array_index_mut_range _ _ _ (by simp [usz_val hr32]) (by simp [usz_val hr32]; omega)]
   rw [index_range _ _ _ (by simp [usz_val hr32]) (by simp [usz_val hr32]; omega)]
@@ -539,10 +541,14 @@ theorem digest256 (l : List UInt8) :
   rfl
 
 /-- `Sha256::hash` checks that the length fits in a `u32` and calls `hash_256`. -/
-theorem digest32_hash (digest payload : Slice U8) (hp : payload.val.length < 2 ^ 32) :
+theorem digest32_hash (digest payload : Slice U8) (hd : digest.val.length = 32)
+    (hp : payload.val.length < 2 ^ 32) :
     impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.hash digest payload =
       hacl.hash_256 digest payload (u32 payload.val.length) := by
   simp only [impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.hash]
+  rw [massert_of (show Slice.len digest = 32#usize from
+    UScalar.eq_of_val_eq (by simpa using hd))]
+  simp only [bind_ok]
   rw [try_from_usize (n := payload.val.length) (by simp) hp]
   simp only [bind_ok, core.result.Result.unwrap]
 
@@ -551,7 +557,7 @@ theorem hash256_eq (digest payload : Slice U8) (hd : digest.val.length = 32)
     (hp : payload.val.length < 2 ^ 32) :
     ∃ d : Slice U8, impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.hash digest payload = ok d ∧
       toByteArray d.val = sha256 (toByteArray payload.val) := by
-  rw [digest32_hash _ _ hp, hash_256_eq digest payload hd hp]
+  rw [digest32_hash _ _ hd hp, hash_256_eq digest payload hd hp]
   refine ⟨_, rfl, ?_⟩
   apply ByteArray.ext
   simp only [toByteArray, Slice.from_val]
@@ -561,8 +567,9 @@ theorem hash256_eq (digest payload : Slice U8) (hd : digest.val.length = 32)
 theorem sha256_eq (payload : Slice U8) (hp : payload.val.length < 2 ^ 32) :
     ∃ d : Array U8 32#usize, impl_hacl.sha256 payload = ok d ∧
       toByteArray d.val = sha256 (toByteArray payload.val) := by
-  simp only [impl_hacl.sha256, lift, Array.to_slice_mut, bind_ok, uncurry, digest32_hash _ _ hp]
-  rw [hash_256_eq _ _ (by simp [Array.to_slice]) hp]
+  simp only [impl_hacl.sha256, lift, Array.to_slice_mut, bind_ok, uncurry]
+  rw [digest32_hash _ _ (by simp [Array.to_slice]) hp,
+    hash_256_eq _ _ (by simp [Array.to_slice]) hp]
   simp only [bind_ok]
   refine ⟨_, rfl, ?_⟩
   apply ByteArray.ext

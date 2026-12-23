@@ -51,6 +51,12 @@ with a bounded number of queries. That the bound also holds with SHAKE256 in pla
 the random-oracle heuristic, which no theorem proves; the plan (§ 7) says what may be claimed.
 VCVio has no such bound for the SHA-2 sets yet.
 
+**The results hold for builds with and without overflow checks.** Each crate is translated twice:
+as `cargo build` compiles it, where an integer overflow or a failed debug assertion panics, and as
+`cargo build --release` compiles it, where neither is checked. The theorems are proved about the
+first, so no overflow occurs and no debug assertion fails. A second set of theorems, one for every
+function, says that the release build returns the same values.
+
 | Implementation | Covers | Status |
 |---|---|---|
 | `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | proved, and tested on NIST's vectors |
@@ -59,7 +65,9 @@ VCVio has no such bound for the SHA-2 sets yet.
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHA-2 parameter sets | key generation, signing and verification proved with the hash code (messages under `2^59 - 257` bytes), and tested on NIST's vectors |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
-"Tested on NIST's vectors" means that the Lean translation, when run, reproduces them:
+"Tested on NIST's vectors" means that the Lean translation, when run, reproduces them. The tests run
+the translation with overflow checks; that the release build returns the same is a theorem, so they
+need not be run twice.
 
 - for SHA-3 and SHAKE, NIST's short, long and variable-output vectors. The translation also agrees
   with VCVio's Keccak on random inputs;
@@ -75,7 +83,7 @@ VCVio has no such bound for the SHA-2 sets yet.
   its hash trait, which the proofs show equal to the translated code. A sample of key-generation
   and verification tests runs the public functions end to end, with the translated hash code. The
   full run covers every vector only in the first way. The source is version 0.5.0 with
-  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...2c0e0be0f2ef748b450ef7d61b8a26d3b1cf2556),
+  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...a1fa403a9ac0b11e5ffa44352d159612c5f15a85),
   made in [our fork](https://github.com/swva-technologies/fips205) so that it can be translated
   and calls `libcrux`'s hashes. They do not change any result.
 

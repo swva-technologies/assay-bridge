@@ -24,20 +24,24 @@ variable {T : Type} {K LEN M N : Std.Usize} {inst : hashers.Hashers T K LEN M N}
 
 /-- **`chain` is FIPS 205's Algorithm 5.** -/
 theorem chain_eq (R : Refines inst hs prims) (sd : prims.PkSeed) (a : SLHDSA.Adrs) (x : prims.Y)
-    (i s : ℕ) (his : i + s < 2 ^ 32) (ha : ∀ j < i + s, InDomain (a.setHashAddress j)) :
+    (i s : ℕ) (his : i + s < 2 ^ 32 - 1) (ha : ∀ j < i + s, InDomain (a.setHashAddress j)) :
     wots.chain inst hs (R.node x) (u32 i) (u32 s) (R.seed sd).to_slice (encodeAdrs a) =
       ok (R.node (SLHDSA.chain prims sd a x i s)) := by
   let adrs : ℕ → SLHDSA.Adrs := fun j => if j = 0 then a else a.setHashAddress (i + j - 1)
   have hset : ∀ j, (adrs j).setHashAddress (i + j) = a.setHashAddress (i + j) := by
     intro j
     by_cases h : j = 0 <;> simp [adrs, h, Adrs.setHashAddress]
-  simp only [wots.chain, clone_adrs, bind_ok, lift, u32_add, wots.chain_loop]
+  have hle : u32 (i + s) < core.num.U32.MAX := by
+    change (u32 (i + s)).val < 2 ^ 32 - 1
+    rwa [u32_val (by omega)]
+  simp only [wots.chain, u32_add_ok (show i + s < 2 ^ 32 by omega), massert_of hle, clone_adrs,
+    bind_ok, wots.chain_loop]
   refine loop_of_states _ (fun j => ((⟨u32 (i + j), u32 (i + s)⟩, encodeAdrs (adrs j),
     R.node (SLHDSA.chain prims sd a x i j)) :
     core.ops.range.Range Std.U32 × types.Adrs × Array Std.U8 N)) s _ ?_ ?_
   · intro j hj
     simp only [wots.chain_loop.body]
-    rw [next_u32 (by omega) his]
+    rw [next_u32 (by omega) (show i + s < 2 ^ 32 by omega)]
     simp only [bind_ok, uncurry_apply_pair, set_hash_address_eq, lift, hset,
       R.f_eq _ _ _ (ha (i + j) (by omega)), chain_succ]
     rfl
@@ -58,7 +62,7 @@ theorem w_eq : W = u32 16 := by unfold W; exact eq_u32 rfl
 
 /-- The checksum loop adds the complements of the first digits. -/
 theorem checksum_loop_eq (s : Slice Std.U32) (ds : List ℕ) (t : List Std.U32)
-    (hs : s.val = ds.map u32 ++ t) (hd : ∀ d ∈ ds, d < 16) (hl : ds.length < 2 ^ 32) :
+    (hs : s.val = ds.map u32 ++ t) (hd : ∀ d ∈ ds, d < 16) (hl : ds.length < 2 ^ 16) :
     wots.wots_pk_from_sig_loop0 ⟨⟨s, 0⟩, usz ds.length⟩ 0#u32 =
       ok (u32 (WotsChecksum.wotsChecksumValue 16 ds)) := by
   let c : ℕ → ℕ := fun i => ((ds.take i).map fun d => 16 - 1 - d).sum
@@ -66,6 +70,15 @@ theorem checksum_loop_eq (s : Slice Std.U32) (ds : List ℕ) (t : List Std.U32)
     intro i hi
     simp only [c, List.take_succ_eq_append_getElem hi]
     simp [List.getD_eq_getElem?_getD, hi]
+  have hcb : ∀ i ≤ ds.length, c i ≤ 15 * i := by
+    intro i
+    induction i with
+    | zero => intro _; simp [c]
+    | succ i ih =>
+      intro hi
+      have := ih (by omega)
+      rw [hc i hi]
+      omega
   have hr : WotsChecksum.wotsChecksumValue 16 ds = c ds.length := by
     simp only [c, List.take_length]
     rfl
@@ -81,10 +94,15 @@ theorem checksum_loop_eq (s : Slice Std.U32) (ds : List ℕ) (t : List Std.U32)
       simp [List.getD_eq_getElem?_getD, hi]
       omega
     have h1' : (1#u32 : Std.U32) = u32 1 := eq_u32 rfl
+    have hsum : c i + (16 - 1 - ds.getD i 0) < 2 ^ 32 := by
+      have := hcb i (by omega)
+      omega
     simp only [wots.wots_pk_from_sig_loop0.body]
     rw [h1, take_next s i _ 0#u32 (by rw [hs]; simp; omega) (by omega)]
-    simp only [bind_ok, uncurry_apply_pair, lift, w_eq, h1', u32_sub (show 1 ≤ 16 by norm_num),
-      U32.Insts.CoreOpsArithSubShared0U32U32.sub, hg, u32_sub hlt, u32_add, hc i hi]
+    simp only [bind_ok, uncurry_apply_pair, w_eq, h1', 
+      u32_sub_ok (show 16 < 2 ^ 32 by norm_num) (show 1 ≤ 16 by norm_num),
+      U32.Insts.CoreOpsArithSubShared0U32U32.sub, hg,
+      u32_sub_ok (show 16 - 1 < 2 ^ 32 by norm_num) hlt, u32_add_ok hsum, hc i hi]
   · simp only [wots.wots_pk_from_sig_loop0.body, Nat.sub_self]
     rw [take_next_done]
     simp only [bind_ok, uncurry_apply_pair]
@@ -134,9 +152,9 @@ theorem wots_digits_eq (hlen : LEN.val = p.len) (hn : p.n ≤ 32) (hw : p.lgw = 
     have h := congrArg List.length hms
     simpa using h
   obtain ⟨o₁, ho₁, hb₁⟩ := base_2b_eq ms (by omega) 4 (2 * p.n)
-    (by norm_num) (by norm_num) (u32 (2 * p.n))
+    (by norm_num) (by norm_num)
     (Slice.from (z.val.slice (0#usize : Std.Usize).val (usz (2 * p.n)).val) (by scalar_tac))
-    (by simp [List.slice, h2N]; omega) (by omega)
+    (by simp [List.slice, h2N]; omega) (by omega) (by omega)
   have ho₁' : o₁.val = ds.map u32 := by
     rw [ho₁, hms, hds, wotsMsgDigitsCore, hl1, hw]
   set msg₁ : Array Std.U32 LEN := Array.from (z.val.setSlice! (0#usize : Std.Usize).val o₁.val)
@@ -154,7 +172,7 @@ theorem wots_digits_eq (hlen : LEN.val = p.len) (hn : p.n ≤ 32) (hw : p.lgw = 
   have hs₄l : s₄.val.length = 3 := by
     rw [hs₄, h2N, hmsg₁v]; simp [hdl]; omega
   obtain ⟨o₂, ho₂, hb₂⟩ := base_2b_eq b.to_slice (by simp) 4 3 (by norm_num) (by norm_num)
-    (u32 3) s₄ hs₄l (by simp)
+    s₄ hs₄l (by norm_num) (by simp)
   have ho₂' : o₂.val = (WotsEncoding.checksumDigits p ds).map u32 := by
     rw [ho₂, hcs]; simp [hbv]
   set msg₂ : Array Std.U32 LEN := Array.from (msg₁.val.setSlice! (usz (2 * p.n)).val o₂.val)
@@ -240,8 +258,9 @@ theorem wots_tops_eq (R : Refines inst hs prims) (hlen : LEN.val = p.len) (hL : 
     simp only [bind_ok, uncurry_apply_pair, lift, cast_usz (show i < 2 ^ 32 by omega),
       set_chain_address_eq, hset, hsig]
     rw [index_eq _ _ 0#u32 (by rw [hv, hlen]; exact hi), hg]
-    simp only [bind_ok, w_eq, h1, u32_sub (show 1 ≤ 16 by norm_num),
-      u32_sub (show chainStepsCore prims.core m i ≤ 16 - 1 by omega)]
+    simp only [bind_ok, w_eq, h1,
+      u32_sub_ok (show 16 < 2 ^ 32 by norm_num) (show 1 ≤ 16 by norm_num),
+      u32_sub_ok (show 16 - 1 < 2 ^ 32 by norm_num) (show chainStepsCore prims.core m i ≤ 16 - 1 by omega)]
     rw [chain_eq R sd _ _ _ _ (by omega) (fun j hj => ha.wotsChain (by omega) (by omega))]
     simp only [bind_ok]
     refine (congrArg (· >>= _) hup).trans ((bind_ok _ _).trans ?_)
@@ -268,21 +287,26 @@ theorem wots_pk_from_sig_eq (R : Refines inst hs prims) (hlen : LEN.val = p.len)
   have h2' : (2#usize : Std.Usize) = usz 2 := eq_usz rfl
   have h7 : (7#u32 : Std.U32) = u32 (2 ^ 3 - 1) := eq_u32 rfl
   have h8 : (8#u32 : Std.U32) = u32 8 := eq_u32 rfl
-  have h2n : Std.Usize.wrapping_mul 2#usize N = usz (2 * p.n) := by rw [h2', hNu, usz_mul]
+  have h2n : (2#usize * N : Result Std.Usize) = ok (usz (2 * p.n)) := by
+    rw [h2', hNu, usz_mul_ok (by norm_num) (by omega) (by omega)]
   have hpk : (1#u32 : Std.U32) = u32 AddrType.wotsPk.toCode := eq_u32 rfl
   have hpk' : types.WOTS_PK = u32 AddrType.wotsPk.toCode := by unfold types.WOTS_PK; exact hpk
   simp only [wots.wots_pk_from_sig, try_from_usize hN (show p.n < 2 ^ 32 by omega), bind_ok,
-    core.result.Result.unwrap, clone_adrs, lift, h2, u32_mul, h2n]
+    core.result.Result.unwrap, clone_adrs, lift, h2,
+    u32_mul_ok (show 2 < 2 ^ 32 by norm_num) (show p.n < 2 ^ 32 by omega)
+      (show 2 * p.n < 2 ^ 32 by omega), h2n]
   rw [hmut]
   simp only [bind_ok, uncurry_apply_pair, lgw_eq, len2_eq]
   rw [hb₁]
   simp only [bind_ok, core.slice.Slice.iter]
   refine (bind_ok _ _).trans ?_
   refine (congrArg (· >>= _) hsum).trans ((bind_ok _ _).trans ?_)
-  simp only [u32_and_mask _ (show 3 ≤ 32 by norm_num), h8, u32_mul, h7,
-    u32_sub (show 3 * 4 % 2 ^ 3 ≤ 8 by norm_num),
+  simp only [u32_and_mask _ (show 3 ≤ 32 by norm_num), h8,
+    u32_mul_ok (show 3 < 2 ^ 32 by norm_num) (show 4 < 2 ^ 32 by norm_num)
+      (show 3 * 4 < 2 ^ 32 by norm_num), h7,
+    u32_sub_ok (show 8 < 2 ^ 32 by norm_num) (show 3 * 4 % 2 ^ 3 ≤ 8 by norm_num),
     u32_div_ceil (show 3 * 4 < 2 ^ 32 by norm_num) (show 8 < 2 ^ 32 by norm_num) (by norm_num),
-    bind_ok, u32_shl _ (show (8 - 3 * 4 % 2 ^ 3) % 2 ^ 3 < 32 by norm_num)]
+    bind_ok, u32_shl_ok _ (show (8 - 3 * 4 % 2 ^ 3) % 2 ^ 3 < 32 by norm_num)]
   refine (congrArg (· >>= _) hb).trans ((bind_ok _ _).trans ?_)
   rw [hfrom]
   simp only [bind_ok, uncurry_apply_pair]

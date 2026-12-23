@@ -104,7 +104,7 @@ theorem wots_pkgen_eq (Q : RefinesSecret R) (hlen : LEN.val = p.len) (hL : p.len
       simp only [bind_ok, uncurry_apply_pair, lift, cast_u32 (show i < 2 ^ 32 by omega),
         set_chain_address_eq, setChainAddress_skAdrsAt, setChainAddress_chainAdrsAt,
         Q.prf_eq _ _ _ (ha.wotsSk (show i < 2 ^ 32 by omega)), w_eq, h1,
-        u32_sub (show 1 ≤ 16 by norm_num), h0]
+        u32_sub_ok (show 16 < 2 ^ 32 by norm_num) (show 1 ≤ 16 by norm_num), h0]
       rw [chain_eq R sd _ _ _ _ (by omega) (fun j hj => ha.wotsChain (by omega) (by omega))]
       simp only [bind_ok]
       refine (congrArg (· >>= _) hup).trans ((bind_ok _ _).trans ?_)
@@ -191,19 +191,24 @@ theorem wots_sign_eq (Q : RefinesSecret R) (hlen : LEN.val = p.len) (hN : N.val 
   have h2' : (2#usize : Std.Usize) = usz 2 := eq_usz rfl
   have h7 : (7#u32 : Std.U32) = u32 (2 ^ 3 - 1) := eq_u32 rfl
   have h8 : (8#u32 : Std.U32) = u32 8 := eq_u32 rfl
-  have h2n : Std.Usize.wrapping_mul 2#usize N = usz (2 * p.n) := by rw [h2', hNu, usz_mul]
+  have h2n : (2#usize * N : Result Std.Usize) = ok (usz (2 * p.n)) := by
+    rw [h2', hNu, usz_mul_ok (by norm_num) (by omega) (by omega)]
   simp only [wots.wots_sign, try_from_usize hN (show p.n < 2 ^ 32 by omega), bind_ok,
-    core.result.Result.unwrap, clone_adrs, lift, h2, u32_mul, h2n]
+    core.result.Result.unwrap, clone_adrs, lift, h2,
+    u32_mul_ok (show 2 < 2 ^ 32 by norm_num) (show p.n < 2 ^ 32 by omega)
+      (show 2 * p.n < 2 ^ 32 by omega), h2n]
   rw [hmut]
   simp only [bind_ok, uncurry_apply_pair, lgw_eq, len2_eq]
   rw [hb₁]
   simp only [bind_ok, core.slice.Slice.iter]
   refine (bind_ok _ _).trans ?_
   refine (congrArg (· >>= _) hsum).trans ((bind_ok _ _).trans ?_)
-  simp only [u32_and_mask _ (show 3 ≤ 32 by norm_num), h8, u32_mul, h7,
-    u32_sub (show 3 * 4 % 2 ^ 3 ≤ 8 by norm_num),
+  simp only [u32_and_mask _ (show 3 ≤ 32 by norm_num), h8,
+    u32_mul_ok (show 3 < 2 ^ 32 by norm_num) (show 4 < 2 ^ 32 by norm_num)
+      (show 3 * 4 < 2 ^ 32 by norm_num), h7,
+    u32_sub_ok (show 8 < 2 ^ 32 by norm_num) (show 3 * 4 % 2 ^ 3 ≤ 8 by norm_num),
     u32_div_ceil (show 3 * 4 < 2 ^ 32 by norm_num) (show 8 < 2 ^ 32 by norm_num) (by norm_num),
-    bind_ok, u32_shl _ (show (8 - 3 * 4 % 2 ^ 3) % 2 ^ 3 < 32 by norm_num)]
+    bind_ok, u32_shl_ok _ (show (8 - 3 * 4 % 2 ^ 3) % 2 ^ 3 < 32 by norm_num)]
   refine (congrArg (· >>= _) hb).trans ((bind_ok _ _).trans ?_)
   rw [hfrom]
   simp only [bind_ok, uncurry_apply_pair]

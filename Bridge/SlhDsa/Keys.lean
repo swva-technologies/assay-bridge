@@ -88,13 +88,15 @@ theorem public_key_into_bytes_eq (hn : N.val = p.n) (hn32 : p.n < 2 ^ 29) (hPL :
 theorem secret_key_offsets (hn32 : p.n < 2 ^ 27) (L : Std.Usize) (hL : L.val = 4 * p.n) :
     (L / 4#usize : Result Std.Usize) = ok (usz (1 * p.n)) ∧
       (L / 2#usize : Result Std.Usize) = ok (usz (2 * p.n)) ∧
-      (Std.Usize.wrapping_mul 3#usize L / 4#usize : Result Std.Usize) = ok (usz (3 * p.n)) := by
+      (3#usize * L : Result Std.Usize) = ok (usz (3 * (4 * p.n))) ∧
+      (usz (3 * (4 * p.n)) / 4#usize : Result Std.Usize) = ok (usz (3 * p.n)) := by
   rw [eq_usz hL, show (2#usize : Std.Usize) = usz 2 from eq_usz rfl,
     show (4#usize : Std.Usize) = usz 4 from eq_usz rfl,
-    show (3#usize : Std.Usize) = usz 3 from eq_usz rfl, usz_mul,
+    show (3#usize : Std.Usize) = usz 3 from eq_usz rfl,
+    usz_mul_ok (by omega) (by omega) (by omega),
     usz_div (by omega) (by omega) (by omega), usz_div (by omega) (by omega) (by omega),
     usz_div (by omega) (by omega) (by omega)]
-  refine ⟨?_, ?_, ?_⟩ <;> refine congrArg (fun k => ok (usz k)) ?_ <;> omega
+  refine ⟨?_, ?_, rfl, ?_⟩ <;> refine congrArg (fun k => ok (usz k)) ?_ <;> omega
 
 /-- `into_bytes` of a private key writes its four parts. -/
 theorem secret_key_into_bytes_eq (hn : N.val = p.n) (hn32 : p.n < 2 ^ 27) (hSL : SL.val = 4 * p.n)
@@ -115,14 +117,14 @@ theorem secret_key_into_bytes_eq (hn : N.val = p.n) (hn32 : p.n < 2 ^ 27) (hSL :
         let s4 ← lift (Array.to_slice (encodeBytes hn sk.skPrf))
         let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
         let i4 ← L / 2#usize
-        let i5 ← lift (Std.Usize.wrapping_mul 3#usize L)
+        let i5 ← 3#usize * L
         let i6 ← i5 / 4#usize
         let (s6, index_mut_back2) ← core.array.Array.index_mut (core.ops.index.IndexMutSlice
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) (index_mut_back1 s5)
           { start := i4, «end» := i6 }
         let s7 ← lift (Array.to_slice (encodeBytes hn sk.pkSeed))
         let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
-        let i7 ← lift (Std.Usize.wrapping_mul 3#usize L)
+        let i7 ← 3#usize * L
         let i8 ← i7 / 4#usize
         let (s9, index_mut_back3) ← core.array.Array.index_mut (core.ops.index.IndexMutSlice
           (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) (index_mut_back2 s8)
@@ -138,7 +140,7 @@ theorem secret_key_into_bytes_eq (hn : N.val = p.n) (hn32 : p.n < 2 ^ 27) (hSL :
     rw [hl, flatMap_secretKey hn sk] at h
     exact (congrArg toBytes h).trans (toBytes_ofBytes _)
   have h0 : (0#usize : Std.Usize) = usz (0 * p.n) := by rw [Nat.zero_mul]; exact eq_usz rfl
-  obtain ⟨hi1, hi2, hi3⟩ := secret_key_offsets hn32 L hL
+  obtain ⟨hi1, hi2, him, hi3⟩ := secret_key_offsets hn32 L hL
   obtain ⟨b, back, e1, e2, e3⟩ := write_node_eq (SL := SL) hn l 0 _ _ rfl hlen.le (by omega)
   obtain ⟨b₁, back₁, f1, f2, f3⟩ := write_node_eq (SL := SL) hn l 1 _ _ rfl hlen.le (by omega)
   obtain ⟨b₂, back₂, g1, g2, g3⟩ := write_node_eq (SL := SL) hn l 2 _ _ rfl hlen.le (by omega)
@@ -146,7 +148,7 @@ theorem secret_key_into_bytes_eq (hn : N.val = p.n) (hn32 : p.n < 2 ^ 27) (hSL :
   rw [written_zero, show 0 * p.n + p.n = 1 * p.n by ring] at e1
   rw [show 1 * p.n + p.n = 2 * p.n by ring] at f1
   rw [show 2 * p.n + p.n = 3 * p.n by ring] at g1
-  simp only [hi1, hi2, hi3, bind_ok, lift, h0, uncurry_apply_pair, e1, e2, e3, f1, f2, f3, g1, g2,
+  simp only [hi1, hi2, him, hi3, bind_ok, lift, h0, uncurry_apply_pair, e1, e2, e3, f1, f2, f3, g1, g2,
     g3, k1, k2, k3]
 
 /-- A slice of `N` bytes, copied into a new array. -/
@@ -231,13 +233,13 @@ theorem secret_key_try_from_bytes_eq (R : Refines inst hs B.prims)
         let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
         let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut (Array.repeat N 0#u8))
         let i4 ← L / 2#usize
-        let i5 ← lift (Std.Usize.wrapping_mul 3#usize L)
+        let i5 ← 3#usize * L
         let i6 ← i5 / 4#usize
         let s7 ← core.array.Array.index (core.ops.index.IndexSlice
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ba { start := i4, «end» := i6 }
         let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
         let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut (Array.repeat N 0#u8))
-        let i7 ← lift (Std.Usize.wrapping_mul 3#usize L)
+        let i7 ← 3#usize * L
         let i8 ← i7 / 4#usize
         let s10 ← core.array.Array.index (core.ops.index.IndexSlice
           (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ba { start := i8 }
@@ -258,7 +260,7 @@ theorem secret_key_try_from_bytes_eq (R : Refines inst hs B.prims)
   have hn' := S.n_le
   have hl : ba.val.length = 4 * vp.params.n := by simp [hSL]
   have h0 : (0#usize : Std.Usize) = usz 0 := eq_usz rfl
-  obtain ⟨hi1, hi2, hi3⟩ := secret_key_offsets (p := vp.params) (by omega) L hL
+  obtain ⟨hi1, hi2, him, hi3⟩ := secret_key_offsets (p := vp.params) (by omega) L hL
   have v0 : (usz 0).val = 0 := usz_val (by omega)
   have v1 : (usz (1 * vp.params.n)).val = 1 * vp.params.n := usz_val (by omega)
   have v2 : (usz (2 * vp.params.n)).val = 2 * vp.params.n := usz_val (by omega)
@@ -299,7 +301,7 @@ theorem secret_key_try_from_bytes_eq (R : Refines inst hs B.prims)
   rw [hskSeed, hskPrf, hseed] at hkey
   have hcons := secretKeyConsistent_iff (vp := vp) B.prims
     B.codec _ _ hsk
-  simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair, hi1, hi2, hi3, h0, e₀, e₁, e₂,
+  simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair, hi1, hi2, him, hi3, h0, e₀, e₁, e₂,
     e₃, c₀, c₁, c₂, c₃, d₀, d₁, d₂, d₃, eq_bytes]
   refine (congrArg (· >>= _) hkey).trans ((bind_ok _ _).trans ?_)
   simp only [encodeSk, hnode, hskSeed, hskPrf, hseed, uncurry_apply_pair]

@@ -184,7 +184,12 @@ theorem check_pre_hash_eq (hash oid : Slice Std.U8) :
       hash.val.length = a.outputLength := by
     intro a
     rw [UScalar.eq_equiv, hlen, usz_val (by cases a <;> decide)]
-  simp only [c₀, c₁, c₂, c₃, hP, bind_ok]
+  have e₂ : (Slice.len oid - 2#usize : Result Std.Usize) =
+      ok (Std.Usize.wrapping_sub (Slice.len oid) 2#usize) := usize_sub (by
+    rw [hlen]
+    change 2 ≤ _
+    omega)
+  simp only [e₂, c₀, c₁, c₂, c₃, hP, bind_ok]
   by_cases k₀ : toUInt8 oid.val[0] = 6
   swap
   · exact ⟨_, ite_eq_right k₀, .inr ⟨⟨_, rfl⟩, by simp [k₀]⟩⟩

@@ -25,9 +25,9 @@ def outByte (a : _root_.Array UInt64) (k : ℕ) : U8 := ofUInt8 (laneByte a k)
 theorem get_ij_eq (a : _root_.Array UInt64) (ha : a.size = 25) (i c d : Usize) (hi : i.val < 25)
     (hc : c.val = i.val / 5) (hd : d.val = i.val % 5) :
     traits.get_ij laneInst (ofLanes a).st c d = ok (ofUInt64 a[i.val]!) := by
-  have v := val_lane i c d hi (by rw [hc]; rfl) (by rw [hd]; rfl)
-  simp only [traits.get_ij, lift, bind_ok]
-  rw [index_eq _ _ 0#u64 (by rw [v]; exact hi), v, val_ofLanes a ha]
+  obtain ⟨k, hk, hget, -⟩ := ij_eq c d (by omega)
+  have v : k.val = i.val := by omega
+  rw [hget, index_eq _ _ 0#u64 (by rw [v]; exact hi), v, val_ofLanes a ha]
   simp [List.getD_eq_getElem?_getD, ha, hi]
 
 /-- The bytes of lane `i`. -/
@@ -77,8 +77,12 @@ theorem store_block_loop_eq (a : _root_.Array UInt64) (ha : a.size = 25) (out : 
     have v3 := val_wrapping_add (Usize.wrapping_add start (Usize.wrapping_mul 8#usize i)) 8#usize
       (by omega)
     rw [h8] at v3
+    have e1 : 8#usize * i = ok _ := usize_mul (by rw [h8]; omega)
+    have e2 : start + Usize.wrapping_mul 8#usize i = ok _ := usize_add (by omega)
+    have e3 : Usize.wrapping_add start (Usize.wrapping_mul 8#usize i) + 8#usize = ok _ :=
+      usize_add (by rw [h8]; omega)
     simp only [simd.portable.store_block_loop.body, hnext, bind_ok, lift, id, uncurry_apply_pair,
-      hdiv, hmod]
+      hdiv, hmod, e1, e2, e3]
     rw [get_ij_eq a ha i c d (by omega) hc hd]
     simp only [bind_ok]
     rw [index_mut_range _ _ _ (by omega) (by omega)]
@@ -117,7 +121,11 @@ theorem store_block_eq (r : Usize) (a : _root_.Array UInt64) (ha : a.size = 25) 
     have v1 := val_wrapping_add start len (by omega)
     have v2 := val_wrapping_sub (Usize.wrapping_add start len) m (by omega)
     have v3 := val_wrapping_add (Usize.wrapping_sub (Usize.wrapping_add start len) m) m (by omega)
-    simp only [bind_ok, lift, hdiv, hmod]
+    have e1 : start + len = ok _ := usize_add (by omega)
+    have e2 : Usize.wrapping_add start len - m = ok _ := usize_sub (by omega)
+    have e3 : Usize.wrapping_sub (Usize.wrapping_add start len) m + m = ok _ :=
+      usize_add (by omega)
+    simp only [bind_ok, lift, hdiv, hmod, e1, e2, e3]
     rw [get_ij_eq a ha n c d (by omega) hc hd]
     simp only [bind_ok]
     rw [index_mut_range _ _ _ (by omega) (by omega)]
@@ -210,7 +218,8 @@ theorem keccak1_loop1_eq (r n : Usize) (a : _root_.Array UInt64) (ha : a.size = 
     have v := val_wrapping_mul i r (by omega)
     obtain ⟨o, ho, hov⟩ := store_block_eq r (Keccak.f1600 t.2) (size_f1600 _) t.1
       (Usize.wrapping_mul i r) r hr (by omega)
-    simp only [portable.keccak1_loop1.body, hnext, bind_ok, uncurry_apply_pair, lift,
+    have e : i * r = ok _ := usize_mul (by omega)
+    simp only [portable.keccak1_loop1.body, hnext, bind_ok, uncurry_apply_pair, e,
       KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze]
     rw [keccakf1600_ofLanes _ ht.2]
     simp only [bind_ok, ho, step]
@@ -248,7 +257,7 @@ theorem squeeze_phase (r n m : Usize) (a : _root_.Array UInt64) (ha : a.size = 2
         let (output3, s4) ←
           if m != 0#usize then do
             let s5 ← KeccakState.keccakf1600 laneInst s3
-            let i1 ← lift (Usize.wrapping_sub (Slice.len out) m)
+            let i1 ← Slice.len out - m
             let output4 ← KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze r s5 output2
               i1 m
             ok (output4, s5)
@@ -294,7 +303,8 @@ theorem squeeze_phase (r n m : Usize) (a : _root_.Array UInt64) (ha : a.size = 2
         rw [← Function.iterate_succ_apply' Keccak.f1600, Nat.succ_eq_add_one,
           Nat.sub_add_cancel hnv]
       rw [ite_eq_left hm', keccakf1600_ofLanes _ (size_iterate a ha _), hf]
-      simp only [bind_ok, lift, ho', uncurry_apply_pair, bind_zeroize_state]
+      have e : Slice.len out - m = ok _ := usize_sub (by omega)
+      simp only [bind_ok, e, ho', uncurry_apply_pair, bind_zeroize_state]
       refine ⟨o', rfl, ?_⟩
       rw [hov', hsv, v, hL, show out.val.length - m.val = n.val * r.val by omega,
         overwrite_block _ _ _ _ _ (by omega), hdm, overwrite_all]

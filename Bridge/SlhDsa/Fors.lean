@@ -62,7 +62,7 @@ theorem index_map_vector {α β : Type} {m : ℕ} {X : Std.Usize} (v : Vector α
 /-! ## One tree -/
 
 /-- The inner loop of `fors_pk_from_sig` climbs from the leaf to the root of tree `i`. -/
-theorem fors_climb_eq (R : Refines inst hs prims) (hA : A.val = p.a) (ha' : p.a ≤ 24)
+theorem fors_climb_eq (R : Refines inst hs prims) (hA : A.val = p.a) (ha' : p.a ≤ 15)
     (hk : p.k ≤ 64) (sd : prims.PkSeed) (a : SLHDSA.Adrs) (ha : InDomain a)
     (indices : Array Std.U32 K) (i : ℕ) (hi : i < p.k) (hK : K.val = p.k) (f : ℕ)
     (hf : f < 2 ^ p.a) (hind : indices.val.getD i 0#u32 = u32 f) (leaf : prims.Y)
@@ -74,10 +74,10 @@ theorem fors_climb_eq (R : Refines inst hs prims) (hA : A.val = p.a) (ha' : p.a 
         R.node (PerfectMerkleTree.climb (forsNodeHash prims sd a) (i * 2 ^ p.a + f) leaf
           auth.toList)) := by
   rw [climb_eq_climbTo _ _ _ _ leaf, Vector.length_toList]
-  have hpow : 2 ^ p.a ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) ha'
+  have hpow : 2 ^ p.a ≤ 2 ^ 15 := Nat.pow_le_pow_right (by norm_num) ha'
   set idx := i * 2 ^ p.a + f with hidxdef
   have hidx : idx < 2 ^ 32 := by
-    have : i * 2 ^ p.a ≤ 64 * 2 ^ 24 := Nat.mul_le_mul (by omega) hpow
+    have : i * 2 ^ p.a ≤ 64 * 2 ^ 15 := Nat.mul_le_mul (by omega) hpow
     omega
   set c := climbTo (forsNodeHash prims sd a) idx leaf auth.toList leaf with hc
   have h0 : (0#u32 : Std.U32) = u32 0 := eq_u32 rfl
@@ -116,9 +116,10 @@ theorem fors_climb_eq (R : Refines inst hs prims) (hA : A.val = p.a) (ha' : p.a 
       ha.forsNode (by omega) ((Nat.div_le_self _ _).trans_lt hidx)
     simp only [fors.fors_pk_from_sig_loop0_loop0.body]
     rw [next_u32 hk (by omega)]
-    simp only [bind_ok, uncurry_apply_pair, lift, h1, u32_add, set_tree_height_eq,
+    simp only [bind_ok, uncurry_apply_pair, lift, h1, u32_add_ok (show k + 1 < 2 ^ 32 by omega),
+      set_tree_height_eq,
       cast_u32 (show i < 2 ^ 32 by omega), hindi,
-      u32_shr (show f < 2 ^ 32 by omega) (show k < 32 by omega), get_tree_index_eq, hget]
+      u32_shr_ok (show f < 2 ^ 32 by omega) (show k < 32 by omega), get_tree_index_eq, hget]
     rw [← h1, u32_and_one, hlow]
     by_cases hbit : idx / 2 ^ k % 2 = 0
     · rw [ite_eq_left ((u32_eq_zero (by omega)).2 hbit), h2, u32_div hdiv (by norm_num)
@@ -127,7 +128,9 @@ theorem fors_climb_eq (R : Refines inst hs prims) (hA : A.val = p.a) (ha' : p.a 
         R.h_eq _ _ _ _ hdom, hcs, climbStep, hbit, ↓reduceIte, forsNodeHash_eq_h]
     · have hsub : (idx / 2 ^ k - 1) / 2 = idx / 2 ^ k / 2 := by omega
       rw [ite_eq_right (fun h => hbit ((u32_eq_zero (by omega)).1 h)), h1, h2,
-        u32_sub (by omega), u32_div (by omega) (by norm_num) (by norm_num)]
+        u32_sub_ok hdiv (by omega)]
+      simp only [bind_ok]
+      rw [u32_div (by omega) (by norm_num) (by norm_num)]
       simp only [bind_ok, set_tree_index_eq, hsub, hset, cast_u32 (show k < 2 ^ 32 by omega),
         hauth, R.h_eq _ _ _ _ hdom, hcs, climbStep, hbit, ↓reduceIte, forsNodeHash_eq_h]
   · simp only [fors.fors_pk_from_sig_loop0_loop0.body]
@@ -146,7 +149,7 @@ def forsRootFromSig (prims : Primitives p) (sig : ForsSigCore p prims.core) (md 
 /-- **`fors_pk_from_sig` is FIPS 205's Algorithm 17**, for an address of type `FORS_TREE` whose
 last two words are zero. -/
 theorem fors_pk_from_sig_eq (R : Refines inst hs prims) (hA : A.val = p.a) (hK : K.val = p.k)
-    (ha0 : 0 < p.a) (ha' : p.a ≤ 24) (hk : p.k ≤ 64) (sd : prims.PkSeed) (a : SLHDSA.Adrs)
+    (ha0 : 0 < p.a) (ha' : p.a ≤ 15) (hk : p.k ≤ 64) (sd : prims.PkSeed) (a : SLHDSA.Adrs)
     (ha : InDomain a)
     (hat : (a.setTypeAndClear .forsTree).setKeyPairAddress a.getKeyPairAddress = a)
     (sig : ForsSigCore p prims.core) (md : Slice Std.U8)
@@ -157,12 +160,12 @@ theorem fors_pk_from_sig_eq (R : Refines inst hs prims) (hA : A.val = p.a) (hK :
   set d : Array Std.U8 N := Array.repeat N 0#u8 with hd
   set roots : Vector prims.Y p.k :=
     Vector.ofFn (forsRootFromSig prims sig (toBytes md.val) sd a) with hroots
-  have hpow : 2 ^ p.a ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) ha'
-  have hbits : p.k * p.a ≤ 64 * 24 := Nat.mul_le_mul hk ha'
+  have hpow : 2 ^ p.a ≤ 2 ^ 15 := Nat.pow_le_pow_right (by norm_num) ha'
+  have hbits : p.k * p.a ≤ 64 * 15 := Nat.mul_le_mul hk ha'
   have hdb : p.digestBytes = (p.k * p.a + 7) / 8 := rfl
   -- The indices.
-  obtain ⟨o, ho, hb⟩ := base_2b_eq md (by omega) p.a p.k ha0 ha' (u32 p.k)
-    (Array.repeat K 0#u32).to_slice (by simp [hK]) (by omega)
+  obtain ⟨o, ho, hb⟩ := base_2b_eq md (by omega) p.a p.k ha0 (by omega)
+    (Array.repeat K 0#u32).to_slice (by simp [hK]) (by omega) (by omega)
   have hol : o.val.length = K.val := by rw [ho]; simp [hK]
   let adrs : ℕ → SLHDSA.Adrs := fun j => if j = 0 then a else
     forsNodeAdrs a p.a (((j - 1) * 2 ^ p.a + forsIdx p (toBytes md.val) (j - 1)) / 2 ^ p.a)
@@ -200,7 +203,7 @@ theorem fors_pk_from_sig_eq (R : Refines inst hs prims) (hA : A.val = p.a) (hK :
       have hgi : Array.index_usize ind (usz i) = ok (u32 f) := by
         rw [index_eq _ _ 0#u32 (by omega), hv, hg]
       have hidx : i * 2 ^ p.a + f < 2 ^ 32 := by
-        have : i * 2 ^ p.a ≤ 64 * 2 ^ 24 := Nat.mul_le_mul (by omega) hpow
+        have : i * 2 ^ p.a ≤ 64 * 2 ^ 15 := Nat.mul_le_mul (by omega) hpow
         omega
       have hsk : Array.index_usize (encodeFors R.node hK hA sig).private_key_value (usz i) =
           ok (R.node (sig[i]).sk) := by
@@ -223,7 +226,7 @@ theorem fors_pk_from_sig_eq (R : Refines inst hs prims) (hA : A.val = p.a) (hK :
       simp only [fors.fors_pk_from_sig_loop0.body]
       rw [next_u32 hi (by omega)]
       simp only [bind_ok, uncurry_apply_pair, lift, cast_u32 (show i < 2 ^ 32 by omega), hsk,
-        h0, set_tree_height_eq, u32_shl _ (show p.a < 32 by omega), hgi, u32_add,
+        h0, set_tree_height_eq, u32_shl_ok _ (show p.a < 32 by omega), hgi, u32_add_ok hidx,
         set_tree_index_eq, hset, R.f_eq _ _ _ (ha.forsNode (show 0 < 2 ^ 32 by norm_num) hidx),
         hau, clone_auth]
       have hcl := fors_climb_eq R hA ha' hk sd a ha ind i hi hK f hf hg

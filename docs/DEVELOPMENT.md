@@ -26,12 +26,13 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | Path | Content |
 |---|---|
 | `Bridge.lean`, `Bridge/` | Hand-written Lean. `Bridge/Implementations.lean` lists the pinned implementations as data |
-| `Bridge/Refine/` | The refinement layer: machine words, arrays, byte order, integers named by natural numbers (`Nat.lean`), slices and loops in general, and faster compiled code for Aeneas's arrays (`Compile.lean`). Imports only Mathlib, Aeneas and itself (`scripts/check_layering.sh`) |
+| `Bridge/Refine/` | The refinement layer: machine words, arrays, byte order, integers named by natural numbers (`Nat.lean`), slices and loops in general, and faster compiled code for Aeneas's arrays (`Compile.lean`). Arithmetic with overflow checks: `Checked.lean` (when a checked operation returns, and what), `Agree.lean` (`Agrees`: whenever one program returns, the other returns the same), `AgreeLibrary.lean` (the same for the standard library's functions that take closures) and `AgreeTactic.lean` (the tactic `agree` and the commands `derive_agrees` and `derive_agrees_all`). Imports only Mathlib, Aeneas and itself (`scripts/check_layering.sh`) |
 | `Bridge/Keccak/` | Keccak, SHA-3 and SHAKE. The permutation: `State.lean` (the two forms of the state), `Round.lean` (a round lane by lane, equal to VCVio's), `Steps.lean` (each step of the code), `Permutation.lean` (the theorem). The sponge: `Sponge.lean` (the model's sponge block by block, without translated code), `Absorb.lean` and `Squeeze.lean` (the two phases of the code), `Hash.lean` (the theorems for the six functions), `Xof.lean` (the incremental API: `Shake256Xof` absorbs any sequence of slices and squeezes SHAKE256) |
 | `Bridge/Sha2/` | SHA-256 and SHA-512 of `libcrux-sha2`. `Blocks256.lean` and `Blocks512.lean` (the model's padding and blocks, without translated code), `Compress256.lean` and `Compress512.lean` (one block of the compression function), `Sha256.lean` and `Sha512.lean` (the whole hash), `Stream256.lean` and `Stream512.lean` (HACL\*'s streaming API: an invariant `Streamed256` or `Streamed512` on the state, kept by `update` and turned into the digest by `finish`). The SHA-NI compression: `ShaNiRounds.lean` (what the instructions compute, on their models, without translated code) and `ShaNi.lean` (the translated loop, and `sha256_update` on both branches) |
 | `Bridge/X86/` | `Intrinsics.lean`: the models of the x86 intrinsics that the translated code calls, transcribed from Intel's pseudocode. Part of the trusted base; imports nothing (`scripts/check_layering.sh`) |
 | `Bridge/SlhDsa/` | SLH-DSA. Data: `Bytes.lean`, `Address.lean`. Hash functions: `Hash.lean` (`Refines`, what a proof needs from the hash, and `Sizes`, the limits on the parameters), `Shake.lean` (SHAKE satisfies `Refines`), `Sha2Stream.lean` (the crate's calls into the streaming SHA-256 and SHA-512), `Sha2.lean` (SHA-2 satisfies `Refines` and `RefinesSecret`, through HMAC and MGF1), `ByteHashes.lean` (the shape that both families share, for which the proofs below about byte strings, keys and the public functions hold). One file per algorithm: `Digits.lean`, `Climb.lean` (a Merkle path as a loop, without translated code), `Wots.lean`, `Xmss.lean`, `Fors.lean`, `Hypertree.lean`, `Verify.lean`. Byte strings: `Parse.lean` (reading a signature), `Wire.lean` (the code's format is the model's). `Fips205.lean` and `Fips205Sha2.lean` have the theorems for the six SHAKE and the six SHA-2 sets.<br>Key generation and signing: `Secret.lean` (`RefinesSecret`, the hash functions that take secrets), `AuthPath.lean` (authentication paths), `WotsSign.lean`, `XmssSign.lean`, `ForsSign.lean`, `HypertreeSign.lean`, `Digest.lean` (splitting the message digest), `Sign.lean`. Byte strings: `Serialize.lean` (writing a signature), `Keys.lean` (key formats). `Random.lean` (what a proof needs from a random generator), `PreHash.lean` (the crate's check of a digest), `Model.lean` (the model on byte strings, without translated code), `Interface.lean` (the public functions for any parameters). `Fips205Sign.lean` and `Fips205Sha2Sign.lean` have the theorems for the sets.<br>Security: `RandomOracle.lean` (the random-oracle scheme answered by any hash functions with `Refines` and `RefinesSecret` runs the crate's internal functions), `Security.lean` (the public functions as a signature scheme, equal to the random-oracle scheme answered by SHAKE256, and VCVio's bound for the latter). `Fips205Security.lean` has the theorems for the six sets |
-| `Translated/` | Generated Lean, one directory per crate. Never edited by hand, except `TypesExternal.lean` and `FunsExternal.lean`, which are hand-written |
+| `Bridge/Unchecked/` | The release build. `Sha2.lean`, `Sha3.lean` and `Fips205.lean` prove `f.agrees` for every function `f` of a crate: whenever `f` returns with the checks, it returns the same without them. `Security.lean` carries the security statements over |
+| `Translated/` | Generated Lean, one directory per crate: `Types.lean`, `Funs.lean` (the build with overflow checks and debug assertions, namespace `<crate>`) and `Unchecked.lean` (the release build, namespace `<crate>.unchecked`). Never edited by hand, except `TypesExternal.lean`, `FunsExternal.lean` and `UncheckedExternal.lean`, which are hand-written |
 | `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external types and functions Aeneas asks for |
 | `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies, keeps existing elan settings, and does not cut off the first download of the packages |
 | `scripts/translate.sh` | Fetches the pinned tools and source, checks a fork against the published crate, applies the patches, writes `Translated/` |
@@ -44,6 +45,14 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | `docs/PLAN.md` | Route, milestones, trusted base, decisions |
 
 ## 3. Translating
+
+`scripts/translate.sh` translates each crate twice, from the same patched source: with overflow
+checks and debug assertions, which is Cargo's `dev` profile, and without them, which is the
+`release` profile. The script requires that both builds have the same types and call the same
+external functions. If an external function is a function of another translated crate, it differs
+between the builds: `FunsExternal.lean` then imports that crate's `Funs.lean`, and
+`UncheckedExternal.lean` its `Unchecked.lean`. `output.patch` repairs the first translation,
+`output-unchecked.patch` the second.
 
 To translate more functions of a crate, add them to `START_FROM` in its `crate.sh`. To leave one out
 and model it by hand, add it to `OPAQUE`. To add a
@@ -58,12 +67,12 @@ Then:
    branch builds on the published source.
 2. Compare `FunsExternal_Template.txt` with `Translated/<Module>/FunsExternal.lean`, and
    `TypesExternal_Template.txt` with `TypesExternal.lean`. Define each new function and type from
-   its Rust source. Never copy an `axiom`. A processor intrinsic is defined from the vendor's
+   its Rust source, once for both builds. Never copy an `axiom`. A processor intrinsic is defined from the vendor's
    pseudocode, in `Bridge/X86/`, and added to `tests/intrinsics`, so that CI compares it with the
    processor. A run-time check of the processor's features stays untranslated (`OPAQUE`) and
    answers an `opaque` constant, so that a proof has to cover both branches.
-3. Run `lake build`. If the generated Lean does not compile, repair it in `output.patch`, again
-   with the reason at the top.
+3. Run `lake build`. If the generated Lean does not compile, repair it in `output.patch` and
+   `output-unchecked.patch`, again with the reason at the top.
 4. Extend `tests/TranslationTests.lean` or `tests/AcvpTests.lean`, and run the test with `--full`
    once. `lake exe acvp_tests --full SHAKE-128f` runs one parameter set. If the code handles arrays of
    thousands of elements, import `Bridge.Refine.Compile` in `FunsExternal.lean`: without it, a
@@ -117,6 +126,25 @@ relates it to the code. The code's scheme must use the code's own formats, so st
 scheme in them with VCVio's wire adapter (`SignatureAlg.Wire.scheme`) and, for a key type of the
 code's own, `Bridge.withSecretKey`. Classical `Bridge.SlhDsa.resultValue` turns a call that the
 theorems show to return into its value, since Aeneas's `Result` cannot be matched on.
+
+Prove everything about the build with checks. There `a + b` returns a `Result`, and an equation
+with `ok` says that no operation overflows and no debug assertion fails. Rewrite a checked
+operation with the lemmas of `Bridge/Refine/Checked.lean`, whose side condition is that the exact
+result fits (`usize_add`, `u32_mul_ok`), and an assertion with `massert_of`.
+
+The release build then needs no proof of its own. For a new crate, add a file under
+`Bridge/Unchecked/` with `derive_agrees_all <crate>`, which states and proves `f.agrees` for every
+function of the crate. By hand it needs:
+
+- for each trait whose dictionaries are passed to functions, a structure marked
+  `@[agrees_relation]` that says that the methods agree, with a proof `refl`, and its fields marked
+  `@[agrees]`;
+- for each recursive function, a theorem marked `@[agrees]`, by `fixpoint_induct` and `agree`
+  (`fors_node_agrees` is an example). Run `derive_agrees` on the functions it calls first;
+- for a function whose two versions have different types, a theorem about its caller. This happens
+  when only a debug assertion uses a variable of a loop (`serialize_agrees`).
+
+If the command stops, it prints the two steps that it could not match.
 
 State results as an equation with `ok`, which says at once that the code does not panic, does not
 diverge, and returns that value. A definition of the model can only be unfolded if VCVio or
