@@ -1,7 +1,8 @@
 # Plan
 
-Status: **approved by Adam, 2026-12-22**. Milestones 0 to 8 are done, and 8a removes their hash
-assumptions; 8b (SHA-NI) is next; milestones 9 and 10 wait for a public model.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 to 8 are done, 8a removes their hash
+assumptions, and 8b adds SHA-256 with the x86 SHA extensions, proved on a model of the
+instructions; milestones 9 and 10 wait for a public model.
 
 ## Summary
 
@@ -334,7 +335,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 7 | Security corollaries | 1,000–2,000 | 6 |
 | 8 | SHA-2 and the six SHA-2 sets | 3,000–6,000 | 6 |
 | 8a | `fips205` on the proved hashes, no hash assumption | 2,500 (done) | 8 |
-| 8b | SHA-NI SHA-256 on x86, with a proved model of the instructions | 3,000–6,000 | 8a |
+| 8b | SHA-NI SHA-256 on x86, with a proved model of the instructions | 700 (done) | 8a |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -651,6 +652,37 @@ portable.
 **Exit:** the SHA-2 theorems of 8a hold for the fork with the dispatch, with the intrinsic models
 named in the trusted base and tested against hardware.
 
+**Done, 2026-12-23.** What it found:
+
+- The fork (commit `2c0e0be`) vendors `libcrux-sha2` with a patch that adds `src/shani.rs` on
+  x86_64: the 64 rounds of a block with `SHA256RNDS2`, `SHA256MSG1` and `SHA256MSG2`, four rounds
+  and four schedule words per pass of a loop, with the state in Intel's `ABEF` and `CDGH` registers.
+  `sha256_update` calls it when `CPUID` reports SHA, SSSE3 and SSE4.1, and the portable compression,
+  now `sha256_update_portable`, otherwise. The code uses eight intrinsics; registers are filled and
+  read with `_mm_set_epi32` and `_mm_extract_epi32`, so no pointer reaches the translation. A Rust
+  test compares the two compressions on 10,000 random blocks.
+- Charon and Aeneas translate the module as it is. The intrinsics and the type `__m128i` stay
+  external; `TypesExternal.lean` makes the type a `BitVec 128`, and `FunsExternal.lean` maps each
+  intrinsic to its model in `Bridge/X86/Intrinsics.lean`, a transcription of Intel's pseudocode that
+  imports nothing. `shani::available`, which reads `CPUID` and caches the answer in an atomic, is
+  not translated: its answer is an opaque constant, so the proof of `sha256_update` is a case split,
+  and holds whichever compression the processor runs. A wrong answer could only make the program run
+  an instruction the processor lacks, which faults; it cannot change the bytes.
+- `tests/intrinsics` calls the eight intrinsics on the processor with pseudorandom operands, and
+  every immediate value, and `lake exe intrinsic_tests` checks the models against the results. CI
+  runs both (`scripts/check_intrinsics.sh`); here 1.6 million calls matched on an Intel Xeon. The
+  test fails on a processor without the extensions.
+- `Bridge/Sha2/ShaNiRounds.lean` proves, on the models alone, that `SHA256RNDS2` runs two rounds of
+  FIPS 180-4 and that the three schedule instructions compute the next four words;
+  `Bridge/Sha2/ShaNi.lean` proves that the translated loop runs the 64 rounds and that
+  `sha256_update` computes the model's block on both branches. The SHA-2 theorems of 8a carry over
+  unchanged.
+- Speed of the fork (SHA2-128f, SHA2-128s; key generation, signing, verification): 2.54, 50.5, 3.63
+  ms and 153, 1171, 1.31 ms with the portable code; 1.01, 24.2, 1.39 ms and 67, 525, 0.51 ms with
+  SHA-NI. RustCrypto's `sha2` took 0.53, 14.0, 0.73 ms and 33, 248, 0.25 ms. The remaining gap is not
+  yet measured; a likely cause is HACL\*'s streaming state, which every short hash sets up and pads.
+- The step is about 700 lines of Lean: 140 for the models, 470 for the proofs, and the tests.
+
 ### 9. LMS/HSS
 
 **Starts when** a public Assay model of LMS/HSS exists. Repeat the crate survey first: `hbs-lms` is the only crate found with
@@ -714,6 +746,8 @@ An end-to-end claim relies on all of the following.
 | Charon | MIR translated wrongly | § 7 |
 | Aeneas | A wrong functional translation. The method is proved on paper, the tool is not | § 7 |
 | Aeneas's Rust library models, and ours in `FunsExternal.lean` | A model that differs from Rust | Definitions only; review; differential tests |
+| The models of the x86 intrinsics (`Bridge/X86/Intrinsics.lean`) | A model that differs from the processor | Transcribed from Intel's pseudocode, importing nothing; compared with the processor on every CI run (`scripts/check_intrinsics.sh`) |
+| The check for the SHA extensions (`shani::available`, not translated) | A wrong answer | The proofs hold for either answer; a wrong `true` makes the processor fault on an instruction it lacks, without changing any bytes |
 | The copies of `libcrux-sha2` and `libcrux-sha3` in the fork | A copy that differs from the translated source | The fork's `vendor/README.md` says how to rebuild each copy from the published archive and the patch |
 | Source and output patches | A patch that changes behaviour | Kept small, reasoned, offered upstream; the crate's tests |
 | rustc from MIR down, LLVM, linker, CPU | Miscompilation | None here |

@@ -1,6 +1,6 @@
 module
 
-public import Bridge.Sha2.Compress256
+public import Bridge.Sha2.ShaNi
 import Mathlib.Tactic.IntervalCases
 
 /-!

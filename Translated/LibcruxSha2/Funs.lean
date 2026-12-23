@@ -478,10 +478,206 @@ def hacl.sha256_schedule
   (ws : Array Std.U32 16#usize) : Result (Array Std.U32 16#usize) := do
   hacl.sha256_schedule_loop { start := 0#u32, «end» := 16#u32 } ws
 
-/-- [libcrux_sha2::hacl::sha256_update]: loop body 0:
-    Source: 'src/hacl.rs', lines 316:4-321:5 -/
+/-- [libcrux_sha2::shani::words]:
+    Source: 'src/shani.rs', lines 53:0-55:1 -/
+def shani.words
+  (w3 : Std.U32) (w2 : Std.U32) (w1 : Std.U32) (w0 : Std.U32) :
+  Result core.core_arch.x86.__m128i
+  := do
+  let i ← lift (UScalar.hcast .I32 w3)
+  let i1 ← lift (UScalar.hcast .I32 w2)
+  let i2 ← lift (UScalar.hcast .I32 w1)
+  let i3 ← lift (UScalar.hcast .I32 w0)
+  core.core_arch.x86.sse2._mm_set_epi32 i i1 i2 i3
+
+/-- [libcrux_sha2::shani::compress]: loop body 0:
+    Source: 'src/shani.rs', lines 66:4-79:5 -/
 @[rust_loop_body]
-def hacl.sha256_update_loop0.body
+def shani.compress_loop.body
+  (iter : core.ops.range.Range Std.Usize) (abef : core.core_arch.x86.__m128i)
+  (cdgh : core.core_arch.x86.__m128i) (m0 : core.core_arch.x86.__m128i)
+  (m1 : core.core_arch.x86.__m128i) (m2 : core.core_arch.x86.__m128i)
+  (m3 : core.core_arch.x86.__m128i) :
+  Result (ControlFlow ((core.ops.range.Range Std.Usize) ×
+    core.core_arch.x86.__m128i × core.core_arch.x86.__m128i ×
+    core.core_arch.x86.__m128i × core.core_arch.x86.__m128i ×
+    core.core_arch.x86.__m128i × core.core_arch.x86.__m128i)
+    (core.core_arch.x86.__m128i × core.core_arch.x86.__m128i))
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (done (abef, cdgh))
+  | some j =>
+    let i ← lift (Std.Usize.wrapping_mul 4#usize j)
+    let i1 ← lift (Std.Usize.wrapping_add i 3#usize)
+    let i2 ← Array.index_usize hacl.k224_256 i1
+    let i3 ← lift (Std.Usize.wrapping_mul 4#usize j)
+    let i4 ← lift (Std.Usize.wrapping_add i3 2#usize)
+    let i5 ← Array.index_usize hacl.k224_256 i4
+    let i6 ← lift (Std.Usize.wrapping_mul 4#usize j)
+    let i7 ← lift (Std.Usize.wrapping_add i6 1#usize)
+    let i8 ← Array.index_usize hacl.k224_256 i7
+    let i9 ← lift (Std.Usize.wrapping_mul 4#usize j)
+    let i10 ← Array.index_usize hacl.k224_256 i9
+    let mi ← shani.words i2 i5 i8 i10
+    let wk ← core.core_arch.x86.sse2._mm_add_epi32 m0 mi
+    let cdgh1 ← core.core_arch.x86.sha._mm_sha256rnds2_epu32 cdgh abef wk
+    let mi1 ← core.core_arch.x86.sse2._mm_shuffle_epi32 14#i32 wk
+    let abef1 ← core.core_arch.x86.sha._mm_sha256rnds2_epu32 abef cdgh1 mi1
+    let mi2 ← core.core_arch.x86.sha._mm_sha256msg1_epu32 m0 m1
+    let mi3 ← core.core_arch.x86.ssse3._mm_alignr_epi8 4#i32 m3 m2
+    let mi4 ← core.core_arch.x86.sse2._mm_add_epi32 mi2 mi3
+    let next ← core.core_arch.x86.sha._mm_sha256msg2_epu32 mi4 m3
+    ok (cont (iter1, abef1, cdgh1, m1, m2, m3, next))
+
+/-- [libcrux_sha2::shani::compress]: loop 0:
+    Source: 'src/shani.rs', lines 66:4-79:5 -/
+@[rust_loop]
+def shani.compress_loop
+  (iter : core.ops.range.Range Std.Usize) (abef : core.core_arch.x86.__m128i)
+  (cdgh : core.core_arch.x86.__m128i) (m0 : core.core_arch.x86.__m128i)
+  (m1 : core.core_arch.x86.__m128i) (m2 : core.core_arch.x86.__m128i)
+  (m3 : core.core_arch.x86.__m128i) :
+  Result (core.core_arch.x86.__m128i × core.core_arch.x86.__m128i)
+  := do
+  loop
+    (fun (iter1, abef1, cdgh1, m01, m11, m21, m31) => shani.compress_loop.body
+      iter1 abef1 cdgh1 m01 m11 m21 m31)
+    (iter, abef, cdgh, m0, m1, m2, m3)
+
+/-- [libcrux_sha2::shani::compress]:
+    Source: 'src/shani.rs', lines 59:0-88:1 -/
+def shani.compress
+  (ws : Array Std.U32 16#usize) (hash : Slice Std.U32) :
+  Result (Slice Std.U32)
+  := do
+  let i ← Slice.index_usize hash 0#usize
+  let i1 ← Slice.index_usize hash 1#usize
+  let i2 ← Slice.index_usize hash 4#usize
+  let i3 ← Slice.index_usize hash 5#usize
+  let abef ← shani.words i i1 i2 i3
+  let i4 ← Slice.index_usize hash 2#usize
+  let i5 ← Slice.index_usize hash 3#usize
+  let i6 ← Slice.index_usize hash 6#usize
+  let i7 ← Slice.index_usize hash 7#usize
+  let cdgh ← shani.words i4 i5 i6 i7
+  let i8 ← Array.index_usize ws 3#usize
+  let i9 ← Array.index_usize ws 2#usize
+  let i10 ← Array.index_usize ws 1#usize
+  let i11 ← Array.index_usize ws 0#usize
+  let m0 ← shani.words i8 i9 i10 i11
+  let i12 ← Array.index_usize ws 7#usize
+  let i13 ← Array.index_usize ws 6#usize
+  let i14 ← Array.index_usize ws 5#usize
+  let i15 ← Array.index_usize ws 4#usize
+  let m1 ← shani.words i12 i13 i14 i15
+  let i16 ← Array.index_usize ws 11#usize
+  let i17 ← Array.index_usize ws 10#usize
+  let i18 ← Array.index_usize ws 9#usize
+  let i19 ← Array.index_usize ws 8#usize
+  let m2 ← shani.words i16 i17 i18 i19
+  let i20 ← Array.index_usize ws 15#usize
+  let i21 ← Array.index_usize ws 14#usize
+  let i22 ← Array.index_usize ws 13#usize
+  let i23 ← Array.index_usize ws 12#usize
+  let m3 ← shani.words i20 i21 i22 i23
+  let (abef1, cdgh1) ←
+    shani.compress_loop { start := 0#usize, «end» := 16#usize } abef cdgh m0
+      m1 m2 m3
+  let i24 ← Slice.index_usize hash 0#usize
+  let i25 ← core.core_arch.x86.sse41._mm_extract_epi32 3#i32 abef1
+  let i26 ← lift (IScalar.hcast .U32 i25)
+  let i27 ← lift (core.num.U32.wrapping_add i24 i26)
+  let hash1 ← Slice.update hash 0#usize i27
+  let i28 ← Slice.index_usize hash1 1#usize
+  let i29 ← core.core_arch.x86.sse41._mm_extract_epi32 2#i32 abef1
+  let i30 ← lift (IScalar.hcast .U32 i29)
+  let i31 ← lift (core.num.U32.wrapping_add i28 i30)
+  let hash2 ← Slice.update hash1 1#usize i31
+  let i32 ← Slice.index_usize hash2 2#usize
+  let i33 ← core.core_arch.x86.sse41._mm_extract_epi32 3#i32 cdgh1
+  let i34 ← lift (IScalar.hcast .U32 i33)
+  let i35 ← lift (core.num.U32.wrapping_add i32 i34)
+  let hash3 ← Slice.update hash2 2#usize i35
+  let i36 ← Slice.index_usize hash3 3#usize
+  let i37 ← core.core_arch.x86.sse41._mm_extract_epi32 2#i32 cdgh1
+  let i38 ← lift (IScalar.hcast .U32 i37)
+  let i39 ← lift (core.num.U32.wrapping_add i36 i38)
+  let hash4 ← Slice.update hash3 3#usize i39
+  let i40 ← Slice.index_usize hash4 4#usize
+  let i41 ← core.core_arch.x86.sse41._mm_extract_epi32 1#i32 abef1
+  let i42 ← lift (IScalar.hcast .U32 i41)
+  let i43 ← lift (core.num.U32.wrapping_add i40 i42)
+  let hash5 ← Slice.update hash4 4#usize i43
+  let i44 ← Slice.index_usize hash5 5#usize
+  let i45 ← core.core_arch.x86.sse41._mm_extract_epi32 0#i32 abef1
+  let i46 ← lift (IScalar.hcast .U32 i45)
+  let i47 ← lift (core.num.U32.wrapping_add i44 i46)
+  let hash6 ← Slice.update hash5 5#usize i47
+  let i48 ← Slice.index_usize hash6 6#usize
+  let i49 ← core.core_arch.x86.sse41._mm_extract_epi32 1#i32 cdgh1
+  let i50 ← lift (IScalar.hcast .U32 i49)
+  let i51 ← lift (core.num.U32.wrapping_add i48 i50)
+  let hash7 ← Slice.update hash6 6#usize i51
+  let i52 ← Slice.index_usize hash7 7#usize
+  let i53 ← core.core_arch.x86.sse41._mm_extract_epi32 0#i32 cdgh1
+  let i54 ← lift (IScalar.hcast .U32 i53)
+  let i55 ← lift (core.num.U32.wrapping_add i52 i54)
+  Slice.update hash7 7#usize i55
+
+/-- [libcrux_sha2::shani::sha256_update]: loop body 0:
+    Source: 'src/shani.rs', lines 93:4-95:5 -/
+@[rust_loop_body]
+def shani.sha256_update_loop.body
+  (b : Slice Std.U8) (iter : core.ops.range.Range Std.Usize)
+  (ws : Array Std.U32 16#usize) :
+  Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U32
+    16#usize)) (Array Std.U32 16#usize))
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (done ws)
+  | some i =>
+    let i1 ← lift (Std.Usize.wrapping_mul 4#usize i)
+    let s ←
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) b
+        { start := i1 }
+    let i2 ← libcrux_hacl_rs.lowstar.endianness.load32_be s
+    let a ← Array.update ws i i2
+    ok (cont (iter1, a))
+
+/-- [libcrux_sha2::shani::sha256_update]: loop 0:
+    Source: 'src/shani.rs', lines 93:4-95:5 -/
+@[rust_loop]
+def shani.sha256_update_loop
+  (iter : core.ops.range.Range Std.Usize) (b : Slice Std.U8)
+  (ws : Array Std.U32 16#usize) :
+  Result (Array Std.U32 16#usize)
+  := do
+  loop
+    (fun (iter1, ws1) => shani.sha256_update_loop.body b iter1 ws1)
+    (iter, ws)
+
+/-- [libcrux_sha2::shani::sha256_update]:
+    Source: 'src/shani.rs', lines 91:0-99:1 -/
+def shani.sha256_update
+  (b : Slice Std.U8) (hash : Slice Std.U32) : Result (Slice Std.U32) := do
+  let ws := Array.repeat 16#usize 0#u32
+  let ws1 ←
+    shani.sha256_update_loop { start := 0#usize, «end» := 16#usize } b ws
+  let hash1 ← shani.compress ws1 hash
+  let _ ←
+    Array.Insts.Libcrux_secretsZeroizationZeroize.zeroize
+      U32.Insts.Libcrux_secretsZeroizationZeroize ws1
+  ok hash1
+
+/-- [libcrux_sha2::hacl::sha256_update_portable]: loop body 0:
+    Source: 'src/hacl.rs', lines 328:4-333:5 -/
+@[rust_loop_body]
+def hacl.sha256_update_portable_loop0.body
   (iter : core.ops.range.Range Std.U32) (hash : Slice Std.U32)
   (ws : Array Std.U32 16#usize) :
   Result (ControlFlow ((core.ops.range.Range Std.U32) × (Slice Std.U32) ×
@@ -498,22 +694,23 @@ def hacl.sha256_update_loop0.body
          ok (cont (iter1, hash1, ws1))
     else ok (cont (iter1, hash1, ws))
 
-/-- [libcrux_sha2::hacl::sha256_update]: loop 0:
-    Source: 'src/hacl.rs', lines 316:4-321:5 -/
+/-- [libcrux_sha2::hacl::sha256_update_portable]: loop 0:
+    Source: 'src/hacl.rs', lines 328:4-333:5 -/
 @[rust_loop]
-def hacl.sha256_update_loop0
+def hacl.sha256_update_portable_loop0
   (iter : core.ops.range.Range Std.U32) (hash : Slice Std.U32)
   (ws : Array Std.U32 16#usize) :
   Result ((Slice Std.U32) × (Array Std.U32 16#usize))
   := do
   loop
-    (fun (iter1, hash1, ws1) => hacl.sha256_update_loop0.body iter1 hash1 ws1)
+    (fun (iter1, hash1, ws1) => hacl.sha256_update_portable_loop0.body iter1
+      hash1 ws1)
     (iter, hash, ws)
 
-/-- [libcrux_sha2::hacl::sha256_update]: loop body 1:
-    Source: 'src/hacl.rs', lines 322:4-326:5 -/
+/-- [libcrux_sha2::hacl::sha256_update_portable]: loop body 1:
+    Source: 'src/hacl.rs', lines 334:4-338:5 -/
 @[rust_loop_body]
-def hacl.sha256_update_loop1.body
+def hacl.sha256_update_portable_loop1.body
   (hash_old : Array Std.U32 8#usize) (iter : core.ops.range.Range Std.U32)
   (hash : Slice Std.U32) :
   Result (ControlFlow ((core.ops.range.Range Std.U32) × (Slice Std.U32))
@@ -536,21 +733,22 @@ def hacl.sha256_update_loop1.body
     let s3 := split_at_mut_back (s, s2)
     ok (cont (iter1, s3))
 
-/-- [libcrux_sha2::hacl::sha256_update]: loop 1:
-    Source: 'src/hacl.rs', lines 322:4-326:5 -/
+/-- [libcrux_sha2::hacl::sha256_update_portable]: loop 1:
+    Source: 'src/hacl.rs', lines 334:4-338:5 -/
 @[rust_loop]
-def hacl.sha256_update_loop1
+def hacl.sha256_update_portable_loop1
   (iter : core.ops.range.Range Std.U32) (hash : Slice Std.U32)
   (hash_old : Array Std.U32 8#usize) :
   Result (Slice Std.U32)
   := do
   loop
-    (fun (iter1, hash1) => hacl.sha256_update_loop1.body hash_old iter1 hash1)
+    (fun (iter1, hash1) => hacl.sha256_update_portable_loop1.body hash_old
+      iter1 hash1)
     (iter, hash)
 
-/-- [libcrux_sha2::hacl::sha256_update]:
-    Source: 'src/hacl.rs', lines 279:0-329:1 -/
-def hacl.sha256_update
+/-- [libcrux_sha2::hacl::sha256_update_portable]:
+    Source: 'src/hacl.rs', lines 291:0-341:1 -/
+def hacl.sha256_update_portable
   (b : Slice Std.U8) (hash : Slice Std.U32) : Result (Slice Std.U32) := do
   let hash_old := Array.repeat 8#usize 0#u32
   let ws := Array.repeat 16#usize 0#u32
@@ -660,10 +858,11 @@ def hacl.sha256_update
   let a ← Array.update ws15 15#usize u14
   let hash_old1 := index_mut_back s2
   let (hash1, ws16) ←
-    hacl.sha256_update_loop0 { start := 0#u32, «end» := 4#u32 } hash a
+    hacl.sha256_update_portable_loop0 { start := 0#u32, «end» := 4#u32 } hash
+      a
   let hash2 ←
-    hacl.sha256_update_loop1 { start := 0#u32, «end» := 8#u32 } hash1
-      hash_old1
+    hacl.sha256_update_portable_loop1 { start := 0#u32, «end» := 8#u32 }
+      hash1 hash_old1
   let _ ←
     Array.Insts.Libcrux_secretsZeroizationZeroize.zeroize
       U32.Insts.Libcrux_secretsZeroizationZeroize hash_old1
@@ -672,8 +871,17 @@ def hacl.sha256_update
       U32.Insts.Libcrux_secretsZeroizationZeroize ws16
   ok hash2
 
+/-- [libcrux_sha2::hacl::sha256_update]:
+    Source: 'src/hacl.rs', lines 281:0-288:1 -/
+def hacl.sha256_update
+  (b : Slice Std.U8) (hash : Slice Std.U32) : Result (Slice Std.U32) := do
+  let b1 ← shani.available
+  if b1
+  then shani.sha256_update b hash
+  else hacl.sha256_update_portable b hash
+
 /-- [libcrux_sha2::hacl::sha256_update_nblocks]: loop body 0:
-    Source: 'src/hacl.rs', lines 333:4-337:5
+    Source: 'src/hacl.rs', lines 345:4-349:5
     Visibility: public -/
 @[rust_loop_body]
 def hacl.sha256_update_nblocks_loop.body
@@ -694,7 +902,7 @@ def hacl.sha256_update_nblocks_loop.body
     ok (cont (iter1, st1))
 
 /-- [libcrux_sha2::hacl::sha256_update_nblocks]: loop 0:
-    Source: 'src/hacl.rs', lines 333:4-337:5
+    Source: 'src/hacl.rs', lines 345:4-349:5
     Visibility: public -/
 @[rust_loop]
 def hacl.sha256_update_nblocks_loop
@@ -707,7 +915,7 @@ def hacl.sha256_update_nblocks_loop
     (iter, st)
 
 /-- [libcrux_sha2::hacl::sha256_update_nblocks]:
-    Source: 'src/hacl.rs', lines 331:0-338:1
+    Source: 'src/hacl.rs', lines 343:0-350:1
     Visibility: public -/
 def hacl.sha256_update_nblocks
   (len : Std.U32) (b : Slice Std.U8) (st : Slice Std.U32) :
@@ -717,7 +925,7 @@ def hacl.sha256_update_nblocks
   hacl.sha256_update_nblocks_loop { start := 0#u32, «end» := blocks } b st
 
 /-- [libcrux_sha2::hacl::sha256_update_last]:
-    Source: 'src/hacl.rs', lines 340:0-369:1
+    Source: 'src/hacl.rs', lines 352:0-381:1
     Visibility: public -/
 def hacl.sha256_update_last
   (totlen : Std.U64) (len : Std.U32) (b : Slice Std.U8) (hash : Slice Std.U32)
@@ -778,7 +986,7 @@ def hacl.sha256_update_last
   ok hash2
 
 /-- [libcrux_sha2::hacl::sha256_finish]: loop body 0:
-    Source: 'src/hacl.rs', lines 373:4-376:11
+    Source: 'src/hacl.rs', lines 385:4-388:11
     Visibility: public -/
 @[rust_loop_body]
 def hacl.sha256_finish_loop.body
@@ -805,7 +1013,7 @@ def hacl.sha256_finish_loop.body
     ok (cont (iter1, hbuf1))
 
 /-- [libcrux_sha2::hacl::sha256_finish]: loop 0:
-    Source: 'src/hacl.rs', lines 373:4-376:11
+    Source: 'src/hacl.rs', lines 385:4-388:11
     Visibility: public -/
 @[rust_loop]
 def hacl.sha256_finish_loop
@@ -818,7 +1026,7 @@ def hacl.sha256_finish_loop
     (iter, hbuf)
 
 /-- [libcrux_sha2::hacl::sha256_finish]:
-    Source: 'src/hacl.rs', lines 371:0-379:1
+    Source: 'src/hacl.rs', lines 383:0-391:1
     Visibility: public -/
 def hacl.sha256_finish
   (st : Slice Std.U32) (h : Slice Std.U8) : Result (Slice Std.U8) := do
@@ -843,7 +1051,7 @@ def hacl.sha256_finish
   ok (index_mut_back s3)
 
 /-- [libcrux_sha2::hacl::sha224_init]: loop body 0:
-    Source: 'src/hacl.rs', lines 383:4-387:5 -/
+    Source: 'src/hacl.rs', lines 395:4-399:5 -/
 @[rust_loop_body]
 def hacl.sha224_init_loop.body
   (iter : core.ops.range.Range Std.U32) (hash : Slice Std.U32) :
@@ -865,7 +1073,7 @@ def hacl.sha224_init_loop.body
     ok (cont (iter1, s3))
 
 /-- [libcrux_sha2::hacl::sha224_init]: loop 0:
-    Source: 'src/hacl.rs', lines 383:4-387:5 -/
+    Source: 'src/hacl.rs', lines 395:4-399:5 -/
 @[rust_loop]
 def hacl.sha224_init_loop
   (iter : core.ops.range.Range Std.U32) (hash : Slice Std.U32) :
@@ -876,13 +1084,13 @@ def hacl.sha224_init_loop
     (iter, hash)
 
 /-- [libcrux_sha2::hacl::sha224_init]:
-    Source: 'src/hacl.rs', lines 382:0-388:1 -/
+    Source: 'src/hacl.rs', lines 394:0-400:1 -/
 @[reducible]
 def hacl.sha224_init (hash : Slice Std.U32) : Result (Slice Std.U32) := do
   hacl.sha224_init_loop { start := 0#u32, «end» := 8#u32 } hash
 
 /-- [libcrux_sha2::hacl::sha224_update_nblocks]:
-    Source: 'src/hacl.rs', lines 391:0-393:1 -/
+    Source: 'src/hacl.rs', lines 403:0-405:1 -/
 def hacl.sha224_update_nblocks
   (len : Std.U32) (b : Slice Std.U8) (st : Slice Std.U32) :
   Result (Slice Std.U32)
@@ -890,7 +1098,7 @@ def hacl.sha224_update_nblocks
   hacl.sha256_update_nblocks len b st
 
 /-- [libcrux_sha2::hacl::sha224_update_last]:
-    Source: 'src/hacl.rs', lines 395:0-397:1 -/
+    Source: 'src/hacl.rs', lines 407:0-409:1 -/
 def hacl.sha224_update_last
   (totlen : Std.U64) (len : Std.U32) (b : Slice Std.U8) (st : Slice Std.U32) :
   Result (Slice Std.U32)
@@ -898,7 +1106,7 @@ def hacl.sha224_update_last
   hacl.sha256_update_last totlen len b st
 
 /-- [libcrux_sha2::hacl::sha224_finish]: loop body 0:
-    Source: 'src/hacl.rs', lines 402:4-405:11 -/
+    Source: 'src/hacl.rs', lines 414:4-417:11 -/
 @[rust_loop_body]
 def hacl.sha224_finish_loop.body
   (st : Slice Std.U32) (iter : core.ops.range.Range Std.U32)
@@ -924,7 +1132,7 @@ def hacl.sha224_finish_loop.body
     ok (cont (iter1, hbuf1))
 
 /-- [libcrux_sha2::hacl::sha224_finish]: loop 0:
-    Source: 'src/hacl.rs', lines 402:4-405:11 -/
+    Source: 'src/hacl.rs', lines 414:4-417:11 -/
 @[rust_loop]
 def hacl.sha224_finish_loop
   (iter : core.ops.range.Range Std.U32) (st : Slice Std.U32)
@@ -936,7 +1144,7 @@ def hacl.sha224_finish_loop
     (iter, hbuf)
 
 /-- [libcrux_sha2::hacl::sha224_finish]:
-    Source: 'src/hacl.rs', lines 400:0-408:1 -/
+    Source: 'src/hacl.rs', lines 412:0-420:1 -/
 def hacl.sha224_finish
   (st : Slice Std.U32) (h : Slice Std.U8) : Result (Slice Std.U8) := do
   let hbuf := Array.repeat 32#usize 0#u8
@@ -960,7 +1168,7 @@ def hacl.sha224_finish
   ok (index_mut_back s3)
 
 /-- [libcrux_sha2::hacl::sha512_init]: loop body 0:
-    Source: 'src/hacl.rs', lines 411:4-415:5
+    Source: 'src/hacl.rs', lines 423:4-427:5
     Visibility: public -/
 @[rust_loop_body]
 def hacl.sha512_init_loop.body
@@ -983,7 +1191,7 @@ def hacl.sha512_init_loop.body
     ok (cont (iter1, s3))
 
 /-- [libcrux_sha2::hacl::sha512_init]: loop 0:
-    Source: 'src/hacl.rs', lines 411:4-415:5
+    Source: 'src/hacl.rs', lines 423:4-427:5
     Visibility: public -/
 @[rust_loop]
 def hacl.sha512_init_loop
@@ -995,14 +1203,14 @@ def hacl.sha512_init_loop
     (iter, hash)
 
 /-- [libcrux_sha2::hacl::sha512_init]:
-    Source: 'src/hacl.rs', lines 410:0-416:1
+    Source: 'src/hacl.rs', lines 422:0-428:1
     Visibility: public -/
 @[reducible]
 def hacl.sha512_init (hash : Slice Std.U64) : Result (Slice Std.U64) := do
   hacl.sha512_init_loop { start := 0#u32, «end» := 8#u32 } hash
 
 /-- [libcrux_sha2::hacl::sha512_rounds]: loop body 0:
-    Source: 'src/hacl.rs', lines 420:4-462:5 -/
+    Source: 'src/hacl.rs', lines 432:4-474:5 -/
 @[rust_loop_body]
 def hacl.sha512_rounds_loop.body
   (ws : Array Std.U64 16#usize) (i : Std.U32)
@@ -1078,7 +1286,7 @@ def hacl.sha512_rounds_loop.body
     ok (cont (iter1, s))
 
 /-- [libcrux_sha2::hacl::sha512_rounds]: loop 0:
-    Source: 'src/hacl.rs', lines 420:4-462:5 -/
+    Source: 'src/hacl.rs', lines 432:4-474:5 -/
 @[rust_loop]
 def hacl.sha512_rounds_loop
   (iter : core.ops.range.Range Std.U32) (hash : Slice Std.U64)
@@ -1090,7 +1298,7 @@ def hacl.sha512_rounds_loop
     (iter, hash)
 
 /-- [libcrux_sha2::hacl::sha512_rounds]:
-    Source: 'src/hacl.rs', lines 419:0-463:1 -/
+    Source: 'src/hacl.rs', lines 431:0-475:1 -/
 @[reducible]
 def hacl.sha512_rounds
   (hash : Slice Std.U64) (ws : Array Std.U64 16#usize) (i : Std.U32) :
@@ -1099,7 +1307,7 @@ def hacl.sha512_rounds
   hacl.sha512_rounds_loop { start := 0#u32, «end» := 16#u32 } hash ws i
 
 /-- [libcrux_sha2::hacl::sha512_schedule]: loop body 0:
-    Source: 'src/hacl.rs', lines 467:4-477:5 -/
+    Source: 'src/hacl.rs', lines 479:4-489:5 -/
 @[rust_loop_body]
 def hacl.sha512_schedule_loop.body
   (iter : core.ops.range.Range Std.U32) (ws : Array Std.U64 16#usize) :
@@ -1151,7 +1359,7 @@ def hacl.sha512_schedule_loop.body
     ok (cont (iter1, a))
 
 /-- [libcrux_sha2::hacl::sha512_schedule]: loop 0:
-    Source: 'src/hacl.rs', lines 467:4-477:5 -/
+    Source: 'src/hacl.rs', lines 479:4-489:5 -/
 @[rust_loop]
 def hacl.sha512_schedule_loop
   (iter : core.ops.range.Range Std.U32) (ws : Array Std.U64 16#usize) :
@@ -1162,14 +1370,14 @@ def hacl.sha512_schedule_loop
     (iter, ws)
 
 /-- [libcrux_sha2::hacl::sha512_schedule]:
-    Source: 'src/hacl.rs', lines 466:0-478:1 -/
+    Source: 'src/hacl.rs', lines 478:0-490:1 -/
 @[reducible]
 def hacl.sha512_schedule
   (ws : Array Std.U64 16#usize) : Result (Array Std.U64 16#usize) := do
   hacl.sha512_schedule_loop { start := 0#u32, «end» := 16#u32 } ws
 
 /-- [libcrux_sha2::hacl::sha512_update]: loop body 0:
-    Source: 'src/hacl.rs', lines 518:4-523:5 -/
+    Source: 'src/hacl.rs', lines 530:4-535:5 -/
 @[rust_loop_body]
 def hacl.sha512_update_loop0.body
   (iter : core.ops.range.Range Std.U32) (hash : Slice Std.U64)
@@ -1189,7 +1397,7 @@ def hacl.sha512_update_loop0.body
     else ok (cont (iter1, hash1, ws))
 
 /-- [libcrux_sha2::hacl::sha512_update]: loop 0:
-    Source: 'src/hacl.rs', lines 518:4-523:5 -/
+    Source: 'src/hacl.rs', lines 530:4-535:5 -/
 @[rust_loop]
 def hacl.sha512_update_loop0
   (iter : core.ops.range.Range Std.U32) (hash : Slice Std.U64)
@@ -1201,7 +1409,7 @@ def hacl.sha512_update_loop0
     (iter, hash, ws)
 
 /-- [libcrux_sha2::hacl::sha512_update]: loop body 1:
-    Source: 'src/hacl.rs', lines 524:4-528:5 -/
+    Source: 'src/hacl.rs', lines 536:4-540:5 -/
 @[rust_loop_body]
 def hacl.sha512_update_loop1.body
   (hash_old : Array Std.U64 8#usize) (iter : core.ops.range.Range Std.U32)
@@ -1227,7 +1435,7 @@ def hacl.sha512_update_loop1.body
     ok (cont (iter1, s3))
 
 /-- [libcrux_sha2::hacl::sha512_update]: loop 1:
-    Source: 'src/hacl.rs', lines 524:4-528:5 -/
+    Source: 'src/hacl.rs', lines 536:4-540:5 -/
 @[rust_loop]
 def hacl.sha512_update_loop1
   (iter : core.ops.range.Range Std.U32) (hash : Slice Std.U64)
@@ -1239,7 +1447,7 @@ def hacl.sha512_update_loop1
     (iter, hash)
 
 /-- [libcrux_sha2::hacl::sha512_update]:
-    Source: 'src/hacl.rs', lines 481:0-531:1 -/
+    Source: 'src/hacl.rs', lines 493:0-543:1 -/
 def hacl.sha512_update
   (b : Slice Std.U8) (hash : Slice Std.U64) : Result (Slice Std.U64) := do
   let hash_old := Array.repeat 8#usize 0#u64
@@ -1363,7 +1571,7 @@ def hacl.sha512_update
   ok hash2
 
 /-- [libcrux_sha2::hacl::sha512_update_nblocks]: loop body 0:
-    Source: 'src/hacl.rs', lines 535:4-539:5
+    Source: 'src/hacl.rs', lines 547:4-551:5
     Visibility: public -/
 @[rust_loop_body]
 def hacl.sha512_update_nblocks_loop.body
@@ -1384,7 +1592,7 @@ def hacl.sha512_update_nblocks_loop.body
     ok (cont (iter1, st1))
 
 /-- [libcrux_sha2::hacl::sha512_update_nblocks]: loop 0:
-    Source: 'src/hacl.rs', lines 535:4-539:5
+    Source: 'src/hacl.rs', lines 547:4-551:5
     Visibility: public -/
 @[rust_loop]
 def hacl.sha512_update_nblocks_loop
@@ -1397,7 +1605,7 @@ def hacl.sha512_update_nblocks_loop
     (iter, st)
 
 /-- [libcrux_sha2::hacl::sha512_update_nblocks]:
-    Source: 'src/hacl.rs', lines 533:0-540:1
+    Source: 'src/hacl.rs', lines 545:0-552:1
     Visibility: public -/
 def hacl.sha512_update_nblocks
   (len : Std.U32) (b : Slice Std.U8) (st : Slice Std.U64) :
@@ -1407,7 +1615,7 @@ def hacl.sha512_update_nblocks
   hacl.sha512_update_nblocks_loop { start := 0#u32, «end» := blocks } b st
 
 /-- [libcrux_sha2::hacl::sha512_update_last]:
-    Source: 'src/hacl.rs', lines 542:0-571:1
+    Source: 'src/hacl.rs', lines 554:0-583:1
     Visibility: public -/
 def hacl.sha512_update_last
   (totlen : Std.U128) (len : Std.U32) (b : Slice Std.U8) (hash : Slice Std.U64)
@@ -1468,7 +1676,7 @@ def hacl.sha512_update_last
   ok hash2
 
 /-- [libcrux_sha2::hacl::sha512_finish]: loop body 0:
-    Source: 'src/hacl.rs', lines 575:4-578:11
+    Source: 'src/hacl.rs', lines 587:4-590:11
     Visibility: public -/
 @[rust_loop_body]
 def hacl.sha512_finish_loop.body
@@ -1495,7 +1703,7 @@ def hacl.sha512_finish_loop.body
     ok (cont (iter1, hbuf1))
 
 /-- [libcrux_sha2::hacl::sha512_finish]: loop 0:
-    Source: 'src/hacl.rs', lines 575:4-578:11
+    Source: 'src/hacl.rs', lines 587:4-590:11
     Visibility: public -/
 @[rust_loop]
 def hacl.sha512_finish_loop
@@ -1508,7 +1716,7 @@ def hacl.sha512_finish_loop
     (iter, hbuf)
 
 /-- [libcrux_sha2::hacl::sha512_finish]:
-    Source: 'src/hacl.rs', lines 573:0-581:1
+    Source: 'src/hacl.rs', lines 585:0-593:1
     Visibility: public -/
 def hacl.sha512_finish
   (st : Slice Std.U64) (h : Slice Std.U8) : Result (Slice Std.U8) := do
@@ -1533,7 +1741,7 @@ def hacl.sha512_finish
   ok (index_mut_back s3)
 
 /-- [libcrux_sha2::hacl::sha384_init]: loop body 0:
-    Source: 'src/hacl.rs', lines 584:4-588:5
+    Source: 'src/hacl.rs', lines 596:4-600:5
     Visibility: public -/
 @[rust_loop_body]
 def hacl.sha384_init_loop.body
@@ -1556,7 +1764,7 @@ def hacl.sha384_init_loop.body
     ok (cont (iter1, s3))
 
 /-- [libcrux_sha2::hacl::sha384_init]: loop 0:
-    Source: 'src/hacl.rs', lines 584:4-588:5
+    Source: 'src/hacl.rs', lines 596:4-600:5
     Visibility: public -/
 @[rust_loop]
 def hacl.sha384_init_loop
@@ -1568,14 +1776,14 @@ def hacl.sha384_init_loop
     (iter, hash)
 
 /-- [libcrux_sha2::hacl::sha384_init]:
-    Source: 'src/hacl.rs', lines 583:0-589:1
+    Source: 'src/hacl.rs', lines 595:0-601:1
     Visibility: public -/
 @[reducible]
 def hacl.sha384_init (hash : Slice Std.U64) : Result (Slice Std.U64) := do
   hacl.sha384_init_loop { start := 0#u32, «end» := 8#u32 } hash
 
 /-- [libcrux_sha2::hacl::sha384_update_nblocks]:
-    Source: 'src/hacl.rs', lines 591:0-593:1
+    Source: 'src/hacl.rs', lines 603:0-605:1
     Visibility: public -/
 def hacl.sha384_update_nblocks
   (len : Std.U32) (b : Slice Std.U8) (st : Slice Std.U64) :
@@ -1584,7 +1792,7 @@ def hacl.sha384_update_nblocks
   hacl.sha512_update_nblocks len b st
 
 /-- [libcrux_sha2::hacl::sha384_update_last]:
-    Source: 'src/hacl.rs', lines 595:0-597:1
+    Source: 'src/hacl.rs', lines 607:0-609:1
     Visibility: public -/
 def hacl.sha384_update_last
   (totlen : Std.U128) (len : Std.U32) (b : Slice Std.U8) (st : Slice Std.U64) :
@@ -1593,7 +1801,7 @@ def hacl.sha384_update_last
   hacl.sha512_update_last totlen len b st
 
 /-- [libcrux_sha2::hacl::sha384_finish]: loop body 0:
-    Source: 'src/hacl.rs', lines 601:4-604:11
+    Source: 'src/hacl.rs', lines 613:4-616:11
     Visibility: public -/
 @[rust_loop_body]
 def hacl.sha384_finish_loop.body
@@ -1620,7 +1828,7 @@ def hacl.sha384_finish_loop.body
     ok (cont (iter1, hbuf1))
 
 /-- [libcrux_sha2::hacl::sha384_finish]: loop 0:
-    Source: 'src/hacl.rs', lines 601:4-604:11
+    Source: 'src/hacl.rs', lines 613:4-616:11
     Visibility: public -/
 @[rust_loop]
 def hacl.sha384_finish_loop
@@ -1633,7 +1841,7 @@ def hacl.sha384_finish_loop
     (iter, hbuf)
 
 /-- [libcrux_sha2::hacl::sha384_finish]:
-    Source: 'src/hacl.rs', lines 599:0-607:1
+    Source: 'src/hacl.rs', lines 611:0-619:1
     Visibility: public -/
 def hacl.sha384_finish
   (st : Slice Std.U64) (h : Slice Std.U8) : Result (Slice Std.U8) := do
@@ -1658,7 +1866,7 @@ def hacl.sha384_finish
   ok (index_mut_back s3)
 
 /-- [libcrux_sha2::hacl::malloc_256]:
-    Source: 'src/hacl.rs', lines 621:0-631:1
+    Source: 'src/hacl.rs', lines 633:0-643:1
     Visibility: public -/
 def hacl.malloc_256 : Result libcrux_hacl_rs.streaming_types.state_32 := do
   let buf := Array.repeat 64#usize 0#u8
@@ -1670,7 +1878,7 @@ def hacl.malloc_256 : Result libcrux_hacl_rs.streaming_types.state_32 := do
   ok { block_state := block_state1, buf, total_len := i }
 
 /-- [libcrux_sha2::hacl::copy_256]:
-    Source: 'src/hacl.rs', lines 639:0-653:1
+    Source: 'src/hacl.rs', lines 651:0-665:1
     Visibility: public -/
 def hacl.copy_256
   (state : libcrux_hacl_rs.streaming_types.state_32) :
@@ -1701,7 +1909,7 @@ def hacl.copy_256
   ok { state with block_state := block_state1, buf := buf1 }
 
 /-- [libcrux_sha2::hacl::reset_256]:
-    Source: 'src/hacl.rs', lines 658:0-663:1
+    Source: 'src/hacl.rs', lines 670:0-675:1
     Visibility: public -/
 def hacl.reset_256
   (state : libcrux_hacl_rs.streaming_types.state_32) :
@@ -1715,7 +1923,7 @@ def hacl.reset_256
   ok { state with block_state := a, total_len }
 
 /-- [libcrux_sha2::hacl::update_224_256]:
-    Source: 'src/hacl.rs', lines 666:0-780:1 -/
+    Source: 'src/hacl.rs', lines 678:0-792:1 -/
 def hacl.update_224_256
   (state : libcrux_hacl_rs.streaming_types.state_32) (chunk : Slice Std.U8)
   (chunk_len : Std.U32) :
@@ -1994,7 +2202,7 @@ def hacl.update_224_256
           { block_state := a1, buf := a2, total_len := i28 })
 
 /-- [libcrux_sha2::hacl::update_256]:
-    Source: 'src/hacl.rs', lines 789:0-795:1
+    Source: 'src/hacl.rs', lines 801:0-807:1
     Visibility: public -/
 def hacl.update_256
   (state : libcrux_hacl_rs.streaming_types.state_32) (input : Slice Std.U8)
@@ -2005,7 +2213,7 @@ def hacl.update_256
   hacl.update_224_256 state input input_len
 
 /-- [libcrux_sha2::hacl::digest_256]:
-    Source: 'src/hacl.rs', lines 803:0-832:1
+    Source: 'src/hacl.rs', lines 815:0-844:1
     Visibility: public -/
 def hacl.digest_256
   (state : libcrux_hacl_rs.streaming_types.state_32) (output : Slice Std.U8) :
@@ -2074,7 +2282,7 @@ def hacl.digest_256
   ok output1
 
 /-- [libcrux_sha2::hacl::hash_256]:
-    Source: 'src/hacl.rs', lines 837:0-851:1
+    Source: 'src/hacl.rs', lines 849:0-863:1
     Visibility: public -/
 def hacl.hash_256
   (output : Slice Std.U8) (input : Slice Std.U8) (input_len : Std.U32) :
@@ -2103,7 +2311,7 @@ def hacl.hash_256
   ok output1
 
 /-- [libcrux_sha2::hacl::malloc_224]:
-    Source: 'src/hacl.rs', lines 853:0-863:1
+    Source: 'src/hacl.rs', lines 865:0-875:1
     Visibility: public -/
 def hacl.malloc_224 : Result libcrux_hacl_rs.streaming_types.state_32 := do
   let buf := Array.repeat 64#usize 0#u8
@@ -2115,7 +2323,7 @@ def hacl.malloc_224 : Result libcrux_hacl_rs.streaming_types.state_32 := do
   ok { block_state := block_state1, buf, total_len := i }
 
 /-- [libcrux_sha2::hacl::reset_224]:
-    Source: 'src/hacl.rs', lines 865:0-870:1
+    Source: 'src/hacl.rs', lines 877:0-882:1
     Visibility: public -/
 def hacl.reset_224
   (state : libcrux_hacl_rs.streaming_types.state_32) :
@@ -2129,7 +2337,7 @@ def hacl.reset_224
   ok { state with block_state := a, total_len }
 
 /-- [libcrux_sha2::hacl::update_224]:
-    Source: 'src/hacl.rs', lines 872:0-878:1
+    Source: 'src/hacl.rs', lines 884:0-890:1
     Visibility: public -/
 def hacl.update_224
   (state : libcrux_hacl_rs.streaming_types.state_32) (input : Slice Std.U8)
@@ -2140,7 +2348,7 @@ def hacl.update_224
   hacl.update_224_256 state input input_len
 
 /-- [libcrux_sha2::hacl::digest_224]:
-    Source: 'src/hacl.rs', lines 885:0-914:1
+    Source: 'src/hacl.rs', lines 897:0-926:1
     Visibility: public -/
 def hacl.digest_224
   (state : libcrux_hacl_rs.streaming_types.state_32) (output : Slice Std.U8) :
@@ -2209,7 +2417,7 @@ def hacl.digest_224
   ok output1
 
 /-- [libcrux_sha2::hacl::hash_224]:
-    Source: 'src/hacl.rs', lines 919:0-933:1
+    Source: 'src/hacl.rs', lines 931:0-945:1
     Visibility: public -/
 def hacl.hash_224
   (output : Slice Std.U8) (input : Slice Std.U8) (input_len : Std.U32) :
@@ -2238,7 +2446,7 @@ def hacl.hash_224
   ok output1
 
 /-- [libcrux_sha2::hacl::malloc_512]:
-    Source: 'src/hacl.rs', lines 935:0-945:1
+    Source: 'src/hacl.rs', lines 947:0-957:1
     Visibility: public -/
 def hacl.malloc_512 : Result libcrux_hacl_rs.streaming_types.state_64 := do
   let buf := Array.repeat 128#usize 0#u8
@@ -2250,7 +2458,7 @@ def hacl.malloc_512 : Result libcrux_hacl_rs.streaming_types.state_64 := do
   ok { block_state := block_state1, buf, total_len := i }
 
 /-- [libcrux_sha2::hacl::copy_512]:
-    Source: 'src/hacl.rs', lines 953:0-967:1
+    Source: 'src/hacl.rs', lines 965:0-979:1
     Visibility: public -/
 def hacl.copy_512
   (state : libcrux_hacl_rs.streaming_types.state_64) :
@@ -2281,7 +2489,7 @@ def hacl.copy_512
   ok { state with block_state := block_state1, buf := buf1 }
 
 /-- [libcrux_sha2::hacl::reset_512]:
-    Source: 'src/hacl.rs', lines 969:0-974:1
+    Source: 'src/hacl.rs', lines 981:0-986:1
     Visibility: public -/
 def hacl.reset_512
   (state : libcrux_hacl_rs.streaming_types.state_64) :
@@ -2295,7 +2503,7 @@ def hacl.reset_512
   ok { state with block_state := a, total_len }
 
 /-- [libcrux_sha2::hacl::update_384_512]:
-    Source: 'src/hacl.rs', lines 977:0-1091:1 -/
+    Source: 'src/hacl.rs', lines 989:0-1103:1 -/
 def hacl.update_384_512
   (state : libcrux_hacl_rs.streaming_types.state_64) (chunk : Slice Std.U8)
   (chunk_len : Std.U32) :
@@ -2574,7 +2782,7 @@ def hacl.update_384_512
           { block_state := a1, buf := a2, total_len := i28 })
 
 /-- [libcrux_sha2::hacl::update_512]:
-    Source: 'src/hacl.rs', lines 1100:0-1106:1
+    Source: 'src/hacl.rs', lines 1112:0-1118:1
     Visibility: public -/
 def hacl.update_512
   (state : libcrux_hacl_rs.streaming_types.state_64) (input : Slice Std.U8)
@@ -2585,7 +2793,7 @@ def hacl.update_512
   hacl.update_384_512 state input input_len
 
 /-- [libcrux_sha2::hacl::digest_512]:
-    Source: 'src/hacl.rs', lines 1114:0-1146:1
+    Source: 'src/hacl.rs', lines 1126:0-1158:1
     Visibility: public -/
 def hacl.digest_512
   (state : libcrux_hacl_rs.streaming_types.state_64) (output : Slice Std.U8) :
@@ -2656,7 +2864,7 @@ def hacl.digest_512
   ok output1
 
 /-- [libcrux_sha2::hacl::hash_512]:
-    Source: 'src/hacl.rs', lines 1151:0-1165:1
+    Source: 'src/hacl.rs', lines 1163:0-1177:1
     Visibility: public -/
 def hacl.hash_512
   (output : Slice Std.U8) (input : Slice Std.U8) (input_len : Std.U32) :
@@ -2686,7 +2894,7 @@ def hacl.hash_512
   ok output1
 
 /-- [libcrux_sha2::hacl::malloc_384]:
-    Source: 'src/hacl.rs', lines 1167:0-1177:1
+    Source: 'src/hacl.rs', lines 1179:0-1189:1
     Visibility: public -/
 def hacl.malloc_384 : Result libcrux_hacl_rs.streaming_types.state_64 := do
   let buf := Array.repeat 128#usize 0#u8
@@ -2698,7 +2906,7 @@ def hacl.malloc_384 : Result libcrux_hacl_rs.streaming_types.state_64 := do
   ok { block_state := block_state1, buf, total_len := i }
 
 /-- [libcrux_sha2::hacl::reset_384]:
-    Source: 'src/hacl.rs', lines 1179:0-1184:1
+    Source: 'src/hacl.rs', lines 1191:0-1196:1
     Visibility: public -/
 def hacl.reset_384
   (state : libcrux_hacl_rs.streaming_types.state_64) :
@@ -2712,7 +2920,7 @@ def hacl.reset_384
   ok { state with block_state := a, total_len }
 
 /-- [libcrux_sha2::hacl::update_384]:
-    Source: 'src/hacl.rs', lines 1186:0-1192:1
+    Source: 'src/hacl.rs', lines 1198:0-1204:1
     Visibility: public -/
 def hacl.update_384
   (state : libcrux_hacl_rs.streaming_types.state_64) (input : Slice Std.U8)
@@ -2723,7 +2931,7 @@ def hacl.update_384
   hacl.update_384_512 state input input_len
 
 /-- [libcrux_sha2::hacl::digest_384]:
-    Source: 'src/hacl.rs', lines 1199:0-1231:1
+    Source: 'src/hacl.rs', lines 1211:0-1243:1
     Visibility: public -/
 def hacl.digest_384
   (state : libcrux_hacl_rs.streaming_types.state_64) (output : Slice Std.U8) :
@@ -2794,7 +3002,7 @@ def hacl.digest_384
   ok output1
 
 /-- [libcrux_sha2::hacl::hash_384]:
-    Source: 'src/hacl.rs', lines 1236:0-1250:1
+    Source: 'src/hacl.rs', lines 1248:0-1262:1
     Visibility: public -/
 def hacl.hash_384
   (output : Slice Std.U8) (input : Slice Std.U8) (input_len : Std.U32) :

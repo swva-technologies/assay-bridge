@@ -22,7 +22,10 @@ the right length; there are no other hypotheses.
 **SHA-256 and SHA-512 of `libcrux-sha2` are proved.** For every message of fewer than `2^32` bytes,
 the translated portable `sha256` and `sha512` return the same digest as VCVio's SHA-256 and SHA-512.
 The crate itself panics on longer messages. Its streaming `Sha256` and `Sha512` (`new`, `update`,
-`finish`) return VCVio's digest of everything passed to `update`, below `2^61` bytes in all.
+`finish`) return VCVio's digest of everything passed to `update`, below `2^61` bytes in all. On
+x86_64 our patch makes SHA-256 use the processor's SHA extensions when it has them; the proof
+covers both branches. It rests on a model of each instruction written from Intel's pseudocode,
+which CI tests against the processor.
 
 **SLH-DSA in `fips205` is proved for all twelve parameter sets, SHAKE and SHA-2.** The translated
 functions never panic, and return what VCVio's model of FIPS 205 returns:
@@ -51,7 +54,7 @@ VCVio has no such bound for the SHA-2 sets yet.
 | Implementation | Covers | Status |
 |---|---|---|
 | `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | proved, and tested on NIST's vectors |
-| `libcrux-sha2` 0.0.11 (portable) | SHA-256 and SHA-512 | proved, and tested on NIST's vectors |
+| `libcrux-sha2` 0.0.11 (portable, and SHA-NI on x86_64) | SHA-256 and SHA-512 | proved, and tested on NIST's vectors; the instruction models tested against the processor |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | key generation, signing and verification proved with the hash code, and tested on NIST's vectors; the model's unforgeability bound carried over in the random-oracle model |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHA-2 parameter sets | key generation, signing and verification proved with the hash code (messages under `2^59 - 257` bytes), and tested on NIST's vectors |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
@@ -61,14 +64,18 @@ VCVio has no such bound for the SHA-2 sets yet.
 - for SHA-3 and SHAKE, NIST's short, long and variable-output vectors. The translation also agrees
   with VCVio's Keccak on random inputs;
 - for SHA-2, NIST's short and long vectors for SHA-224, SHA-256, SHA-384 and SHA-512. The
-  translation also agrees with VCVio's SHA-2 on random inputs;
+  translation also agrees with VCVio's SHA-2 on random inputs. Compiled Lean takes the portable
+  branch, so the tests also run the SHA-NI compression on random blocks;
+- for the x86 instructions of the SHA-NI compression, the models agree with the processor on
+  pseudorandom operands and every immediate value (`scripts/check_intrinsics.sh`, which needs a
+  processor with the SHA extensions);
 - for SLH-DSA, NIST's ACVP vectors for key generation, signing and verification with all twelve
   parameter sets. Executing the translated `libcrux` hash code is 30 to 80 times slower than
   VCVio's hash functions, so most tests run the translated `fips205` with VCVio's hash functions in
   its hash trait, which the proofs show equal to the translated code. A sample of key-generation
   and verification tests runs the public functions end to end, with the translated hash code. The
   full run covers every vector only in the first way. The source is version 0.5.0 with
-  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...65846f4585f1043c35553ce474354ceba929b343),
+  [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...2c0e0be0f2ef748b450ef7d61b8a26d3b1cf2556),
   made in [our fork](https://github.com/swva-technologies/fips205) so that it can be translated
   and calls `libcrux`'s hashes. They do not change any result.
 

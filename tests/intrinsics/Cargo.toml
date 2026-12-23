@@ -1,0 +1,13 @@
+[package]
+name = "intrinsics"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+description = "Runs the x86 intrinsics of the SHA-NI compression on the processor, for the Lean model"
+
+[dependencies]
+
+[profile.release]
+debug-assertions = true
+overflow-checks = true
