@@ -11,11 +11,12 @@ import Mathlib.Tactic.IntervalCases
 /-!
 # One block of `libcrux-sha2`'s SHA-256
 
-The translated `sha256_update` keeps the eight hash words in a slice, loads the 16 words of a
-block into a window, runs four passes of 16 rounds (`sha256_rounds`) each followed by a schedule
-step (`sha256_schedule`) that moves the window on, and adds the saved hash words back. This file
-proves that it computes `block256`, the model's compression of the block
-(`Bridge.Sha2.update_eq`).
+The translated `sha256_update_portable` keeps the eight hash words in a slice, loads the 16 words
+of a block into a window, runs four passes of 16 rounds (`sha256_rounds`) each followed by a
+schedule step (`sha256_schedule`) that moves the window on, and adds the saved hash words back.
+This file proves that it computes `block256`, the model's compression of the block
+(`Bridge.Sha2.update_portable_eq`). `Bridge.Sha2.ShaNi` proves the same of the compression with
+the SHA extensions, and of `sha256_update`, which calls one or the other.
 
 The words of the translation are related to `UInt32` by `ofUInt32`, which keeps the bits. A round
 state is the eight-word slice `encR`, and a window of the schedule is the array `encW`.
@@ -344,9 +345,10 @@ def updateState (b : ℕ → UInt8) (s : RoundState) (i : ℕ) : Slice U32 × Ar
 
 /-- The four passes of rounds and schedule run the 64 rounds of a block. -/
 theorem update_loop0_eq (b : ℕ → UInt8) (s : RoundState) :
-    hacl.sha256_update_loop0 ⟨u32 0, u32 4⟩ (encR s) (encW fun p => sched256 b p) =
+    hacl.sha256_update_portable_loop0 ⟨u32 0, u32 4⟩ (encR s) (encW fun p => sched256 b p) =
       ok (encR (rounds256 b s 0 64), encW fun p => sched256 b (48 + p)) := by
-  have h := loop_u32 (fun (iter1, hash1, ws1) => hacl.sha256_update_loop0.body iter1 hash1 ws1)
+  have h := loop_u32
+    (fun (iter1, hash1, ws1) => hacl.sha256_update_portable_loop0.body iter1 hash1 ws1)
     (updateState b s) 0 4 (by omega) (fun i _ hi => by
       have hr : (List.range' 0 16).foldl (fun s j => round256 s k[16 * i + j]! (sched256 b
           (16 * min i 3 + j))) (rounds256 b s 0 (16 * i)) = rounds256 b s 0 (16 * (i + 1)) := by
@@ -354,7 +356,7 @@ theorem update_loop0_eq (b : ℕ → UInt8) (s : RoundState) :
           ← List.range'_append_1,
           List.foldl_append, Nat.zero_add, foldl_range'_shift _ (16 * i),
           show min i 3 = i by omega]
-      simp only [hacl.sha256_update_loop0.body, next_u32 hi (by omega), bind_ok, uncurry,
+      simp only [hacl.sha256_update_portable_loop0.body, next_u32 hi (by omega), bind_ok, uncurry,
         updateState]
       rw [rounds_eq _ i hi, hr]
       simp only [bind_ok]
@@ -368,8 +370,8 @@ theorem update_loop0_eq (b : ℕ → UInt8) (s : RoundState) :
           change ¬ (u32 i).val < (u32 3).val
           rw [u32_val (by omega), u32_val (by omega)]; exact h3
         rw [ite_eq_right hlt, show min (i + 1) 3 = min i 3 by omega])
-    (by simp [hacl.sha256_update_loop0.body, next_u32_done, uncurry])
-  simpa [updateState, rounds256, hacl.sha256_update_loop0] using h
+    (by simp [hacl.sha256_update_portable_loop0.body, next_u32_done, uncurry])
+  simpa [updateState, rounds256, hacl.sha256_update_portable_loop0] using h
 
 /-- `u32::from_be_bytes` is the model's big-endian word. -/
 theorem from_be_bytes_eq (l : List Std.U8) (h : l.length = (4#usize).val) :
@@ -472,13 +474,13 @@ theorem split_at_mut_zero {α : Type} (t : Slice α) :
 /-- The feed-forward loop adds the saved state to the registers. -/
 theorem update_loop1_eq (v v0 : ℕ → UInt32) (old : Array U32 8#usize)
     (hold : ∀ i < 8, Array.index_usize old (usz i) = ok (ofUInt32 (v0 i))) :
-    hacl.sha256_update_loop1 ⟨u32 0, u32 8⟩ (encV v) old =
+    hacl.sha256_update_portable_loop1 ⟨u32 0, u32 8⟩ (encV v) old =
       ok (encV fun p => v p + v0 p) := by
-  have h := loop_u32 (fun (iter1, hash1) => hacl.sha256_update_loop1.body old iter1 hash1)
+  have h := loop_u32 (fun (iter1, hash1) => hacl.sha256_update_portable_loop1.body old iter1 hash1)
     (fun i => encV fun p => if p < i then v p + v0 p else v p) 0 8 (by omega)
     (fun i _ hi => by
-      simp only [hacl.sha256_update_loop1.body, next_u32 hi (by omega), bind_ok, uncurry, lift,
-        cast_u32 (show i < 2 ^ 32 by omega), index_encV _ _ hi, hold i hi, add_ofUInt32]
+      simp only [hacl.sha256_update_portable_loop1.body, next_u32 hi (by omega), bind_ok, uncurry,
+        lift, cast_u32 (show i < 2 ^ 32 by omega), index_encV _ _ hi, hold i hi, add_ofUInt32]
       obtain ⟨e, back, hs, hb⟩ :=
         split_at_mut_zero (encV fun p => if p < i then v p + v0 p else v p)
       simp only [hs, bind_ok, uncurry, update_encV _ _ hi]
@@ -488,9 +490,10 @@ theorem update_loop1_eq (v v0 : ℕ → UInt32) (old : Array U32 8#usize)
       · subst h; simp
       · have : p < i ↔ p < i + 1 := by omega
         simp only [h, this, ite_false])
-    (by simp [hacl.sha256_update_loop1.body, next_u32_done, uncurry])
-  rw [hacl.sha256_update_loop1, show (encV v) = encV fun p => if p < 0 then v p + v0 p else v p
-    from encV_congr fun p _ => by simp, h]
+    (by simp [hacl.sha256_update_portable_loop1.body, next_u32_done, uncurry])
+  rw [hacl.sha256_update_portable_loop1,
+    show (encV v) = encV fun p => if p < 0 then v p + v0 p else v p
+      from encV_congr fun p _ => by simp, h]
   exact congrArg ok (encV_congr fun p hp => by simp [hp])
 
 /-- Indexing a slice by `a..`. -/
@@ -541,11 +544,11 @@ theorem bind_zeroize {T β : Type} {n : Usize} (inst : libcrux_secrets.zeroizati
   simp only [Array.Insts.Libcrux_secretsZeroizationZeroize.zeroize]
   cases hr : List.mapM_with_length inst.zeroize a.val <;> simp_all
 
-/-- `sha256_update` compresses one block, as the model does. -/
-theorem update_eq (b : Slice U8) (hb : 64 ≤ b.val.length) (st : Array UInt32) :
-    hacl.sha256_update b (encR (initRound st)) =
+/-- `sha256_update_portable` compresses one block, as the model does. -/
+theorem update_portable_eq (b : Slice U8) (hb : 64 ≤ b.val.length) (st : Array UInt32) :
+    hacl.sha256_update_portable b (encR (initRound st)) =
       ok (encR (initRound (block256 st (bytesOf b)))) := by
-  simp only [hacl.sha256_update, encR_eq]
+  simp only [hacl.sha256_update_portable, encR_eq]
   rw [array_index_mut_range _ _ _ (by simp) (by simp)]
   rw [index_range _ _ _ (by simp) (by simp [encV])]
   simp only [bind_ok, uncurry]

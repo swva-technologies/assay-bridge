@@ -19,6 +19,10 @@ them:
 VCVio's functions run on every NIST vector too, so a disagreement shows which side is wrong. A
 translated function that panics or diverges fails its test.
 
+Compiled Lean does not know whether the processor has the SHA extensions and takes the portable
+branch of `sha256_update`, so the SHA-NI compression, with the models of the x86 intrinsics, is
+run on its own: on pseudorandom states and blocks, against VCVio's compression function.
+
 The translations compute on lists and take milliseconds per block, so by default only every
 tenth long-message and variable-output vector is run. `--full` runs all of them. NIST's Monte
 Carlo tests, chains of 1,000 hashes per checkpoint, are not run.
@@ -158,6 +162,23 @@ def randomCases (f : HashFunction) : IO (Array Case) := do
     return ⟨s!"{f.nistName} of {Hex.toHex msg}, output of {outLen} bytes",
       ← randomBytes outLen, msg, f.model msg outLen⟩
 
+/-- The words of a translated word slice. -/
+def ofWordSlice (s : Slice U32) : Array UInt32 := (s.val.map fun x => ⟨x.bv⟩).toArray
+
+/-- Whether the SHA-NI compression of one pseudorandom block from a pseudorandom state is VCVio's
+compression of it. -/
+def shaNiCase : IO Bool := do
+  let block ← randomBytes 64
+  let mut st : Array UInt32 := #[]
+  for _ in [0:8] do st := st.push (← IO.rand 0 (2 ^ 32 - 1)).toUInt32
+  let some b := toSlice block | return false
+  let words := st.toList.map fun x => (⟨x.toBitVec⟩ : U32)
+  if h : words.length ≤ Usize.max then
+    match (libcrux_sha2.shani.sha256_update b (Slice.from words h)).match with
+    | .ok out => return ofWordSlice out == Sha2.compress st block 0
+    | _ => return false
+  else return false
+
 def main (args : List String) : IO Unit := do
   let full := args.contains "--full"
   let seed ← match args.filter (· != "--full") with
@@ -176,3 +197,9 @@ def main (args : List String) : IO Unit := do
     IO.println s!"{f.nistName}: {nist.size} NIST vectors and {random.size} random inputs \
       in {(← IO.monoMsNow) - start} ms"
     (← IO.getStdout).flush
+  let start ← IO.monoMsNow
+  let blocks := 200
+  for _ in [0:blocks] do
+    unless ← shaNiCase do
+      throw (IO.userError "the translated SHA-NI compression is wrong on a pseudorandom block")
+  IO.println s!"SHA-256 with SHA-NI: {blocks} random blocks in {(← IO.monoMsNow) - start} ms"

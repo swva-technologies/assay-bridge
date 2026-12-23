@@ -2,6 +2,7 @@
 -- [libcrux_sha2]: type definitions
 module
 public import Aeneas
+public import Translated.LibcruxSha2.TypesExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
