@@ -76,7 +76,9 @@ theorem drop {x : Result α} {f : α → Result β} {y : Result β} (h : ∀ a, 
 /-- Sequences associate. -/
 theorem assoc {γ : Type w} {x : Result α} {f : α → Result γ} {g : γ → Result β} {y : Result β}
     (h : Agrees (Std.bind x fun a => Std.bind (f a) g) y) :
-    Agrees (Std.bind (Std.bind x f) g) y := by rwa [Std.bind_assoc]
+    Agrees (Std.bind (Std.bind x f) g) y := by
+  rw [Std.bind_assoc]
+  exact h
 
 /-- A step on the left that can only return `a`. -/
 theorem step {x : Result α} {a : α} (hx : ∀ {b}, x = ok b → b = a) {f : α → Result β}
@@ -87,11 +89,15 @@ theorem step {x : Result α} {a : α} (hx : ∀ {b}, x = ok b → b = a) {f : α
 
 /-- A step on the left that returns `a`. -/
 theorem pure_left {a : α} {f : α → Result β} {y : Result β} (h : Agrees (f a) y) :
-    Agrees (Std.bind (ok a) f) y := by rwa [Std.bind_ok]
+    Agrees (Std.bind (ok a) f) y := by
+  rw [Std.bind_ok]
+  exact h
 
 /-- A step on the right that returns `a`. -/
 theorem pure_right {a : α} {f : α → Result β} {x : Result β} (h : Agrees x (f a)) :
-    Agrees x (Std.bind (ok a) f) := by rwa [Std.bind_ok]
+    Agrees x (Std.bind (ok a) f) := by
+  rw [Std.bind_ok]
+  exact h
 
 /-- A last step on the left, against a sequence. -/
 theorem of_bind_left {x y : Result α} (h : Agrees (Std.bind x ok) y) : Agrees x y :=
@@ -116,7 +122,7 @@ theorem ite {p : Prop} {d d' : Decidable p} {x x' y y' : Result α} (h : Agrees 
 
 section
 
-variable {f : Std.Usize → Result β} {f32 : Std.U32 → Result β} {f64 : Std.U64 → Result β}
+variable {f : Std.Usize → Result β} {g : Std.U32 → Result β} {k : Std.U64 → Result β}
   {y : Result β}
 
 /-- A checked sum on `usize` on the left is the wrapping one. -/
@@ -132,44 +138,44 @@ theorem usize_mul {a b : Std.Usize} (h : Agrees (f (Std.Usize.wrapping_mul a b))
     Agrees (Std.bind (a * b) f) y := step (fun e => (mul_eq_ok e).1) h
 
 /-- A checked sum on `u32` on the left is the wrapping one. -/
-theorem u32_add {a b : Std.U32} (h : Agrees (f32 (Std.U32.wrapping_add a b)) y) :
-    Agrees (Std.bind (a + b) f32) y := step (fun e => (add_eq_ok e).1) h
+theorem u32_add {a b : Std.U32} (h : Agrees (g (Std.U32.wrapping_add a b)) y) :
+    Agrees (Std.bind (a + b) g) y := step (fun e => (add_eq_ok e).1) h
 
 /-- A checked difference on `u32` on the left is the wrapping one. -/
-theorem u32_sub {a b : Std.U32} (h : Agrees (f32 (Std.U32.wrapping_sub a b)) y) :
-    Agrees (Std.bind (a - b) f32) y := step (fun e => (sub_eq_ok e).1) h
+theorem u32_sub {a b : Std.U32} (h : Agrees (g (Std.U32.wrapping_sub a b)) y) :
+    Agrees (Std.bind (a - b) g) y := step (fun e => (sub_eq_ok e).1) h
 
 /-- A checked product on `u32` on the left is the wrapping one. -/
-theorem u32_mul {a b : Std.U32} (h : Agrees (f32 (Std.U32.wrapping_mul a b)) y) :
-    Agrees (Std.bind (a * b) f32) y := step (fun e => (mul_eq_ok e).1) h
+theorem u32_mul {a b : Std.U32} (h : Agrees (g (Std.U32.wrapping_mul a b)) y) :
+    Agrees (Std.bind (a * b) g) y := step (fun e => (mul_eq_ok e).1) h
 
 /-- A checked left shift on `u32` on the left is the wrapping one. -/
-theorem u32_shl {a s : Std.U32} (h : Agrees (f32 (Std.U32.wrapping_shl a s)) y) :
-    Agrees (Std.bind (a <<< s) f32) y := step u32_shl_eq_ok h
+theorem u32_shl {a s : Std.U32} (h : Agrees (g (Std.U32.wrapping_shl a s)) y) :
+    Agrees (Std.bind (a <<< s) g) y := step u32_shl_eq_ok h
 
 /-- A checked right shift on `u32` on the left is the wrapping one. -/
-theorem u32_shr {a s : Std.U32} (h : Agrees (f32 (Std.U32.wrapping_shr a s)) y) :
-    Agrees (Std.bind (a >>> s) f32) y := step u32_shr_eq_ok h
+theorem u32_shr {a s : Std.U32} (h : Agrees (g (Std.U32.wrapping_shr a s)) y) :
+    Agrees (Std.bind (a >>> s) g) y := step u32_shr_eq_ok h
 
 /-- A checked sum on `u64` on the left is the wrapping one. -/
-theorem u64_add {a b : Std.U64} (h : Agrees (f64 (Std.U64.wrapping_add a b)) y) :
-    Agrees (Std.bind (a + b) f64) y := step (fun e => (add_eq_ok e).1) h
+theorem u64_add {a b : Std.U64} (h : Agrees (k (Std.U64.wrapping_add a b)) y) :
+    Agrees (Std.bind (a + b) k) y := step (fun e => (add_eq_ok e).1) h
 
 /-- A checked difference on `u64` on the left is the wrapping one. -/
-theorem u64_sub {a b : Std.U64} (h : Agrees (f64 (Std.U64.wrapping_sub a b)) y) :
-    Agrees (Std.bind (a - b) f64) y := step (fun e => (sub_eq_ok e).1) h
+theorem u64_sub {a b : Std.U64} (h : Agrees (k (Std.U64.wrapping_sub a b)) y) :
+    Agrees (Std.bind (a - b) k) y := step (fun e => (sub_eq_ok e).1) h
 
 /-- A checked product on `u64` on the left is the wrapping one. -/
-theorem u64_mul {a b : Std.U64} (h : Agrees (f64 (Std.U64.wrapping_mul a b)) y) :
-    Agrees (Std.bind (a * b) f64) y := step (fun e => (mul_eq_ok e).1) h
+theorem u64_mul {a b : Std.U64} (h : Agrees (k (Std.U64.wrapping_mul a b)) y) :
+    Agrees (Std.bind (a * b) k) y := step (fun e => (mul_eq_ok e).1) h
 
 /-- A checked left shift on `u64` on the left is the wrapping one. -/
-theorem u64_shl {a : Std.U64} {s : Std.U32} (h : Agrees (f64 (Std.U64.wrapping_shl a s)) y) :
-    Agrees (Std.bind (a <<< s) f64) y := step u64_shl_eq_ok h
+theorem u64_shl {a : Std.U64} {s : Std.U32} (h : Agrees (k (Std.U64.wrapping_shl a s)) y) :
+    Agrees (Std.bind (a <<< s) k) y := step u64_shl_eq_ok h
 
 /-- A checked right shift on `u64` on the left is the wrapping one. -/
-theorem u64_shr {a : Std.U64} {s : Std.U32} (h : Agrees (f64 (Std.U64.wrapping_shr a s)) y) :
-    Agrees (Std.bind (a >>> s) f64) y := step u64_shr_eq_ok h
+theorem u64_shr {a : Std.U64} {s : Std.U32} (h : Agrees (k (Std.U64.wrapping_shr a s)) y) :
+    Agrees (Std.bind (a >>> s) k) y := step u64_shr_eq_ok h
 
 end
 

@@ -133,14 +133,10 @@ translate() {
   for item in "${OPAQUE[@]}"; do items+=(--opaque "$item"); done
   for item in "${INCLUDE[@]}"; do items+=(--include "$item"); done
   for item in "${EXCLUDE[@]}"; do items+=(--exclude "$item"); done
-  # The two builds are independent: translate them at the same time.
+  # One after the other: Aeneas uses every core, and two at once take many times longer.
   local build checked unchecked
-  generate checked true "$LEAN_NAMESPACE" "$dir/output.patch" &
-  checked=$!
-  generate unchecked false "$LEAN_NAMESPACE.unchecked" "$dir/output-unchecked.patch" &
-  unchecked=$!
-  wait "$checked" || die "the checked build of $CRATE_NAME was not translated"
-  wait "$unchecked" || die "the unchecked build of $CRATE_NAME was not translated"
+  generate checked true "$LEAN_NAMESPACE" "$dir/output.patch"
+  generate unchecked false "$LEAN_NAMESPACE.unchecked" "$dir/output-unchecked.patch"
 
   # Any other file would need a decision on whether it is generated or hand-written.
   local file

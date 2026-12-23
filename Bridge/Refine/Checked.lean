@@ -166,11 +166,11 @@ theorem u64_shr_eq_ok {a c : Std.U64} {s : Std.U32} (h : a >>> s = ok c) :
 
 /-- A checked sum of `usize` that fits. -/
 theorem usize_add {a b : Std.Usize} (h : a.val + b.val ≤ Std.Usize.max) :
-    a + b = ok (Std.Usize.wrapping_add a b) := add_of_lt (by scalar_tac)
+    a + b = ok (Std.Usize.wrapping_add a b) := add_of_lt (by have := h; scalar_tac)
 
 /-- A checked sum of `usize` that fits on every supported target. -/
 theorem usize_add_of_lt {a b : Std.Usize} (h : a.val + b.val < 2 ^ 32) :
-    a + b = ok (Std.Usize.wrapping_add a b) := usize_add (by scalar_tac)
+    a + b = ok (Std.Usize.wrapping_add a b) := usize_add (by have := h; scalar_tac)
 
 /-- A checked product of `usize` that fits. -/
 theorem usize_mul {a b : Std.Usize} (h : a.val * b.val ≤ Std.Usize.max) :
