@@ -56,24 +56,24 @@ include hprf in
 /-- **Signing in the answered random-oracle scheme is the crate's**: it draws the randomizer as the
 model does and returns what `slh_sign_internal` returns with it. -/
 theorem sign_answeredScheme (pk : PublicKeyCore prims.core) (sk : SecretKeyCore prims.core)
-    (m : Slice (Slice Std.U8)) :
+    (m : Slice (Slice Std.U8)) (hmsg : R.msgOk (messageBytes m).length) :
     (fun sig => ok (.Ok (encodeSig R.node S.a_val S.d_val S.hp_val S.k_val S.len_val sig))) <$>
         (answeredScheme e optRand pkSeedDist).sign pk sk (messageBytes m) =
       (fun y => slh.slh_sign_internal A D H HP inst hs m (encodeSk Q sk) (R.node y)) <$>
         optRand pk := by
   rw [answeredScheme, romScheme_map_romAnswer prims e hprf optRand pkSeedDist]
-  simp only [internalAlg, map_bind, map_pure, slh_sign_internal_eq Q S]
+  simp only [internalAlg, map_bind, map_pure, slh_sign_internal_eq Q S m sk _ hmsg]
   exact (bind_pure_comp _ _)
 
 include hprf in
 /-- **Verification in the answered random-oracle scheme is the crate's.** -/
 theorem verify_answeredScheme (pk : PublicKeyCore prims.core) (m : Slice (Slice Std.U8))
-    (sig : GeneralScheme.SignatureCore vp prims.core) :
+    (sig : GeneralScheme.SignatureCore vp prims.core) (hmsg : R.msgOk (messageBytes m).length) :
     ok <$> (answeredScheme e optRand pkSeedDist).verify pk (messageBytes m) sig =
       pure (slh.slh_verify_internal H inst hs m
         (encodeSig R.node S.a_val S.d_val S.hp_val S.k_val S.len_val sig) (encodePk R pk)) := by
   rw [answeredScheme, romScheme_map_romAnswer prims e hprf optRand pkSeedDist,
-    slh_verify_internal_eq R S]
+    slh_verify_internal_eq R S _ _ _ hmsg]
   simp only [internalAlg, map_pure]
 
 end Bridge.SlhDsa

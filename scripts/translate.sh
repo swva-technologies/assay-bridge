@@ -72,7 +72,7 @@ translate() {
   local crate="$1" dir="$root/translation/$1"
   local CRATE_NAME CRATE_VERSION CRATE_SHA256 LEAN_MODULE LEAN_NAMESPACE
   local CRATE_REPOSITORY="" CRATE_COMMIT="" CRATE_BASE=""
-  local -a CARGO_FEATURES START_FROM OPAQUE=() INCLUDE=()
+  local -a CARGO_FEATURES START_FROM OPAQUE=() INCLUDE=() EXCLUDE=()
   # shellcheck source=/dev/null
   source "$dir/crate.sh"
   grep -qF "\"$CRATE_SHA256\"" "$root/Bridge/Implementations.lean" \
@@ -100,6 +100,7 @@ translate() {
   for item in "${START_FROM[@]}"; do items+=(--start-from "$item"); done
   for item in "${OPAQUE[@]}"; do items+=(--opaque "$item"); done
   for item in "${INCLUDE[@]}"; do items+=(--include "$item"); done
+  for item in "${EXCLUDE[@]}"; do items+=(--exclude "$item"); done
   (
     cd "$src"
     export CARGO_TARGET_DIR="$work/$crate/target"

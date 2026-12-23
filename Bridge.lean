@@ -9,6 +9,7 @@ public import Bridge.Keccak.Sponge
 public import Bridge.Keccak.Squeeze
 public import Bridge.Keccak.State
 public import Bridge.Keccak.Steps
+public import Bridge.Keccak.Xof
 public import Bridge.Refine.Array
 public import Bridge.Refine.Byte
 public import Bridge.Refine.Compile
@@ -22,6 +23,8 @@ public import Bridge.Sha2.Compress256
 public import Bridge.Sha2.Compress512
 public import Bridge.Sha2.Sha256
 public import Bridge.Sha2.Sha512
+public import Bridge.Sha2.Stream256
+public import Bridge.Sha2.Stream512
 public import Bridge.SlhDsa.Address
 public import Bridge.SlhDsa.AuthPath
 public import Bridge.SlhDsa.ByteHashes
@@ -50,6 +53,7 @@ public import Bridge.SlhDsa.Secret
 public import Bridge.SlhDsa.Security
 public import Bridge.SlhDsa.Serialize
 public import Bridge.SlhDsa.Sha2
+public import Bridge.SlhDsa.Sha2Stream
 public import Bridge.SlhDsa.Shake
 public import Bridge.SlhDsa.Sign
 public import Bridge.SlhDsa.Verify

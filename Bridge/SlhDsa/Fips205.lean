@@ -9,8 +9,8 @@ The end of the verification proof: for each of the six SHAKE parameter sets of F
 crate's `PublicKey::try_from_bytes` and `Verifier::verify` return on every input, and the verdict is
 that of VCVio's SLH-DSA model on the same bytes. No input makes them panic.
 
-One assumption stands behind every theorem here: the crate calls RustCrypto's `sha3` crate for
-SHAKE256, and that call is modelled as VCVio's SHAKE256 (`Translated/Fips205/FunsExternal.lean`).
+No hash function is assumed: the crate computes SHAKE256 with `libcrux-sha3`'s `Shake256Xof`,
+which is translated with it and proved in `Bridge.Keccak.Xof`.
 -/
 
 @[expose] public section
@@ -47,7 +47,7 @@ theorem verify_shake_128s (pk : Array Std.U8 32#usize) (m : Slice Std.U8)
       (shakeRefines slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016
         slh_dsa_shake_128s.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
-      S rfl rfl (by decide) (by decide) _ k hk m ctx sig
+      S rfl rfl (by decide) (by decide) _ k hk m ctx sig trivial
 
 /-! ## SLH-DSA-SHAKE-128f -/
 
@@ -77,7 +77,7 @@ theorem verify_shake_128f (pk : Array Std.U8 32#usize) (m : Slice Std.U8)
       (shakeRefines slh_dsa_shake_128f.HashSuite.Insts.Fips205HashersHashers33353416
         slh_dsa_shake_128f.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
-      S rfl rfl (by decide) (by decide) _ k hk m ctx sig
+      S rfl rfl (by decide) (by decide) _ k hk m ctx sig trivial
 
 /-! ## SLH-DSA-SHAKE-192s -/
 
@@ -107,7 +107,7 @@ theorem verify_shake_192s (pk : Array Std.U8 48#usize) (m : Slice Std.U8)
       (shakeRefines slh_dsa_shake_192s.HashSuite.Insts.Fips205HashersHashers17513924
         slh_dsa_shake_192s.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
-      S rfl rfl (by decide) (by decide) _ k hk m ctx sig
+      S rfl rfl (by decide) (by decide) _ k hk m ctx sig trivial
 
 /-! ## SLH-DSA-SHAKE-192f -/
 
@@ -137,7 +137,7 @@ theorem verify_shake_192f (pk : Array Std.U8 48#usize) (m : Slice Std.U8)
       (shakeRefines slh_dsa_shake_192f.HashSuite.Insts.Fips205HashersHashers33514224
         slh_dsa_shake_192f.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
-      S rfl rfl (by decide) (by decide) _ k hk m ctx sig
+      S rfl rfl (by decide) (by decide) _ k hk m ctx sig trivial
 
 /-! ## SLH-DSA-SHAKE-256s -/
 
@@ -167,7 +167,7 @@ theorem verify_shake_256s (pk : Array Std.U8 64#usize) (m : Slice Std.U8)
       (shakeRefines slh_dsa_shake_256s.HashSuite.Insts.Fips205HashersHashers22674732
         slh_dsa_shake_256s.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
-      S rfl rfl (by decide) (by decide) _ k hk m ctx sig
+      S rfl rfl (by decide) (by decide) _ k hk m ctx sig trivial
 
 /-! ## SLH-DSA-SHAKE-256f -/
 
@@ -197,6 +197,6 @@ theorem verify_shake_256f (pk : Array Std.U8 64#usize) (m : Slice Std.U8)
       (shakeRefines slh_dsa_shake_256f.HashSuite.Insts.Fips205HashersHashers35674932
         slh_dsa_shake_256f.HASHERS S.n_val S.m_val (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
         (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl))
-      S rfl rfl (by decide) (by decide) _ k hk m ctx sig
+      S rfl rfl (by decide) (by decide) _ k hk m ctx sig trivial
 
 end Bridge.SlhDsa

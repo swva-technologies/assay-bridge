@@ -57,4 +57,55 @@ structure traits.KeccakItem (Self : Type _) (N : Std.Usize) where
 structure generic_keccak.KeccakState (T : Type _) (N : Std.Usize) where
   st : Array T 25#usize
 
+/-- [libcrux_sha3::generic_keccak::xof::KeccakXofState]
+    Source: 'src/generic_keccak/xof.rs', lines 25:0-54:1 -/
+structure generic_keccak.xof.KeccakXofState (STATE : Type _) (PARALLEL_LANES :
+  Std.Usize) (RATE : Std.Usize) where
+  inner : generic_keccak.KeccakState STATE PARALLEL_LANES
+  buf : Array (Array Std.U8 RATE) PARALLEL_LANES
+  buf_len : Std.Usize
+  sponge : Bool
+  squeeze_buf : Array Std.U8 RATE
+  squeeze_pos : Std.Usize
+
+/-- [libcrux_sha3::generic_keccak::xof::buf_to_slices::{closure}]
+    Source: 'src/generic_keccak/xof.rs', lines 104:25-104:46 -/
+@[reducible]
+def generic_keccak.xof.buf_to_slices.closure (PARALLEL_LANES : Std.Usize) (RATE
+  : Std.Usize) :=
+  Array (Array Std.U8 RATE) PARALLEL_LANES
+
+/-- Trait declaration: [libcrux_sha3::traits::Squeeze]
+    Source: 'src/traits.rs', lines 158:0-166:1 -/
+structure traits.Squeeze (Self : Type _) (T : Type _) where
+  KeccakItemT1Inst : traits.KeccakItem T 1#usize
+  squeeze : forall (RATE : Std.Usize), Self → Slice Std.U8 → Std.Usize →
+    Std.Usize → Result (Slice Std.U8)
+
+/-- Trait declaration: [libcrux_sha3::portable::incremental::private::Sealed]
+    Source: 'src/portable/incremental.rs', lines 15:4-15:23
+    Visibility: public -/
+structure portable.incremental.private.Sealed (Self : Type _) where
+
+/-- Trait declaration: [libcrux_sha3::portable::incremental::private::CShakeInv]
+    Source: 'src/portable/incremental.rs', lines 23:4-28:5
+    Visibility: public -/
+structure portable.incremental.private.CShakeInv (Self : Type _) where
+
+/-- [libcrux_sha3::portable::incremental::Shake256Xof]
+    Source: 'src/portable/incremental.rs', lines 54:0-56:1
+    Visibility: public -/
+structure portable.incremental.Shake256Xof where
+  state : generic_keccak.xof.KeccakXofState Std.U64 1#usize 136#usize
+
+/-- Trait declaration: [libcrux_sha3::portable::incremental::Xof]
+    Source: 'src/portable/incremental.rs', lines 85:0-97:1
+    Visibility: public -/
+structure portable.incremental.Xof (Self : Type _) (RATE : Std.Usize) where
+  privateSealedInst : portable.incremental.private.Sealed Self
+  new : Result Self
+  absorb : Self → Slice Std.U8 → Result Self
+  absorb_final : Self → Slice Std.U8 → Result Self
+  squeeze : Self → Slice Std.U8 → Result (Self × (Slice Std.U8))
+
 end libcrux_sha3

@@ -45,14 +45,15 @@ def encodePk (R : Refines inst hs prims) (pk : PublicKeyCore prims.core) : types
 /-- **`slh_verify_internal` is FIPS 205's Algorithm 20.** -/
 theorem slh_verify_internal_eq [DecidableEq prims.Y] (R : Refines inst hs prims)
     (S : Sizes vp.params A D H HP K LEN M N) (m : Slice (Slice Std.U8))
-    (sig : GeneralScheme.SignatureCore vp prims.core) (pk : PublicKeyCore prims.core) :
+    (sig : GeneralScheme.SignatureCore vp prims.core) (pk : PublicKeyCore prims.core)
+    (hmsg : R.msgOk (messageBytes m).length) :
     slh.slh_verify_internal H inst hs m
         (encodeSig R.node S.a_val S.d_val S.hp_val S.k_val S.len_val sig) (encodePk R pk) =
       ok (GeneralScheme.verifyInternal vp prims (messageBytes m) sig pk) := by
   have hh := S.h_lt
   have hd := S.d_le
   have hhp := S.hp_le
-  obtain ⟨dg, hdg, hhash⟩ := R.h_msg_eq sig.randomness pk.pkSeed pk.pkRoot m
+  obtain ⟨dg, hdg, hhash⟩ := R.h_msg_eq sig.randomness pk.pkSeed pk.pkRoot m hmsg
   set digest := prims.Hmsg sig.randomness pk.pkSeed pk.pkRoot (messageBytes m) with hdigest
   obtain ⟨md, tb, lb, t, l, hmdl, hmd, hmdi, htbi, hlbi, ht, htree, hl, hleaf⟩ :=
     digest_parts_eq S dg digest hdg

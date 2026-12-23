@@ -58,13 +58,13 @@ def core.num.error.TryFromIntError.Insts.CoreFmtDebug : core.fmt.Debug
   fmt := core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt
 }
 
-/-- Trait implementation: [rand_core::{impl rand_core::CryptoRngCore for T}]
+/-- Trait implementation: [rand_core#1::{impl rand_core#1::CryptoRngCore for T}]
     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.6.4/src/lib.rs', lines 234:0-234:48
-    Name pattern: [rand_core::CryptoRngCore<@T>] -/
-@[reducible, rust_trait_impl "rand_core::CryptoRngCore<@T>"]
-def rand_core.CryptoRngCore.Blanket {T : Type _} (CryptoRngInst1 :
-  rand_core.CryptoRng T) (RngCoreInst1 : rand_core.RngCore T) :
-  rand_core.CryptoRngCore T := {
+    Name pattern: [rand_core#1::CryptoRngCore<@T>] -/
+@[reducible, rust_trait_impl "rand_core#1::CryptoRngCore<@T>"]
+def rand_core_1.CryptoRngCore.Blanket {T : Type _} (CryptoRngInst1 :
+  rand_core_1.CryptoRng T) (RngCoreInst1 : rand_core_1.RngCore T) :
+  rand_core_1.CryptoRngCore T := {
   CryptoRngInst := CryptoRngInst1
   RngCoreInst := RngCoreInst1
 }
@@ -836,8 +836,52 @@ def fors.fors_pk_from_sig
   let pk ← hashersHashersInst.t_len hashers pk_seed fors_pk_adrs2 root1
   ok { key := pk }
 
+/-- [fips205::hashers::shake::absorb]:
+    Source: 'src/hashers.rs', lines 54:4-59:5 -/
+def hashers.shake.absorb
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) (hasher : libcrux_sha3.portable.incremental.Shake256Xof)
+  (parts : Slice T) :
+  Result libcrux_sha3.portable.incremental.Shake256Xof
+  := do
+  let o ← core.slice.Slice.split_first parts
+  match o with
+  | none => ok hasher
+  | some p =>
+    let (first, rest) := p
+    let s ← coreconvertAsRefTSliceU8Inst.as_ref first
+    let hasher1 ←
+      libcrux_sha3.portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb
+        hasher s
+    hashers.shake.absorb coreconvertAsRefTSliceU8Inst hasher1 rest
+partial_fixpoint
+
+/-- [fips205::hashers::shake::shake256]:
+    Source: 'src/hashers.rs', lines 44:4-50:5 -/
+def hashers.shake.shake256
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) (head : Slice (Slice Std.U8)) (tail : Slice T) (out : Slice Std.U8)
+  :
+  Result (Slice Std.U8)
+  := do
+  let hasher ←
+    libcrux_sha3.portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.new
+  let hasher1 ←
+    hashers.shake.absorb (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) hasher head
+  let hasher2 ←
+    hashers.shake.absorb coreconvertAsRefTSliceU8Inst hasher1 tail
+  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+  let hasher3 ←
+    libcrux_sha3.portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb_final
+      hasher2 s
+  let (_, out1) ←
+    libcrux_sha3.portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.squeeze
+      hasher3 out
+  ok out1
+
 /-- [fips205::hashers::shake::h_msg]:
-    Source: 'src/hashers.rs', lines 58:4-64:5 -/
+    Source: 'src/hashers.rs', lines 62:4-68:5 -/
 def hashers.shake.h_msg
   (M : Std.Usize) (r : Slice Std.U8) (pk_seed : Slice Std.U8)
   (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8)) :
@@ -902,7 +946,7 @@ def helpers.Adrs.to_32_bytes
   helpers.Adrs.to_32_bytes_loop iter ret 0#usize
 
 /-- [fips205::hashers::shake::prf]:
-    Source: 'src/hashers.rs', lines 68:4-72:5 -/
+    Source: 'src/hashers.rs', lines 72:4-76:5 -/
 def hashers.shake.prf
   (N : Std.Usize) (pk_seed : Slice Std.U8) (sk_seed : Slice Std.U8)
   (adrs : types.Adrs) :
@@ -920,7 +964,7 @@ def hashers.shake.prf
   ok (to_slice_mut_back s4)
 
 /-- [fips205::hashers::shake::prf_msg]:
-    Source: 'src/hashers.rs', lines 75:4-79:5 -/
+    Source: 'src/hashers.rs', lines 79:4-83:5 -/
 def hashers.shake.prf_msg
   (N : Std.Usize) (sk_prf : Slice Std.U8) (opt_rand : Slice Std.U8)
   (m : Slice (Slice Std.U8)) :
@@ -935,7 +979,7 @@ def hashers.shake.prf_msg
   ok (to_slice_mut_back s2)
 
 /-- [fips205::hashers::shake::f]:
-    Source: 'src/hashers.rs', lines 82:4-86:5 -/
+    Source: 'src/hashers.rs', lines 86:4-90:5 -/
 def hashers.shake.f
   (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
   (m1 : Slice Std.U8) :
@@ -953,7 +997,7 @@ def hashers.shake.f
   ok (to_slice_mut_back s4)
 
 /-- [fips205::hashers::shake::h]:
-    Source: 'src/hashers.rs', lines 89:4-93:5 -/
+    Source: 'src/hashers.rs', lines 93:4-97:5 -/
 def hashers.shake.h
   (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
   (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
@@ -971,7 +1015,7 @@ def hashers.shake.h
   ok (to_slice_mut_back s4)
 
 /-- [fips205::hashers::shake::t_l]:
-    Source: 'src/hashers.rs', lines 96:4-102:5 -/
+    Source: 'src/hashers.rs', lines 100:4-106:5 -/
 def hashers.shake.t_l
   {X : Std.Usize} {Y : Std.Usize} (pk_seed : Slice Std.U8) (adrs : types.Adrs)
   (ml : Array (Array Std.U8 Y) X) :
@@ -988,8 +1032,103 @@ def hashers.shake.t_l
       s3
   ok (to_slice_mut_back s4)
 
+/-- [fips205::hashers::sha2_cat_1::MAX_UPDATE]
+    Source: 'src/hashers.rs', lines 119:4-119:48 -/
+@[global_simps, irreducible]
+def hashers.sha2_cat_1.MAX_UPDATE : Result Std.Usize :=
+  ok (UScalar.cast .Usize core.num.U32.MAX)
+
+/-- [fips205::hashers::sha2_cat_1::update_256]: loop body 0:
+    Source: 'src/hashers.rs', lines 148:8-152:9 -/
+@[rust_loop_body]
+def hashers.sha2_cat_1.update_256_loop.body
+  (hasher : libcrux_sha2.impl_hacl.Sha256) (rest : Slice Std.U8) :
+  Result (ControlFlow (libcrux_sha2.impl_hacl.Sha256 × (Slice Std.U8))
+    (libcrux_sha2.impl_hacl.Sha256 × (Slice Std.U8)))
+  := do
+  let i := Slice.len rest
+  let i1 ← hashers.sha2_cat_1.MAX_UPDATE
+  if i > i1
+  then
+    let (part, tail) ← core.slice.Slice.split_at rest i1
+    let hasher1 ←
+      libcrux_sha2.impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.update hasher
+        part
+    ok (cont (hasher1, tail))
+  else ok (done (hasher, rest))
+
+/-- [fips205::hashers::sha2_cat_1::update_256]: loop 0:
+    Source: 'src/hashers.rs', lines 148:8-152:9 -/
+@[rust_loop]
+def hashers.sha2_cat_1.update_256_loop
+  (hasher : libcrux_sha2.impl_hacl.Sha256) (rest : Slice Std.U8) :
+  Result (libcrux_sha2.impl_hacl.Sha256 × (Slice Std.U8))
+  := do
+  loop
+    (fun (hasher1, rest1) => hashers.sha2_cat_1.update_256_loop.body hasher1
+      rest1)
+    (hasher, rest)
+
+/-- [fips205::hashers::sha2_cat_1::update_256]:
+    Source: 'src/hashers.rs', lines 146:4-154:5 -/
+def hashers.sha2_cat_1.update_256
+  (hasher : libcrux_sha2.impl_hacl.Sha256) (data : Slice Std.U8) :
+  Result libcrux_sha2.impl_hacl.Sha256
+  := do
+  let (hasher1, rest) ← hashers.sha2_cat_1.update_256_loop hasher data
+  libcrux_sha2.impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.update hasher1
+    rest
+
+/-- [fips205::hashers::sha2_cat_1::update_parts_256]:
+    Source: 'src/hashers.rs', lines 137:4-142:5 -/
+def hashers.sha2_cat_1.update_parts_256
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) (hasher : libcrux_sha2.impl_hacl.Sha256) (parts : Slice T) :
+  Result libcrux_sha2.impl_hacl.Sha256
+  := do
+  let o ← core.slice.Slice.split_first parts
+  match o with
+  | none => ok hasher
+  | some p =>
+    let (first, rest) := p
+    let s ← coreconvertAsRefTSliceU8Inst.as_ref first
+    let hasher1 ← hashers.sha2_cat_1.update_256 hasher s
+    hashers.sha2_cat_1.update_parts_256 coreconvertAsRefTSliceU8Inst hasher1
+      rest
+partial_fixpoint
+
+/-- [fips205::hashers::sha2_cat_1::sha2_256]:
+    Source: 'src/hashers.rs', lines 124:4-132:5 -/
+def hashers.sha2_cat_1.sha2_256
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) (head : Slice (Slice Std.U8)) (tail : Slice T) (out : Slice Std.U8)
+  :
+  Result (Slice Std.U8)
+  := do
+  let hasher ← libcrux_sha2.impl_hacl.Sha256.new
+  let hasher1 ←
+    hashers.sha2_cat_1.update_parts_256 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) hasher head
+  let hasher2 ←
+    hashers.sha2_cat_1.update_parts_256 coreconvertAsRefTSliceU8Inst hasher1
+      tail
+  let result := Array.repeat 32#usize 0#u8
+  let result1 ←
+    libcrux_sha2.impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.finish hasher2
+      result
+  let i := Slice.len out
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) result1
+      { start := 0#usize, «end» := i }
+  let out1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 out s
+  let _ ←
+    Array.Insts.ZeroizeZeroize.zeroize (zeroize.Zeroize.Blanket
+      U8.Insts.ZeroizeDefaultIsZeroes) result1
+  ok out1
+
 /-- [fips205::hashers::sha2_cat_1::mgf1_block]:
-    Source: 'src/hashers.rs', lines 130:4-134:5 -/
+    Source: 'src/hashers.rs', lines 158:4-162:5 -/
 def hashers.sha2_cat_1.mgf1_block
   (r : Slice Std.U8) (pk_seed : Slice Std.U8) (digest : Array Std.U8 32#usize)
   (counter : Std.U32) :
@@ -1007,7 +1146,7 @@ def hashers.sha2_cat_1.mgf1_block
   ok (to_slice_mut_back s4)
 
 /-- [fips205::hashers::sha2_cat_1::mgf1]: loop body 0:
-    Source: 'src/hashers.rs', lines 142:8-148:9 -/
+    Source: 'src/hashers.rs', lines 170:8-176:9 -/
 @[rust_loop_body]
 def hashers.sha2_cat_1.mgf1_loop.body
   {M : Std.Usize} (r : Slice Std.U8) (pk_seed : Slice Std.U8)
@@ -1038,7 +1177,7 @@ def hashers.sha2_cat_1.mgf1_loop.body
   else ok (done result)
 
 /-- [fips205::hashers::sha2_cat_1::mgf1]: loop 0:
-    Source: 'src/hashers.rs', lines 142:8-148:9 -/
+    Source: 'src/hashers.rs', lines 170:8-176:9 -/
 @[rust_loop]
 def hashers.sha2_cat_1.mgf1_loop
   {M : Std.Usize} (r : Slice Std.U8) (pk_seed : Slice Std.U8)
@@ -1052,7 +1191,7 @@ def hashers.sha2_cat_1.mgf1_loop
     (result, start, counter)
 
 /-- [fips205::hashers::sha2_cat_1::mgf1]:
-    Source: 'src/hashers.rs', lines 138:4-150:5 -/
+    Source: 'src/hashers.rs', lines 166:4-178:5 -/
 def hashers.sha2_cat_1.mgf1
   (M : Std.Usize) (r : Slice Std.U8) (pk_seed : Slice Std.U8)
   (digest : Array Std.U8 32#usize) :
@@ -1062,7 +1201,7 @@ def hashers.sha2_cat_1.mgf1
   hashers.sha2_cat_1.mgf1_loop r pk_seed digest result 0#usize 0#u32
 
 /-- [fips205::hashers::sha2_cat_1::h_msg]:
-    Source: 'src/hashers.rs', lines 153:4-159:5 -/
+    Source: 'src/hashers.rs', lines 181:4-187:5 -/
 def hashers.sha2_cat_1.h_msg
   (M : Std.Usize) (r : Slice Std.U8) (pk_seed : Slice Std.U8)
   (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8)) :
@@ -1123,7 +1262,7 @@ def helpers.Adrs.to_22_bytes
   ok (index_mut_back4 s14)
 
 /-- [fips205::hashers::sha2_cat_1::prf]:
-    Source: 'src/hashers.rs', lines 163:4-168:5 -/
+    Source: 'src/hashers.rs', lines 191:4-196:5 -/
 def hashers.sha2_cat_1.prf
   (N : Std.Usize) (pk_seed : Slice Std.U8) (sk_seed : Slice Std.U8)
   (adrs : types.Adrs) :
@@ -1147,7 +1286,7 @@ def hashers.sha2_cat_1.prf
   ok (to_slice_mut_back s5)
 
 /-- [fips205::hashers::sha2_cat_1::hmac_pad]: loop body 0:
-    Source: 'src/hashers.rs', lines 175:8-177:9 -/
+    Source: 'src/hashers.rs', lines 203:8-205:9 -/
 @[rust_loop_body]
 def hashers.sha2_cat_1.hmac_pad_loop.body
   (key : Slice Std.U8) (iter : core.ops.range.Range Std.Usize)
@@ -1167,7 +1306,7 @@ def hashers.sha2_cat_1.hmac_pad_loop.body
     ok (cont (iter1, a))
 
 /-- [fips205::hashers::sha2_cat_1::hmac_pad]: loop 0:
-    Source: 'src/hashers.rs', lines 175:8-177:9 -/
+    Source: 'src/hashers.rs', lines 203:8-205:9 -/
 @[rust_loop]
 def hashers.sha2_cat_1.hmac_pad_loop
   (iter : core.ops.range.Range Std.Usize) (key : Slice Std.U8)
@@ -1180,7 +1319,7 @@ def hashers.sha2_cat_1.hmac_pad_loop
     (iter, padding)
 
 /-- [fips205::hashers::sha2_cat_1::hmac_pad]:
-    Source: 'src/hashers.rs', lines 173:4-179:5 -/
+    Source: 'src/hashers.rs', lines 201:4-207:5 -/
 def hashers.sha2_cat_1.hmac_pad
   (key : Slice Std.U8) (c : Std.U8) : Result (Array Std.U8 64#usize) := do
   let padding := Array.repeat 64#usize c
@@ -1189,7 +1328,7 @@ def hashers.sha2_cat_1.hmac_pad
     padding
 
 /-- [fips205::hashers::sha2_cat_1::hmac_sha_256]:
-    Source: 'src/hashers.rs', lines 182:4-191:5 -/
+    Source: 'src/hashers.rs', lines 210:4-219:5 -/
 def hashers.sha2_cat_1.hmac_sha_256
   (key : Slice Std.U8) (a0 : Slice Std.U8) (m : Slice (Slice Std.U8)) :
   Result (Array Std.U8 32#usize)
@@ -1218,7 +1357,7 @@ def hashers.sha2_cat_1.hmac_sha_256
   ok (to_slice_mut_back1 s8)
 
 /-- [fips205::hashers::sha2_cat_1::prf_msg]:
-    Source: 'src/hashers.rs', lines 194:4-199:5 -/
+    Source: 'src/hashers.rs', lines 222:4-227:5 -/
 def hashers.sha2_cat_1.prf_msg
   (N : Std.Usize) (sk_prf : Slice Std.U8) (opt_rand : Slice Std.U8)
   (m : Slice (Slice Std.U8)) :
@@ -1235,7 +1374,7 @@ def hashers.sha2_cat_1.prf_msg
   ok (to_slice_mut_back s2)
 
 /-- [fips205::hashers::sha2_cat_1::f]:
-    Source: 'src/hashers.rs', lines 202:4-207:5 -/
+    Source: 'src/hashers.rs', lines 230:4-235:5 -/
 def hashers.sha2_cat_1.f
   (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
   (m1 : Slice Std.U8) :
@@ -1259,7 +1398,7 @@ def hashers.sha2_cat_1.f
   ok (to_slice_mut_back s5)
 
 /-- [fips205::hashers::sha2_cat_1::h]:
-    Source: 'src/hashers.rs', lines 210:4-215:5 -/
+    Source: 'src/hashers.rs', lines 238:4-243:5 -/
 def hashers.sha2_cat_1.h
   (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
   (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
@@ -1283,7 +1422,7 @@ def hashers.sha2_cat_1.h
   ok (to_slice_mut_back s5)
 
 /-- [fips205::hashers::sha2_cat_1::t_l]:
-    Source: 'src/hashers.rs', lines 218:4-225:5 -/
+    Source: 'src/hashers.rs', lines 246:4-253:5 -/
 def hashers.sha2_cat_1.t_l
   {LEN : Std.Usize} {N : Std.Usize} (pk_seed : Slice Std.U8)
   (adrs : types.Adrs) (ml : Array (Array Std.U8 N) LEN) :
@@ -1306,8 +1445,192 @@ def hashers.sha2_cat_1.t_l
       s3 s4
   ok (to_slice_mut_back s5)
 
+/-- [fips205::hashers::sha2_cat_3_5::MAX_UPDATE]
+    Source: 'src/hashers.rs', lines 271:4-271:48 -/
+@[global_simps, irreducible]
+def hashers.sha2_cat_3_5.MAX_UPDATE : Result Std.Usize :=
+  ok (UScalar.cast .Usize core.num.U32.MAX)
+
+/-- [fips205::hashers::sha2_cat_3_5::update_256]: loop body 0:
+    Source: 'src/hashers.rs', lines 300:8-304:9 -/
+@[rust_loop_body]
+def hashers.sha2_cat_3_5.update_256_loop.body
+  (hasher : libcrux_sha2.impl_hacl.Sha256) (rest : Slice Std.U8) :
+  Result (ControlFlow (libcrux_sha2.impl_hacl.Sha256 × (Slice Std.U8))
+    (libcrux_sha2.impl_hacl.Sha256 × (Slice Std.U8)))
+  := do
+  let i := Slice.len rest
+  let i1 ← hashers.sha2_cat_3_5.MAX_UPDATE
+  if i > i1
+  then
+    let (part, tail) ← core.slice.Slice.split_at rest i1
+    let hasher1 ←
+      libcrux_sha2.impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.update hasher
+        part
+    ok (cont (hasher1, tail))
+  else ok (done (hasher, rest))
+
+/-- [fips205::hashers::sha2_cat_3_5::update_256]: loop 0:
+    Source: 'src/hashers.rs', lines 300:8-304:9 -/
+@[rust_loop]
+def hashers.sha2_cat_3_5.update_256_loop
+  (hasher : libcrux_sha2.impl_hacl.Sha256) (rest : Slice Std.U8) :
+  Result (libcrux_sha2.impl_hacl.Sha256 × (Slice Std.U8))
+  := do
+  loop
+    (fun (hasher1, rest1) => hashers.sha2_cat_3_5.update_256_loop.body hasher1
+      rest1)
+    (hasher, rest)
+
+/-- [fips205::hashers::sha2_cat_3_5::update_256]:
+    Source: 'src/hashers.rs', lines 298:4-306:5 -/
+def hashers.sha2_cat_3_5.update_256
+  (hasher : libcrux_sha2.impl_hacl.Sha256) (data : Slice Std.U8) :
+  Result libcrux_sha2.impl_hacl.Sha256
+  := do
+  let (hasher1, rest) ← hashers.sha2_cat_3_5.update_256_loop hasher data
+  libcrux_sha2.impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.update hasher1
+    rest
+
+/-- [fips205::hashers::sha2_cat_3_5::update_parts_256]:
+    Source: 'src/hashers.rs', lines 289:4-294:5 -/
+def hashers.sha2_cat_3_5.update_parts_256
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) (hasher : libcrux_sha2.impl_hacl.Sha256) (parts : Slice T) :
+  Result libcrux_sha2.impl_hacl.Sha256
+  := do
+  let o ← core.slice.Slice.split_first parts
+  match o with
+  | none => ok hasher
+  | some p =>
+    let (first, rest) := p
+    let s ← coreconvertAsRefTSliceU8Inst.as_ref first
+    let hasher1 ← hashers.sha2_cat_3_5.update_256 hasher s
+    hashers.sha2_cat_3_5.update_parts_256 coreconvertAsRefTSliceU8Inst hasher1
+      rest
+partial_fixpoint
+
+/-- [fips205::hashers::sha2_cat_3_5::sha2_256]:
+    Source: 'src/hashers.rs', lines 276:4-284:5 -/
+def hashers.sha2_cat_3_5.sha2_256
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) (head : Slice (Slice Std.U8)) (tail : Slice T) (out : Slice Std.U8)
+  :
+  Result (Slice Std.U8)
+  := do
+  let hasher ← libcrux_sha2.impl_hacl.Sha256.new
+  let hasher1 ←
+    hashers.sha2_cat_3_5.update_parts_256 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) hasher head
+  let hasher2 ←
+    hashers.sha2_cat_3_5.update_parts_256 coreconvertAsRefTSliceU8Inst hasher1
+      tail
+  let result := Array.repeat 32#usize 0#u8
+  let result1 ←
+    libcrux_sha2.impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.finish hasher2
+      result
+  let i := Slice.len out
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) result1
+      { start := 0#usize, «end» := i }
+  let out1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 out s
+  let _ ←
+    Array.Insts.ZeroizeZeroize.zeroize (zeroize.Zeroize.Blanket
+      U8.Insts.ZeroizeDefaultIsZeroes) result1
+  ok out1
+
+/-- [fips205::hashers::sha2_cat_3_5::update_512]: loop body 0:
+    Source: 'src/hashers.rs', lines 335:8-339:9 -/
+@[rust_loop_body]
+def hashers.sha2_cat_3_5.update_512_loop.body
+  (hasher : libcrux_sha2.impl_hacl.Sha512) (rest : Slice Std.U8) :
+  Result (ControlFlow (libcrux_sha2.impl_hacl.Sha512 × (Slice Std.U8))
+    (libcrux_sha2.impl_hacl.Sha512 × (Slice Std.U8)))
+  := do
+  let i := Slice.len rest
+  let i1 ← hashers.sha2_cat_3_5.MAX_UPDATE
+  if i > i1
+  then
+    let (part, tail) ← core.slice.Slice.split_at rest i1
+    let hasher1 ←
+      libcrux_sha2.impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.update hasher
+        part
+    ok (cont (hasher1, tail))
+  else ok (done (hasher, rest))
+
+/-- [fips205::hashers::sha2_cat_3_5::update_512]: loop 0:
+    Source: 'src/hashers.rs', lines 335:8-339:9 -/
+@[rust_loop]
+def hashers.sha2_cat_3_5.update_512_loop
+  (hasher : libcrux_sha2.impl_hacl.Sha512) (rest : Slice Std.U8) :
+  Result (libcrux_sha2.impl_hacl.Sha512 × (Slice Std.U8))
+  := do
+  loop
+    (fun (hasher1, rest1) => hashers.sha2_cat_3_5.update_512_loop.body hasher1
+      rest1)
+    (hasher, rest)
+
+/-- [fips205::hashers::sha2_cat_3_5::update_512]:
+    Source: 'src/hashers.rs', lines 333:4-341:5 -/
+def hashers.sha2_cat_3_5.update_512
+  (hasher : libcrux_sha2.impl_hacl.Sha512) (data : Slice Std.U8) :
+  Result libcrux_sha2.impl_hacl.Sha512
+  := do
+  let (hasher1, rest) ← hashers.sha2_cat_3_5.update_512_loop hasher data
+  libcrux_sha2.impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.update hasher1
+    rest
+
+/-- [fips205::hashers::sha2_cat_3_5::update_parts_512]:
+    Source: 'src/hashers.rs', lines 324:4-329:5 -/
+def hashers.sha2_cat_3_5.update_parts_512
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) (hasher : libcrux_sha2.impl_hacl.Sha512) (parts : Slice T) :
+  Result libcrux_sha2.impl_hacl.Sha512
+  := do
+  let o ← core.slice.Slice.split_first parts
+  match o with
+  | none => ok hasher
+  | some p =>
+    let (first, rest) := p
+    let s ← coreconvertAsRefTSliceU8Inst.as_ref first
+    let hasher1 ← hashers.sha2_cat_3_5.update_512 hasher s
+    hashers.sha2_cat_3_5.update_parts_512 coreconvertAsRefTSliceU8Inst hasher1
+      rest
+partial_fixpoint
+
+/-- [fips205::hashers::sha2_cat_3_5::sha2_512]:
+    Source: 'src/hashers.rs', lines 311:4-319:5 -/
+def hashers.sha2_cat_3_5.sha2_512
+  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
+  Std.U8)) (head : Slice (Slice Std.U8)) (tail : Slice T) (out : Slice Std.U8)
+  :
+  Result (Slice Std.U8)
+  := do
+  let hasher ← libcrux_sha2.impl_hacl.Sha512.new
+  let hasher1 ←
+    hashers.sha2_cat_3_5.update_parts_512 (Shared0T.Insts.CoreConvertAsRef
+      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) hasher head
+  let hasher2 ←
+    hashers.sha2_cat_3_5.update_parts_512 coreconvertAsRefTSliceU8Inst hasher1
+      tail
+  let result := Array.repeat 64#usize 0#u8
+  let result1 ←
+    libcrux_sha2.impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.finish hasher2
+      result
+  let i := Slice.len out
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) result1
+      { start := 0#usize, «end» := i }
+  let out1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 out s
+  let _ ←
+    Array.Insts.ZeroizeZeroize.zeroize (zeroize.Zeroize.Blanket
+      U8.Insts.ZeroizeDefaultIsZeroes) result1
+  ok out1
+
 /-- [fips205::hashers::sha2_cat_3_5::mgf1_block]:
-    Source: 'src/hashers.rs', lines 273:4-277:5 -/
+    Source: 'src/hashers.rs', lines 345:4-349:5 -/
 def hashers.sha2_cat_3_5.mgf1_block
   (r : Slice Std.U8) (pk_seed : Slice Std.U8) (digest : Array Std.U8 64#usize)
   (counter : Std.U32) :
@@ -1325,7 +1648,7 @@ def hashers.sha2_cat_3_5.mgf1_block
   ok (to_slice_mut_back s4)
 
 /-- [fips205::hashers::sha2_cat_3_5::mgf1]: loop body 0:
-    Source: 'src/hashers.rs', lines 285:8-291:9 -/
+    Source: 'src/hashers.rs', lines 357:8-363:9 -/
 @[rust_loop_body]
 def hashers.sha2_cat_3_5.mgf1_loop.body
   {M : Std.Usize} (r : Slice Std.U8) (pk_seed : Slice Std.U8)
@@ -1356,7 +1679,7 @@ def hashers.sha2_cat_3_5.mgf1_loop.body
   else ok (done result)
 
 /-- [fips205::hashers::sha2_cat_3_5::mgf1]: loop 0:
-    Source: 'src/hashers.rs', lines 285:8-291:9 -/
+    Source: 'src/hashers.rs', lines 357:8-363:9 -/
 @[rust_loop]
 def hashers.sha2_cat_3_5.mgf1_loop
   {M : Std.Usize} (r : Slice Std.U8) (pk_seed : Slice Std.U8)
@@ -1370,7 +1693,7 @@ def hashers.sha2_cat_3_5.mgf1_loop
     (result, start, counter)
 
 /-- [fips205::hashers::sha2_cat_3_5::mgf1]:
-    Source: 'src/hashers.rs', lines 281:4-293:5 -/
+    Source: 'src/hashers.rs', lines 353:4-365:5 -/
 def hashers.sha2_cat_3_5.mgf1
   (M : Std.Usize) (r : Slice Std.U8) (pk_seed : Slice Std.U8)
   (digest : Array Std.U8 64#usize) :
@@ -1380,7 +1703,7 @@ def hashers.sha2_cat_3_5.mgf1
   hashers.sha2_cat_3_5.mgf1_loop r pk_seed digest result 0#usize 0#u32
 
 /-- [fips205::hashers::sha2_cat_3_5::h_msg]:
-    Source: 'src/hashers.rs', lines 296:4-302:5 -/
+    Source: 'src/hashers.rs', lines 368:4-374:5 -/
 def hashers.sha2_cat_3_5.h_msg
   (M : Std.Usize) (r : Slice Std.U8) (pk_seed : Slice Std.U8)
   (pk_root : Slice Std.U8) (m : Slice (Slice Std.U8)) :
@@ -1396,7 +1719,7 @@ def hashers.sha2_cat_3_5.h_msg
   hashers.sha2_cat_3_5.mgf1 M r pk_seed digest11
 
 /-- [fips205::hashers::sha2_cat_3_5::prf]:
-    Source: 'src/hashers.rs', lines 306:4-311:5 -/
+    Source: 'src/hashers.rs', lines 378:4-383:5 -/
 def hashers.sha2_cat_3_5.prf
   (N : Std.Usize) (pk_seed : Slice Std.U8) (sk_seed : Slice Std.U8)
   (adrs : types.Adrs) :
@@ -1420,7 +1743,7 @@ def hashers.sha2_cat_3_5.prf
   ok (to_slice_mut_back s5)
 
 /-- [fips205::hashers::sha2_cat_3_5::hmac_pad]: loop body 0:
-    Source: 'src/hashers.rs', lines 318:8-320:9 -/
+    Source: 'src/hashers.rs', lines 390:8-392:9 -/
 @[rust_loop_body]
 def hashers.sha2_cat_3_5.hmac_pad_loop.body
   (key : Slice Std.U8) (iter : core.ops.range.Range Std.Usize)
@@ -1440,7 +1763,7 @@ def hashers.sha2_cat_3_5.hmac_pad_loop.body
     ok (cont (iter1, a))
 
 /-- [fips205::hashers::sha2_cat_3_5::hmac_pad]: loop 0:
-    Source: 'src/hashers.rs', lines 318:8-320:9 -/
+    Source: 'src/hashers.rs', lines 390:8-392:9 -/
 @[rust_loop]
 def hashers.sha2_cat_3_5.hmac_pad_loop
   (iter : core.ops.range.Range Std.Usize) (key : Slice Std.U8)
@@ -1453,7 +1776,7 @@ def hashers.sha2_cat_3_5.hmac_pad_loop
     (iter, padding)
 
 /-- [fips205::hashers::sha2_cat_3_5::hmac_pad]:
-    Source: 'src/hashers.rs', lines 316:4-322:5 -/
+    Source: 'src/hashers.rs', lines 388:4-394:5 -/
 def hashers.sha2_cat_3_5.hmac_pad
   (key : Slice Std.U8) (c : Std.U8) : Result (Array Std.U8 128#usize) := do
   let padding := Array.repeat 128#usize c
@@ -1462,7 +1785,7 @@ def hashers.sha2_cat_3_5.hmac_pad
     padding
 
 /-- [fips205::hashers::sha2_cat_3_5::hmac_sha_512]:
-    Source: 'src/hashers.rs', lines 325:4-334:5 -/
+    Source: 'src/hashers.rs', lines 397:4-406:5 -/
 def hashers.sha2_cat_3_5.hmac_sha_512
   (key : Slice Std.U8) (a0 : Slice Std.U8) (m : Slice (Slice Std.U8)) :
   Result (Array Std.U8 64#usize)
@@ -1491,7 +1814,7 @@ def hashers.sha2_cat_3_5.hmac_sha_512
   ok (to_slice_mut_back1 s8)
 
 /-- [fips205::hashers::sha2_cat_3_5::prf_msg]:
-    Source: 'src/hashers.rs', lines 337:4-342:5 -/
+    Source: 'src/hashers.rs', lines 409:4-414:5 -/
 def hashers.sha2_cat_3_5.prf_msg
   (N : Std.Usize) (sk_prf : Slice Std.U8) (opt_rand : Slice Std.U8)
   (m : Slice (Slice Std.U8)) :
@@ -1508,7 +1831,7 @@ def hashers.sha2_cat_3_5.prf_msg
   ok (to_slice_mut_back s2)
 
 /-- [fips205::hashers::sha2_cat_3_5::f]:
-    Source: 'src/hashers.rs', lines 345:4-350:5 -/
+    Source: 'src/hashers.rs', lines 417:4-422:5 -/
 def hashers.sha2_cat_3_5.f
   (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
   (m1 : Slice Std.U8) :
@@ -1532,7 +1855,7 @@ def hashers.sha2_cat_3_5.f
   ok (to_slice_mut_back s5)
 
 /-- [fips205::hashers::sha2_cat_3_5::h]:
-    Source: 'src/hashers.rs', lines 353:4-358:5 -/
+    Source: 'src/hashers.rs', lines 425:4-430:5 -/
 def hashers.sha2_cat_3_5.h
   (N : Std.Usize) (pk_seed : Slice Std.U8) (adrs : types.Adrs)
   (m1 : Slice Std.U8) (m2 : Slice Std.U8) :
@@ -1556,7 +1879,7 @@ def hashers.sha2_cat_3_5.h
   ok (to_slice_mut_back s5)
 
 /-- [fips205::hashers::sha2_cat_3_5::t_l]:
-    Source: 'src/hashers.rs', lines 361:4-368:5 -/
+    Source: 'src/hashers.rs', lines 433:4-440:5 -/
 def hashers.sha2_cat_3_5.t_l
   {LEN : Std.Usize} {N : Std.Usize} (pk_seed : Slice Std.U8)
   (adrs : types.Adrs) (ml : Array (Array Std.U8 N) LEN) :
@@ -3935,94 +4258,94 @@ def slh.slh_keygen_internal
     xmss.xmss_node H HP hashersHashersInst hashers s 0#u32 hp32 s1 adrs1
   ok ({ sk_seed, sk_prf, pk_seed, pk_root }, { pk_seed, pk_root })
 
-/-- [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure#2}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}::call_once]:
+/-- [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core#1::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure#2}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}::call_once]:
     Source: 'src/slh.rs', lines 39:45-39:70 -/
 def
   slh.slh_keygen_with_rng.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str.call_once
   {T7 : Type _} {T8 : Type _} {D : Std.Usize} {H : Std.Usize} {HP : Std.Usize}
   {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
-  (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T7) (hashersHashersInst
-  : hashers.Hashers T8 K LEN M N)
+  (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T7)
+  (hashersHashersInst : hashers.Hashers T8 K LEN M N)
   (c : slh.slh_keygen_with_rng.closure_2 T7 T8 D H HP K LEN M N)
-  (tupled_args : rand_core.error.Error) :
+  (tupled_args : rand_core_1.error.Error) :
   Result Str
   := do
   ok (toStr "Alg 21: rng failed3")
 
-/-- Trait implementation: [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure#2}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}]
+/-- Trait implementation: [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core#1::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure#2}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}]
     Source: 'src/slh.rs', lines 39:45-39:70 -/
 @[reducible]
 def
   slh.slh_keygen_with_rng.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str
   {T7 : Type _} {T8 : Type _} (D : Std.Usize) (H : Std.Usize) (HP : Std.Usize)
   {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
-  (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T7) (hashersHashersInst
-  : hashers.Hashers T8 K LEN M N) : core.ops.function.FnOnce
-  (slh.slh_keygen_with_rng.closure_2 T7 T8 D H HP K LEN M N)
-  rand_core.error.Error Str := {
+  (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T7)
+  (hashersHashersInst : hashers.Hashers T8 K LEN M N) :
+  core.ops.function.FnOnce (slh.slh_keygen_with_rng.closure_2 T7 T8 D H HP K
+  LEN M N) rand_core_1.error.Error Str := {
   call_once :=
     slh.slh_keygen_with_rng.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str.call_once
-    rand_coreCryptoRngCoreInst hashersHashersInst
+    rand_core_1CryptoRngCoreInst hashersHashersInst
 }
 
-/-- [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure#1}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}::call_once]:
+/-- [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core#1::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure#1}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}::call_once]:
     Source: 'src/slh.rs', lines 35:48-35:73 -/
 def
   slh.slh_keygen_with_rng.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str.call_once
   {T7 : Type _} {T8 : Type _} {D : Std.Usize} {H : Std.Usize} {HP : Std.Usize}
   {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
-  (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T7) (hashersHashersInst
-  : hashers.Hashers T8 K LEN M N)
+  (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T7)
+  (hashersHashersInst : hashers.Hashers T8 K LEN M N)
   (c : slh.slh_keygen_with_rng.closure_1 T7 T8 D H HP K LEN M N)
-  (tupled_args : rand_core.error.Error) :
+  (tupled_args : rand_core_1.error.Error) :
   Result Str
   := do
   ok (toStr "Alg 21: rng failed2")
 
-/-- Trait implementation: [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure#1}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}]
+/-- Trait implementation: [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core#1::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure#1}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}]
     Source: 'src/slh.rs', lines 35:48-35:73 -/
 @[reducible]
 def
   slh.slh_keygen_with_rng.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str
   {T7 : Type _} {T8 : Type _} (D : Std.Usize) (H : Std.Usize) (HP : Std.Usize)
   {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
-  (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T7) (hashersHashersInst
-  : hashers.Hashers T8 K LEN M N) : core.ops.function.FnOnce
-  (slh.slh_keygen_with_rng.closure_1 T7 T8 D H HP K LEN M N)
-  rand_core.error.Error Str := {
+  (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T7)
+  (hashersHashersInst : hashers.Hashers T8 K LEN M N) :
+  core.ops.function.FnOnce (slh.slh_keygen_with_rng.closure_1 T7 T8 D H HP K
+  LEN M N) rand_core_1.error.Error Str := {
   call_once :=
     slh.slh_keygen_with_rng.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str.call_once
-    rand_coreCryptoRngCoreInst hashersHashersInst
+    rand_core_1CryptoRngCoreInst hashersHashersInst
 }
 
-/-- [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}::call_once]:
+/-- [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core#1::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}::call_once]:
     Source: 'src/slh.rs', lines 31:49-31:74 -/
 def
   slh.slh_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str.call_once
   {T7 : Type _} {T8 : Type _} {D : Std.Usize} {H : Std.Usize} {HP : Std.Usize}
   {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
-  (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T7) (hashersHashersInst
-  : hashers.Hashers T8 K LEN M N)
+  (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T7)
+  (hashersHashersInst : hashers.Hashers T8 K LEN M N)
   (c : slh.slh_keygen_with_rng.closure T7 T8 D H HP K LEN M N)
-  (tupled_args : rand_core.error.Error) :
+  (tupled_args : rand_core_1.error.Error) :
   Result Str
   := do
   ok (toStr "Alg 21: rng failed1")
 
-/-- Trait implementation: [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}]
+/-- Trait implementation: [fips205::slh::slh_keygen_with_rng::{impl core::ops::function::FnOnce<(rand_core#1::error::Error,), &'_2 str> for fips205::slh::slh_keygen_with_rng::{closure}<'_0, '_1, '_2, T7, T8, D, H, HP, K, LEN, M, N>}]
     Source: 'src/slh.rs', lines 31:49-31:74 -/
 @[reducible]
 def
   slh.slh_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str
   {T7 : Type _} {T8 : Type _} (D : Std.Usize) (H : Std.Usize) (HP : Std.Usize)
   {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
-  (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T7) (hashersHashersInst
-  : hashers.Hashers T8 K LEN M N) : core.ops.function.FnOnce
-  (slh.slh_keygen_with_rng.closure T7 T8 D H HP K LEN M N)
-  rand_core.error.Error Str := {
+  (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T7)
+  (hashersHashersInst : hashers.Hashers T8 K LEN M N) :
+  core.ops.function.FnOnce (slh.slh_keygen_with_rng.closure T7 T8 D H HP K LEN
+  M N) rand_core_1.error.Error Str := {
   call_once :=
     slh.slh_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str.call_once
-    rand_coreCryptoRngCoreInst hashersHashersInst
+    rand_core_1CryptoRngCoreInst hashersHashersInst
 }
 
 /-- [fips205::slh::slh_keygen_with_rng]:
@@ -4030,8 +4353,9 @@ def
 def slh.slh_keygen_with_rng
   {T7 : Type _} {T8 : Type _} (D : Std.Usize) (H : Std.Usize) (HP : Std.Usize)
   {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N : Std.Usize}
-  (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T7) (hashersHashersInst
-  : hashers.Hashers T8 K LEN M N) (rng : T7) (hashers : T8) :
+  (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T7)
+  (hashersHashersInst : hashers.Hashers T8 K LEN M N) (rng : T7) (hashers : T8)
+  :
   Result ((core.result.Result ((types.SlhPrivateKey N) × (types.SlhPublicKey
     N)) Str) × T7)
   := do
@@ -4047,11 +4371,11 @@ def slh.slh_keygen_with_rng
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeFullSlice Std.U8)) a1 ()
   let (r, rng1, s1) ←
-    rand_coreCryptoRngCoreInst.RngCoreInst.try_fill_bytes rng s
+    rand_core_1CryptoRngCoreInst.RngCoreInst.try_fill_bytes rng s
   let r1 ←
     core.result.Result.map_err
       (slh.slh_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str
-      D H HP rand_coreCryptoRngCoreInst hashersHashersInst) r ()
+      D H HP rand_core_1CryptoRngCoreInst hashersHashersInst) r ()
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -4067,22 +4391,22 @@ def slh.slh_keygen_with_rng
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeFullSlice Std.U8)) a3 ()
     let (r2, rng2, s3) ←
-      rand_coreCryptoRngCoreInst.RngCoreInst.try_fill_bytes rng1 s2
+      rand_core_1CryptoRngCoreInst.RngCoreInst.try_fill_bytes rng1 s2
     let r3 ←
       core.result.Result.map_err
         (slh.slh_keygen_with_rng.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str
-        D H HP rand_coreCryptoRngCoreInst hashersHashersInst) r2 ()
+        D H HP rand_core_1CryptoRngCoreInst hashersHashersInst) r2 ()
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
       let pk_seed := Array.repeat N 0#u8
       let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut pk_seed)
       let (r4, rng3, s5) ←
-        rand_coreCryptoRngCoreInst.RngCoreInst.try_fill_bytes rng2 s4
+        rand_core_1CryptoRngCoreInst.RngCoreInst.try_fill_bytes rng2 s4
       let r5 ←
         core.result.Result.map_err
           (slh.slh_keygen_with_rng.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorShared2Str
-          D H HP rand_coreCryptoRngCoreInst hashersHashersInst) r4 ()
+          D H HP rand_core_1CryptoRngCoreInst hashersHashersInst) r4 ()
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -4126,7 +4450,7 @@ def slh.slh_keygen_with_rng
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
 def
   slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
   (tupled_args : ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey
@@ -4141,14 +4465,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey 16#usize))
   (slh_dsa_sha2_128s.PublicKey × slh_dsa_sha2_128s.PrivateKey) := {
   call_once :=
     slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128s::PublicKey, fips205::slh_dsa_sha2_128s::PrivateKey> for fips205::slh_dsa_sha2_128s::KG}::try_keygen_with_rng]:
@@ -4156,34 +4480,35 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_sha2_128s.PublicKey ×
     slh_dsa_sha2_128s.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
-    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize rand_coreCryptoRngCoreInst
+    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize
+      rand_core_1CryptoRngCoreInst
       slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
       slh_dsa_sha2_128s.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_sha2_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
-/-- Trait implementation: [fips205::traits::{impl rand_core::CryptoRng for fips205::traits::DummyRng<N>}]
+/-- Trait implementation: [fips205::traits::{impl rand_core#1::CryptoRng for fips205::traits::DummyRng<N>}]
     Source: 'src/traits.rs', lines 182:0-182:49 -/
 @[reducible]
-def traits.DummyRng.Insts.Rand_coreCryptoRng (N : Std.Usize) :
-  rand_core.CryptoRng (traits.DummyRng N) := {
+def traits.DummyRng.Insts.Rand_core_1CryptoRng (N : Std.Usize) :
+  rand_core_1.CryptoRng (traits.DummyRng N) := {
 }
 
-/-- [fips205::traits::{impl rand_core::RngCore for fips205::traits::DummyRng<N>}::try_fill_bytes]:
+/-- [fips205::traits::{impl rand_core#1::RngCore for fips205::traits::DummyRng<N>}::try_fill_bytes]:
     Source: 'src/traits.rs', lines 175:4-179:5
     Visibility: public -/
-def traits.DummyRng.Insts.Rand_coreRngCore.try_fill_bytes
+def traits.DummyRng.Insts.Rand_core_1RngCore.try_fill_bytes
   {N : Std.Usize} (self : traits.DummyRng N) (out : Slice Std.U8) :
-  Result ((core.result.Result Unit rand_core.error.Error) × (traits.DummyRng
+  Result ((core.result.Result Unit rand_core_1.error.Error) × (traits.DummyRng
     N) × (Slice Std.U8))
   := do
   let a ← Array.index_usize self.data self.i
@@ -4192,42 +4517,42 @@ def traits.DummyRng.Insts.Rand_coreRngCore.try_fill_bytes
   let i ← lift (Std.Usize.wrapping_add self.i 1#usize)
   ok (core.result.Result.Ok (), { self with i }, out1)
 
-/-- [fips205::traits::{impl rand_core::RngCore for fips205::traits::DummyRng<N>}::fill_bytes]:
+/-- [fips205::traits::{impl rand_core#1::RngCore for fips205::traits::DummyRng<N>}::fill_bytes]:
     Source: 'src/traits.rs', lines 173:4-173:66
     Visibility: public -/
-def traits.DummyRng.Insts.Rand_coreRngCore.fill_bytes
+def traits.DummyRng.Insts.Rand_core_1RngCore.fill_bytes
   {N : Std.Usize} (self : traits.DummyRng N) (_out : Slice Std.U8) :
   Result ((traits.DummyRng N) × (Slice Std.U8))
   := do
   fail panic
 
-/-- [fips205::traits::{impl rand_core::RngCore for fips205::traits::DummyRng<N>}::next_u64]:
+/-- [fips205::traits::{impl rand_core#1::RngCore for fips205::traits::DummyRng<N>}::next_u64]:
     Source: 'src/traits.rs', lines 171:4-171:54
     Visibility: public -/
-def traits.DummyRng.Insts.Rand_coreRngCore.next_u64
+def traits.DummyRng.Insts.Rand_core_1RngCore.next_u64
   {N : Std.Usize} (self : traits.DummyRng N) :
   Result (Std.U64 × (traits.DummyRng N))
   := do
   fail panic
 
-/-- [fips205::traits::{impl rand_core::RngCore for fips205::traits::DummyRng<N>}::next_u32]:
+/-- [fips205::traits::{impl rand_core#1::RngCore for fips205::traits::DummyRng<N>}::next_u32]:
     Source: 'src/traits.rs', lines 169:4-169:54
     Visibility: public -/
-def traits.DummyRng.Insts.Rand_coreRngCore.next_u32
+def traits.DummyRng.Insts.Rand_core_1RngCore.next_u32
   {N : Std.Usize} (self : traits.DummyRng N) :
   Result (Std.U32 × (traits.DummyRng N))
   := do
   fail panic
 
-/-- Trait implementation: [fips205::traits::{impl rand_core::RngCore for fips205::traits::DummyRng<N>}]
+/-- Trait implementation: [fips205::traits::{impl rand_core#1::RngCore for fips205::traits::DummyRng<N>}]
     Source: 'src/traits.rs', lines 168:0-180:1 -/
 @[reducible]
-def traits.DummyRng.Insts.Rand_coreRngCore (N : Std.Usize) : rand_core.RngCore
-  (traits.DummyRng N) := {
-  next_u32 := traits.DummyRng.Insts.Rand_coreRngCore.next_u32
-  next_u64 := traits.DummyRng.Insts.Rand_coreRngCore.next_u64
-  fill_bytes := traits.DummyRng.Insts.Rand_coreRngCore.fill_bytes
-  try_fill_bytes := traits.DummyRng.Insts.Rand_coreRngCore.try_fill_bytes
+def traits.DummyRng.Insts.Rand_core_1RngCore (N : Std.Usize) :
+  rand_core_1.RngCore (traits.DummyRng N) := {
+  next_u32 := traits.DummyRng.Insts.Rand_core_1RngCore.next_u32
+  next_u64 := traits.DummyRng.Insts.Rand_core_1RngCore.next_u64
+  fill_bytes := traits.DummyRng.Insts.Rand_core_1RngCore.fill_bytes
+  try_fill_bytes := traits.DummyRng.Insts.Rand_core_1RngCore.try_fill_bytes
 }
 
 /-- [fips205::traits::{impl core::ops::drop::Drop for fips205::traits::DummyRng<N>}::drop]:
@@ -4256,9 +4581,9 @@ def
   massert (SN = slh_dsa_sha2_128s.N)
   let (r, _) ←
     slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -4507,34 +4832,34 @@ def slh.slh_sign_internal
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (types.SlhDsaSig A D HP K LEN N) (core.convert.FromSame Str) residual
 
-/-- [fips205::slh::slh_sign_with_rng::{impl core::ops::function::FnOnce<(rand_core::error::Error,), &'_5 str> for fips205::slh::slh_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, T8, T9, A, D, H, HP, K, LEN, M, N>}::call_once]:
+/-- [fips205::slh::slh_sign_with_rng::{impl core::ops::function::FnOnce<(rand_core#1::error::Error,), &'_5 str> for fips205::slh::slh_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, T8, T9, A, D, H, HP, K, LEN, M, N>}::call_once]:
     Source: 'src/slh.rs', lines 127:54-127:78 -/
 def
   slh.slh_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleErrorShared5Str.call_once
   {T8 : Type _} {T9 : Type _} {A : Std.Usize} {D : Std.Usize} {H : Std.Usize}
   {HP : Std.Usize} {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N :
-  Std.Usize} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T8)
+  Std.Usize} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T8)
   (hashersHashersInst : hashers.Hashers T9 K LEN M N)
   (c : slh.slh_sign_with_rng.closure T8 T9 A D H HP K LEN M N)
-  (tupled_args : rand_core.error.Error) :
+  (tupled_args : rand_core_1.error.Error) :
   Result Str
   := do
   ok (toStr "Alg 22: rng failed")
 
-/-- Trait implementation: [fips205::slh::slh_sign_with_rng::{impl core::ops::function::FnOnce<(rand_core::error::Error,), &'_5 str> for fips205::slh::slh_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, T8, T9, A, D, H, HP, K, LEN, M, N>}]
+/-- Trait implementation: [fips205::slh::slh_sign_with_rng::{impl core::ops::function::FnOnce<(rand_core#1::error::Error,), &'_5 str> for fips205::slh::slh_sign_with_rng::{closure}<'_0, '_1, '_2, '_3, '_4, '_5, T8, T9, A, D, H, HP, K, LEN, M, N>}]
     Source: 'src/slh.rs', lines 127:54-127:78 -/
 @[reducible]
 def
   slh.slh_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleErrorShared5Str
   {T8 : Type _} {T9 : Type _} (A : Std.Usize) (D : Std.Usize) (H : Std.Usize)
   (HP : Std.Usize) {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N :
-  Std.Usize} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T8)
+  Std.Usize} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T8)
   (hashersHashersInst : hashers.Hashers T9 K LEN M N) :
   core.ops.function.FnOnce (slh.slh_sign_with_rng.closure T8 T9 A D H HP K LEN
-  M N) rand_core.error.Error Str := {
+  M N) rand_core_1.error.Error Str := {
   call_once :=
     slh.slh_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleErrorShared5Str.call_once
-    rand_coreCryptoRngCoreInst hashersHashersInst
+    rand_core_1CryptoRngCoreInst hashersHashersInst
 }
 
 /-- [fips205::slh::slh_sign_with_rng]:
@@ -4542,7 +4867,7 @@ def
 def slh.slh_sign_with_rng
   {T8 : Type _} {T9 : Type _} (A : Std.Usize) (D : Std.Usize) (H : Std.Usize)
   (HP : Std.Usize) {K : Std.Usize} {LEN : Std.Usize} {M : Std.Usize} {N :
-  Std.Usize} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T8)
+  Std.Usize} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T8)
   (hashersHashersInst : hashers.Hashers T9 K LEN M N) (rng : T8) (hashers : T9)
   (mp : Slice (Slice Std.U8)) (sk : types.SlhPrivateKey N) (hedged : Bool) :
   Result ((core.result.Result (types.SlhDsaSig A D HP K LEN N) Str) × T8)
@@ -4560,11 +4885,11 @@ def slh.slh_sign_with_rng
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeFullSlice Std.U8)) a ()
     let (r, rng1, s1) ←
-      rand_coreCryptoRngCoreInst.RngCoreInst.try_fill_bytes rng s
+      rand_core_1CryptoRngCoreInst.RngCoreInst.try_fill_bytes rng s
     let r1 ←
       core.result.Result.map_err
         (slh.slh_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleErrorShared5Str
-        A D H HP rand_coreCryptoRngCoreInst hashersHashersInst) r ()
+        A D H HP rand_core_1CryptoRngCoreInst hashersHashersInst) r ()
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -4594,7 +4919,7 @@ def slh.slh_sign_with_rng
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
 def
   slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure
   T0)
@@ -4609,14 +4934,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 12#usize 7#usize 9#usize 14#usize 35#usize 16#usize)
   (Array Std.U8 7856#usize) := {
   call_once :=
     slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_sign_with_rng]:
@@ -4624,7 +4949,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_128s.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 7856#usize) Str) × T0)
@@ -4640,13 +4965,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 12#usize 7#usize 63#usize 9#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
         slh_dsa_sha2_128s.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -4654,7 +4979,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 620:4-620:20 -/
 def
   slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -4669,14 +4994,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 12#usize 7#usize 9#usize 14#usize 35#usize 16#usize)
   (Array Std.U8 7856#usize) := {
   call_once :=
     slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_sha2_128s::PublicKey> for fips205::slh_dsa_sha2_128s::PrivateKey}::try_hash_sign_with_rng]:
@@ -4684,7 +5009,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_128s.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 7856#usize) Str) × T0)
@@ -4706,13 +5031,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 12#usize 7#usize 63#usize 9#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_sha2_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
           slh_dsa_sha2_128s.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_sha2_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -5166,7 +5491,7 @@ def slh_dsa_shake_128s.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
 def
   slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0)
@@ -5182,14 +5507,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey 16#usize))
   (slh_dsa_shake_128s.PublicKey × slh_dsa_shake_128s.PrivateKey) := {
   call_once :=
     slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::try_keygen_with_rng]:
@@ -5197,19 +5522,20 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_shake_128s.PublicKey ×
     slh_dsa_shake_128s.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
-    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize rand_coreCryptoRngCoreInst
+    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize
+      rand_core_1CryptoRngCoreInst
       slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
       slh_dsa_shake_128s.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_shake_128s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128s::PublicKey, fips205::slh_dsa_shake_128s::PrivateKey> for fips205::slh_dsa_shake_128s::KG}::keygen_from_seed]:
@@ -5224,9 +5550,9 @@ def
   massert (SN = slh_dsa_shake_128s.N)
   let (r, _) ←
     slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -5236,7 +5562,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
 def
   slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure
   T0)
@@ -5251,14 +5577,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 12#usize 7#usize 9#usize 14#usize 35#usize 16#usize)
   (Array Std.U8 7856#usize) := {
   call_once :=
     slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_shake_128s::PublicKey> for fips205::slh_dsa_shake_128s::PrivateKey}::try_sign_with_rng]:
@@ -5266,7 +5592,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_128s.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 7856#usize) Str) × T0)
@@ -5282,13 +5608,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 12#usize 7#usize 63#usize 9#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
         slh_dsa_shake_128s.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -5296,7 +5622,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 667:4-667:20 -/
 def
   slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -5311,14 +5637,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 12#usize 7#usize 9#usize 14#usize 35#usize 16#usize)
   (Array Std.U8 7856#usize) := {
   call_once :=
     slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_128s::{impl fips205::traits::Signer<[u8; 7856usize], fips205::slh_dsa_shake_128s::PublicKey> for fips205::slh_dsa_shake_128s::PrivateKey}::try_hash_sign_with_rng]:
@@ -5326,7 +5652,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_128s.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 7856#usize) Str) × T0)
@@ -5348,13 +5674,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 12#usize 7#usize 63#usize 9#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_shake_128s.HashSuite.Insts.Fips205HashersHashers14353016 rng
           slh_dsa_shake_128s.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_shake_128s.SignerPrivateKeyArrayU87856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -5723,7 +6049,7 @@ def slh_dsa_sha2_128f.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
 def
   slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
   (tupled_args : ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey
@@ -5738,14 +6064,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey 16#usize))
   (slh_dsa_sha2_128f.PublicKey × slh_dsa_sha2_128f.PrivateKey) := {
   call_once :=
     slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey> for fips205::slh_dsa_sha2_128f::KG}::try_keygen_with_rng]:
@@ -5753,20 +6079,20 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_sha2_128f.PublicKey ×
     slh_dsa_sha2_128f.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
     slh.slh_keygen_with_rng 22#usize 66#usize 3#usize
-      rand_coreCryptoRngCoreInst
+      rand_core_1CryptoRngCoreInst
       slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416 rng
       slh_dsa_sha2_128f.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_sha2_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_128f::PublicKey, fips205::slh_dsa_sha2_128f::PrivateKey> for fips205::slh_dsa_sha2_128f::KG}::keygen_from_seed]:
@@ -5781,9 +6107,9 @@ def
   massert (SN = slh_dsa_sha2_128f.N)
   let (r, _) ←
     slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -5793,7 +6119,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
 def
   slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure
   T0)
@@ -5808,14 +6134,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 6#usize 22#usize 3#usize 33#usize 35#usize 16#usize)
   (Array Std.U8 17088#usize) := {
   call_once :=
     slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_sign_with_rng]:
@@ -5823,7 +6149,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_128f.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 17088#usize) Str) × T0)
@@ -5839,13 +6165,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 6#usize 22#usize 66#usize 3#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416 rng
         slh_dsa_sha2_128f.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -5853,7 +6179,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 714:4-714:20 -/
 def
   slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -5868,14 +6194,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 6#usize 22#usize 3#usize 33#usize 35#usize 16#usize)
   (Array Std.U8 17088#usize) := {
   call_once :=
     slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_sha2_128f::PublicKey> for fips205::slh_dsa_sha2_128f::PrivateKey}::try_hash_sign_with_rng]:
@@ -5883,7 +6209,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_128f.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 17088#usize) Str) × T0)
@@ -5905,13 +6231,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 6#usize 22#usize 66#usize 3#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_sha2_128f.HashSuite.Insts.Fips205HashersHashers33353416 rng
           slh_dsa_sha2_128f.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_sha2_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -6280,7 +6606,7 @@ def slh_dsa_shake_128f.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 761:4-761:20 -/
 def
   slh_dsa_shake_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0)
@@ -6296,14 +6622,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 16#usize) × (types.SlhPublicKey 16#usize))
   (slh_dsa_shake_128f.PublicKey × slh_dsa_shake_128f.PrivateKey) := {
   call_once :=
     slh_dsa_shake_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128f::PublicKey, fips205::slh_dsa_shake_128f::PrivateKey> for fips205::slh_dsa_shake_128f::KG}::try_keygen_with_rng]:
@@ -6311,20 +6637,20 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_shake_128f.PublicKey ×
     slh_dsa_shake_128f.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
     slh.slh_keygen_with_rng 22#usize 66#usize 3#usize
-      rand_coreCryptoRngCoreInst
+      rand_core_1CryptoRngCoreInst
       slh_dsa_shake_128f.HashSuite.Insts.Fips205HashersHashers33353416 rng
       slh_dsa_shake_128f.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_shake_128f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey16SlhPublicKey16PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_shake_128f::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_128f::PublicKey, fips205::slh_dsa_shake_128f::PrivateKey> for fips205::slh_dsa_shake_128f::KG}::keygen_from_seed]:
@@ -6339,9 +6665,9 @@ def
   massert (SN = slh_dsa_shake_128f.N)
   let (r, _) ←
     slh_dsa_shake_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -6351,7 +6677,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 761:4-761:20 -/
 def
   slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure
   T0)
@@ -6366,14 +6692,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 6#usize 22#usize 3#usize 33#usize 35#usize 16#usize)
   (Array Std.U8 17088#usize) := {
   call_once :=
     slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_shake_128f::PublicKey> for fips205::slh_dsa_shake_128f::PrivateKey}::try_sign_with_rng]:
@@ -6381,7 +6707,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_128f.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 17088#usize) Str) × T0)
@@ -6397,13 +6723,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 6#usize 22#usize 66#usize 3#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_shake_128f.HashSuite.Insts.Fips205HashersHashers33353416 rng
         slh_dsa_shake_128f.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -6411,7 +6737,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 761:4-761:20 -/
 def
   slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -6426,14 +6752,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 6#usize 22#usize 3#usize 33#usize 35#usize 16#usize)
   (Array Std.U8 17088#usize) := {
   call_once :=
     slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_128f::{impl fips205::traits::Signer<[u8; 17088usize], fips205::slh_dsa_shake_128f::PublicKey> for fips205::slh_dsa_shake_128f::PrivateKey}::try_hash_sign_with_rng]:
@@ -6441,7 +6767,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_128f.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 17088#usize) Str) × T0)
@@ -6463,13 +6789,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 6#usize 22#usize 66#usize 3#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_shake_128f.HashSuite.Insts.Fips205HashersHashers33353416 rng
           slh_dsa_shake_128f.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_shake_128f.SignerPrivateKeyArrayU817088PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -6838,7 +7164,7 @@ def slh_dsa_sha2_192s.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
 def
   slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
   (tupled_args : ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey
@@ -6853,14 +7179,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey 24#usize))
   (slh_dsa_sha2_192s.PublicKey × slh_dsa_sha2_192s.PrivateKey) := {
   call_once :=
     slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey> for fips205::slh_dsa_sha2_192s::KG}::try_keygen_with_rng]:
@@ -6868,19 +7194,20 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_sha2_192s.PublicKey ×
     slh_dsa_sha2_192s.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
-    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize rand_coreCryptoRngCoreInst
+    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize
+      rand_core_1CryptoRngCoreInst
       slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924 rng
       slh_dsa_sha2_192s.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_sha2_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192s::PublicKey, fips205::slh_dsa_sha2_192s::PrivateKey> for fips205::slh_dsa_sha2_192s::KG}::keygen_from_seed]:
@@ -6895,9 +7222,9 @@ def
   massert (SN = slh_dsa_sha2_192s.N)
   let (r, _) ←
     slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -6907,7 +7234,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
 def
   slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure
   T0)
@@ -6922,14 +7249,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 14#usize 7#usize 9#usize 17#usize 51#usize 24#usize)
   (Array Std.U8 16224#usize) := {
   call_once :=
     slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_sign_with_rng]:
@@ -6937,7 +7264,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_192s.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 16224#usize) Str) × T0)
@@ -6953,13 +7280,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 14#usize 7#usize 63#usize 9#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924 rng
         slh_dsa_sha2_192s.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -6967,7 +7294,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 808:4-808:20 -/
 def
   slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -6982,14 +7309,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 14#usize 7#usize 9#usize 17#usize 51#usize 24#usize)
   (Array Std.U8 16224#usize) := {
   call_once :=
     slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_sha2_192s::PublicKey> for fips205::slh_dsa_sha2_192s::PrivateKey}::try_hash_sign_with_rng]:
@@ -6997,7 +7324,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_192s.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 16224#usize) Str) × T0)
@@ -7019,13 +7346,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 14#usize 7#usize 63#usize 9#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_sha2_192s.HashSuite.Insts.Fips205HashersHashers17513924 rng
           slh_dsa_sha2_192s.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_sha2_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -7394,7 +7721,7 @@ def slh_dsa_shake_192s.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 855:4-855:20 -/
 def
   slh_dsa_shake_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0)
@@ -7410,14 +7737,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey 24#usize))
   (slh_dsa_shake_192s.PublicKey × slh_dsa_shake_192s.PrivateKey) := {
   call_once :=
     slh_dsa_shake_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_192s::PublicKey, fips205::slh_dsa_shake_192s::PrivateKey> for fips205::slh_dsa_shake_192s::KG}::try_keygen_with_rng]:
@@ -7425,19 +7752,20 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_shake_192s.PublicKey ×
     slh_dsa_shake_192s.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
-    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize rand_coreCryptoRngCoreInst
+    slh.slh_keygen_with_rng 7#usize 63#usize 9#usize
+      rand_core_1CryptoRngCoreInst
       slh_dsa_shake_192s.HashSuite.Insts.Fips205HashersHashers17513924 rng
       slh_dsa_shake_192s.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_shake_192s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_shake_192s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_192s::PublicKey, fips205::slh_dsa_shake_192s::PrivateKey> for fips205::slh_dsa_shake_192s::KG}::keygen_from_seed]:
@@ -7452,9 +7780,9 @@ def
   massert (SN = slh_dsa_shake_192s.N)
   let (r, _) ←
     slh_dsa_shake_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -7464,7 +7792,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 855:4-855:20 -/
 def
   slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure
   T0)
@@ -7479,14 +7807,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 14#usize 7#usize 9#usize 17#usize 51#usize 24#usize)
   (Array Std.U8 16224#usize) := {
   call_once :=
     slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_shake_192s::PublicKey> for fips205::slh_dsa_shake_192s::PrivateKey}::try_sign_with_rng]:
@@ -7494,7 +7822,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_192s.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 16224#usize) Str) × T0)
@@ -7510,13 +7838,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 14#usize 7#usize 63#usize 9#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_shake_192s.HashSuite.Insts.Fips205HashersHashers17513924 rng
         slh_dsa_shake_192s.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -7524,7 +7852,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 855:4-855:20 -/
 def
   slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -7539,14 +7867,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 14#usize 7#usize 9#usize 17#usize 51#usize 24#usize)
   (Array Std.U8 16224#usize) := {
   call_once :=
     slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_192s::{impl fips205::traits::Signer<[u8; 16224usize], fips205::slh_dsa_shake_192s::PublicKey> for fips205::slh_dsa_shake_192s::PrivateKey}::try_hash_sign_with_rng]:
@@ -7554,7 +7882,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_192s.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 16224#usize) Str) × T0)
@@ -7576,13 +7904,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 14#usize 7#usize 63#usize 9#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_shake_192s.HashSuite.Insts.Fips205HashersHashers17513924 rng
           slh_dsa_shake_192s.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_shake_192s.SignerPrivateKeyArrayU816224PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -7951,7 +8279,7 @@ def slh_dsa_sha2_192f.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
 def
   slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
   (tupled_args : ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey
@@ -7966,14 +8294,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey 24#usize))
   (slh_dsa_sha2_192f.PublicKey × slh_dsa_sha2_192f.PrivateKey) := {
   call_once :=
     slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey> for fips205::slh_dsa_sha2_192f::KG}::try_keygen_with_rng]:
@@ -7981,20 +8309,20 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_sha2_192f.PublicKey ×
     slh_dsa_sha2_192f.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
     slh.slh_keygen_with_rng 22#usize 66#usize 3#usize
-      rand_coreCryptoRngCoreInst
+      rand_core_1CryptoRngCoreInst
       slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224 rng
       slh_dsa_sha2_192f.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_sha2_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_192f::PublicKey, fips205::slh_dsa_sha2_192f::PrivateKey> for fips205::slh_dsa_sha2_192f::KG}::keygen_from_seed]:
@@ -8009,9 +8337,9 @@ def
   massert (SN = slh_dsa_sha2_192f.N)
   let (r, _) ←
     slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -8021,7 +8349,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
 def
   slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure
   T0)
@@ -8036,14 +8364,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 8#usize 22#usize 3#usize 33#usize 51#usize 24#usize)
   (Array Std.U8 35664#usize) := {
   call_once :=
     slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_sign_with_rng]:
@@ -8051,7 +8379,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_192f.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 35664#usize) Str) × T0)
@@ -8067,13 +8395,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 8#usize 22#usize 66#usize 3#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224 rng
         slh_dsa_sha2_192f.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -8081,7 +8409,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 902:4-902:20 -/
 def
   slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -8096,14 +8424,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 8#usize 22#usize 3#usize 33#usize 51#usize 24#usize)
   (Array Std.U8 35664#usize) := {
   call_once :=
     slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_sha2_192f::PublicKey> for fips205::slh_dsa_sha2_192f::PrivateKey}::try_hash_sign_with_rng]:
@@ -8111,7 +8439,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_192f.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 35664#usize) Str) × T0)
@@ -8133,13 +8461,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 8#usize 22#usize 66#usize 3#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_sha2_192f.HashSuite.Insts.Fips205HashersHashers33514224 rng
           slh_dsa_sha2_192f.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_sha2_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -8508,7 +8836,7 @@ def slh_dsa_shake_192f.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 949:4-949:20 -/
 def
   slh_dsa_shake_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0)
@@ -8524,14 +8852,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 24#usize) × (types.SlhPublicKey 24#usize))
   (slh_dsa_shake_192f.PublicKey × slh_dsa_shake_192f.PrivateKey) := {
   call_once :=
     slh_dsa_shake_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_192f::PublicKey, fips205::slh_dsa_shake_192f::PrivateKey> for fips205::slh_dsa_shake_192f::KG}::try_keygen_with_rng]:
@@ -8539,20 +8867,20 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_shake_192f.PublicKey ×
     slh_dsa_shake_192f.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
     slh.slh_keygen_with_rng 22#usize 66#usize 3#usize
-      rand_coreCryptoRngCoreInst
+      rand_core_1CryptoRngCoreInst
       slh_dsa_shake_192f.HashSuite.Insts.Fips205HashersHashers33514224 rng
       slh_dsa_shake_192f.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_shake_192f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey24SlhPublicKey24PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_shake_192f::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_192f::PublicKey, fips205::slh_dsa_shake_192f::PrivateKey> for fips205::slh_dsa_shake_192f::KG}::keygen_from_seed]:
@@ -8567,9 +8895,9 @@ def
   massert (SN = slh_dsa_shake_192f.N)
   let (r, _) ←
     slh_dsa_shake_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -8579,7 +8907,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 949:4-949:20 -/
 def
   slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure
   T0)
@@ -8594,14 +8922,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 8#usize 22#usize 3#usize 33#usize 51#usize 24#usize)
   (Array Std.U8 35664#usize) := {
   call_once :=
     slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_shake_192f::PublicKey> for fips205::slh_dsa_shake_192f::PrivateKey}::try_sign_with_rng]:
@@ -8609,7 +8937,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_192f.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 35664#usize) Str) × T0)
@@ -8625,13 +8953,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 8#usize 22#usize 66#usize 3#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_shake_192f.HashSuite.Insts.Fips205HashersHashers33514224 rng
         slh_dsa_shake_192f.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -8639,7 +8967,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 949:4-949:20 -/
 def
   slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -8654,14 +8982,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 8#usize 22#usize 3#usize 33#usize 51#usize 24#usize)
   (Array Std.U8 35664#usize) := {
   call_once :=
     slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_192f::{impl fips205::traits::Signer<[u8; 35664usize], fips205::slh_dsa_shake_192f::PublicKey> for fips205::slh_dsa_shake_192f::PrivateKey}::try_hash_sign_with_rng]:
@@ -8669,7 +8997,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_192f.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 35664#usize) Str) × T0)
@@ -8691,13 +9019,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 8#usize 22#usize 66#usize 3#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_shake_192f.HashSuite.Insts.Fips205HashersHashers33514224 rng
           slh_dsa_shake_192f.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_shake_192f.SignerPrivateKeyArrayU835664PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -9066,7 +9394,7 @@ def slh_dsa_sha2_256s.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
 def
   slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
   (tupled_args : ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey
@@ -9081,14 +9409,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey 32#usize))
   (slh_dsa_sha2_256s.PublicKey × slh_dsa_sha2_256s.PrivateKey) := {
   call_once :=
     slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey> for fips205::slh_dsa_sha2_256s::KG}::try_keygen_with_rng]:
@@ -9096,19 +9424,20 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_sha2_256s.PublicKey ×
     slh_dsa_sha2_256s.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
-    slh.slh_keygen_with_rng 8#usize 64#usize 8#usize rand_coreCryptoRngCoreInst
+    slh.slh_keygen_with_rng 8#usize 64#usize 8#usize
+      rand_core_1CryptoRngCoreInst
       slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732 rng
       slh_dsa_sha2_256s.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_sha2_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256s::PublicKey, fips205::slh_dsa_sha2_256s::PrivateKey> for fips205::slh_dsa_sha2_256s::KG}::keygen_from_seed]:
@@ -9123,9 +9452,9 @@ def
   massert (SN = slh_dsa_sha2_256s.N)
   let (r, _) ←
     slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -9135,7 +9464,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
 def
   slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure
   T0)
@@ -9150,14 +9479,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 14#usize 8#usize 8#usize 22#usize 67#usize 32#usize)
   (Array Std.U8 29792#usize) := {
   call_once :=
     slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_sign_with_rng]:
@@ -9165,7 +9494,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_256s.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 29792#usize) Str) × T0)
@@ -9181,13 +9510,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 14#usize 8#usize 64#usize 8#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732 rng
         slh_dsa_sha2_256s.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -9195,7 +9524,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 996:4-996:20 -/
 def
   slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -9210,14 +9539,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 14#usize 8#usize 8#usize 22#usize 67#usize 32#usize)
   (Array Std.U8 29792#usize) := {
   call_once :=
     slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_sha2_256s::PublicKey> for fips205::slh_dsa_sha2_256s::PrivateKey}::try_hash_sign_with_rng]:
@@ -9225,7 +9554,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_256s.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 29792#usize) Str) × T0)
@@ -9247,13 +9576,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 14#usize 8#usize 64#usize 8#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_sha2_256s.HashSuite.Insts.Fips205HashersHashers22674732 rng
           slh_dsa_sha2_256s.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_sha2_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -9622,7 +9951,7 @@ def slh_dsa_shake_256s.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 1043:4-1043:20 -/
 def
   slh_dsa_shake_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0)
@@ -9638,14 +9967,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey 32#usize))
   (slh_dsa_shake_256s.PublicKey × slh_dsa_shake_256s.PrivateKey) := {
   call_once :=
     slh_dsa_shake_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_256s::PublicKey, fips205::slh_dsa_shake_256s::PrivateKey> for fips205::slh_dsa_shake_256s::KG}::try_keygen_with_rng]:
@@ -9653,19 +9982,20 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_shake_256s.PublicKey ×
     slh_dsa_shake_256s.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
-    slh.slh_keygen_with_rng 8#usize 64#usize 8#usize rand_coreCryptoRngCoreInst
+    slh.slh_keygen_with_rng 8#usize 64#usize 8#usize
+      rand_core_1CryptoRngCoreInst
       slh_dsa_shake_256s.HashSuite.Insts.Fips205HashersHashers22674732 rng
       slh_dsa_shake_256s.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_shake_256s.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_shake_256s::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_256s::PublicKey, fips205::slh_dsa_shake_256s::PrivateKey> for fips205::slh_dsa_shake_256s::KG}::keygen_from_seed]:
@@ -9680,9 +10010,9 @@ def
   massert (SN = slh_dsa_shake_256s.N)
   let (r, _) ←
     slh_dsa_shake_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -9692,7 +10022,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1043:4-1043:20 -/
 def
   slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure
   T0)
@@ -9707,14 +10037,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 14#usize 8#usize 8#usize 22#usize 67#usize 32#usize)
   (Array Std.U8 29792#usize) := {
   call_once :=
     slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_shake_256s::PublicKey> for fips205::slh_dsa_shake_256s::PrivateKey}::try_sign_with_rng]:
@@ -9722,7 +10052,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_256s.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 29792#usize) Str) × T0)
@@ -9738,13 +10068,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 14#usize 8#usize 64#usize 8#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_shake_256s.HashSuite.Insts.Fips205HashersHashers22674732 rng
         slh_dsa_shake_256s.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -9752,7 +10082,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1043:4-1043:20 -/
 def
   slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -9767,14 +10097,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 14#usize 8#usize 8#usize 22#usize 67#usize 32#usize)
   (Array Std.U8 29792#usize) := {
   call_once :=
     slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_256s::{impl fips205::traits::Signer<[u8; 29792usize], fips205::slh_dsa_shake_256s::PublicKey> for fips205::slh_dsa_shake_256s::PrivateKey}::try_hash_sign_with_rng]:
@@ -9782,7 +10112,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_256s.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 29792#usize) Str) × T0)
@@ -9804,13 +10134,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 14#usize 8#usize 64#usize 8#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_shake_256s.HashSuite.Insts.Fips205HashersHashers22674732 rng
           slh_dsa_shake_256s.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_shake_256s.SignerPrivateKeyArrayU829792PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -10182,7 +10512,7 @@ def slh_dsa_sha2_256f.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
 def
   slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure T0)
   (tupled_args : ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey
@@ -10197,14 +10527,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey 32#usize))
   (slh_dsa_sha2_256f.PublicKey × slh_dsa_sha2_256f.PrivateKey) := {
   call_once :=
     slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey> for fips205::slh_dsa_sha2_256f::KG}::try_keygen_with_rng]:
@@ -10212,20 +10542,20 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_sha2_256f.PublicKey ×
     slh_dsa_sha2_256f.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
     slh.slh_keygen_with_rng 17#usize 68#usize 4#usize
-      rand_coreCryptoRngCoreInst
+      rand_core_1CryptoRngCoreInst
       slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932 rng
       slh_dsa_sha2_256f.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_sha2_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_sha2_256f::PublicKey, fips205::slh_dsa_sha2_256f::PrivateKey> for fips205::slh_dsa_sha2_256f::KG}::keygen_from_seed]:
@@ -10240,9 +10570,9 @@ def
   massert (SN = slh_dsa_sha2_256f.N)
   let (r, _) ←
     slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -10252,7 +10582,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
 def
   slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure
   T0)
@@ -10267,14 +10597,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 9#usize 17#usize 4#usize 35#usize 67#usize 32#usize)
   (Array Std.U8 49856#usize) := {
   call_once :=
     slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_sign_with_rng]:
@@ -10282,7 +10612,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_256f.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 49856#usize) Str) × T0)
@@ -10298,13 +10628,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 9#usize 17#usize 68#usize 4#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932 rng
         slh_dsa_sha2_256f.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -10312,7 +10642,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1090:4-1090:20 -/
 def
   slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -10327,14 +10657,14 @@ def
 @[reducible]
 def
   slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 9#usize 17#usize 4#usize 35#usize 67#usize 32#usize)
   (Array Std.U8 49856#usize) := {
   call_once :=
     slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_sha2_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_sha2_256f::PublicKey> for fips205::slh_dsa_sha2_256f::PrivateKey}::try_hash_sign_with_rng]:
@@ -10342,7 +10672,7 @@ def
     Visibility: public -/
 def
   slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_sha2_256f.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 49856#usize) Str) × T0)
@@ -10364,13 +10694,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 9#usize 17#usize 68#usize 4#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_sha2_256f.HashSuite.Insts.Fips205HashersHashers35674932 rng
           slh_dsa_sha2_256f.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_sha2_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
@@ -10739,7 +11069,7 @@ def slh_dsa_shake_256f.PublicKey.Insts.CoreOpsDropDrop.drop
     Source: 'src/lib.rs', lines 295:24-295:66; this code is generated from a macro invocation at: 'src/lib.rs', lines 1137:4-1137:20 -/
 def
   slh_dsa_shake_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0)
@@ -10755,14 +11085,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure
   T0) ((types.SlhPrivateKey 32#usize) × (types.SlhPublicKey 32#usize))
   (slh_dsa_shake_256f.PublicKey × slh_dsa_shake_256f.PrivateKey) := {
   call_once :=
     slh_dsa_shake_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_256f::PublicKey, fips205::slh_dsa_shake_256f::PrivateKey> for fips205::slh_dsa_shake_256f::KG}::try_keygen_with_rng]:
@@ -10770,20 +11100,20 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (rng : T0) :
   Result ((core.result.Result (slh_dsa_shake_256f.PublicKey ×
     slh_dsa_shake_256f.PrivateKey) Str) × T0)
   := do
   let (res, rng1) ←
     slh.slh_keygen_with_rng 17#usize 68#usize 4#usize
-      rand_coreCryptoRngCoreInst
+      rand_core_1CryptoRngCoreInst
       slh_dsa_shake_256f.HashSuite.Insts.Fips205HashersHashers35674932 rng
       slh_dsa_shake_256f.HASHERS
   let r ←
     core.result.Result.map
       (slh_dsa_shake_256f.KeyGenKGPublicKeyPrivateKey.try_keygen_with_rng.closure.Insts.CoreOpsFunctionFnOnceTuplePairSlhPrivateKey32SlhPublicKey32PairPublicKeyPrivateKey
-      rand_coreCryptoRngCoreInst) res ()
+      rand_core_1CryptoRngCoreInst) res ()
   ok (r, rng1)
 
 /-- [fips205::slh_dsa_shake_256f::{impl fips205::traits::KeyGen<fips205::slh_dsa_shake_256f::PublicKey, fips205::slh_dsa_shake_256f::PrivateKey> for fips205::slh_dsa_shake_256f::KG}::keygen_from_seed]:
@@ -10798,9 +11128,9 @@ def
   massert (SN = slh_dsa_shake_256f.N)
   let (r, _) ←
     slh_dsa_shake_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng
-      (rand_core.CryptoRngCore.Blanket
-      (traits.DummyRng.Insts.Rand_coreCryptoRng SN)
-      (traits.DummyRng.Insts.Rand_coreRngCore SN))
+      (rand_core_1.CryptoRngCore.Blanket
+      (traits.DummyRng.Insts.Rand_core_1CryptoRng SN)
+      (traits.DummyRng.Insts.Rand_core_1RngCore SN))
       { data := (Array.make 3#usize [ sk_seed, sk_prf, pk_seed ]), i := 0#usize
       }
   core.result.Result.expect (core.fmt.DebugShared Str.Insts.CoreFmtDebug) r
@@ -10810,7 +11140,7 @@ def
     Source: 'src/lib.rs', lines 323:24-323:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1137:4-1137:20 -/
 def
   slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure
   T0)
@@ -10825,14 +11155,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure
   T0) (types.SlhDsaSig 9#usize 17#usize 4#usize 35#usize 67#usize 32#usize)
   (Array Std.U8 49856#usize) := {
   call_once :=
     slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_shake_256f::PublicKey> for fips205::slh_dsa_shake_256f::PrivateKey}::try_sign_with_rng]:
@@ -10840,7 +11170,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_256f.PrivateKey) (rng : T0) (m : Slice Std.U8)
   (ctx : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 49856#usize) Str) × T0)
@@ -10856,13 +11186,13 @@ def
     let mp ← lift (Array.to_slice (Array.make 4#usize [ s, s1, ctx, m ]))
     let (sig, rng1) ←
       slh.slh_sign_with_rng 9#usize 17#usize 68#usize 4#usize
-        rand_coreCryptoRngCoreInst
+        rand_core_1CryptoRngCoreInst
         slh_dsa_shake_256f.HashSuite.Insts.Fips205HashersHashers35674932 rng
         slh_dsa_shake_256f.HASHERS mp self hedged
     let r ←
       core.result.Result.map
         (slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
-        rand_coreCryptoRngCoreInst) sig ()
+        rand_core_1CryptoRngCoreInst) sig ()
     ok (r, rng1)
   else ok (core.result.Result.Err (toStr "SLH-DSA.Sign: ctx too long"), rng)
 
@@ -10870,7 +11200,7 @@ def
     Source: 'src/lib.rs', lines 339:24-339:41; this code is generated from a macro invocation at: 'src/lib.rs', lines 1137:4-1137:20 -/
 def
   slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (c :
   slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure
   T0)
@@ -10885,14 +11215,14 @@ def
 @[reducible]
 def
   slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0) :
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0) :
   core.ops.function.FnOnce
   (slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure
   T0) (types.SlhDsaSig 9#usize 17#usize 4#usize 35#usize 67#usize 32#usize)
   (Array Std.U8 49856#usize) := {
   call_once :=
     slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856.call_once
-    rand_coreCryptoRngCoreInst
+    rand_core_1CryptoRngCoreInst
 }
 
 /-- [fips205::slh_dsa_shake_256f::{impl fips205::traits::Signer<[u8; 49856usize], fips205::slh_dsa_shake_256f::PublicKey> for fips205::slh_dsa_shake_256f::PrivateKey}::try_hash_sign_with_rng]:
@@ -10900,7 +11230,7 @@ def
     Visibility: public -/
 def
   slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng
-  {T0 : Type _} (rand_coreCryptoRngCoreInst : rand_core.CryptoRngCore T0)
+  {T0 : Type _} (rand_core_1CryptoRngCoreInst : rand_core_1.CryptoRngCore T0)
   (self : slh_dsa_shake_256f.PrivateKey) (rng : T0) (hash : Slice Std.U8)
   (ctx : Slice Std.U8) (hash_oid : Slice Std.U8) (hedged : Bool) :
   Result ((core.result.Result (Array Std.U8 49856#usize) Str) × T0)
@@ -10922,13 +11252,13 @@ def
           (Array.make 5#usize [ s, s1, ctx, hash_oid, hash ]))
       let (sig, rng1) ←
         slh.slh_sign_with_rng 9#usize 17#usize 68#usize 4#usize
-          rand_coreCryptoRngCoreInst
+          rand_core_1CryptoRngCoreInst
           slh_dsa_shake_256f.HashSuite.Insts.Fips205HashersHashers35674932 rng
           slh_dsa_shake_256f.HASHERS mp self hedged
       let r1 ←
         core.result.Result.map
           (slh_dsa_shake_256f.SignerPrivateKeyArrayU849856PublicKey.try_hash_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
-          rand_coreCryptoRngCoreInst) sig ()
+          rand_core_1CryptoRngCoreInst) sig ()
       ok (r1, rng1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←

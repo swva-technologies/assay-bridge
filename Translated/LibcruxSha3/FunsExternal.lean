@@ -1,6 +1,7 @@
 module
 
 public import Aeneas
+public import Bridge.Refine.Compile
 public import Translated.LibcruxSha3.Types
 
 /-!
@@ -14,6 +15,9 @@ regenerates.
 All three are `Zeroize::zeroize` of `libcrux-secrets` 0.0.9, which overwrites a value with zeros
 through `ptr::write_volatile`. Only the value left behind is modelled: that the write is really
 performed, which is its purpose, is outside any statement about results.
+
+Importing `Bridge.Refine.Compile` makes the compiled code use its linear-time array functions;
+the definitions are unchanged.
 -/
 
 @[expose] public section

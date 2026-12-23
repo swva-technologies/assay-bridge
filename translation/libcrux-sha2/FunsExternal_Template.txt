@@ -46,6 +46,13 @@ axiom core.num.U32.wrapping_div : Std.U32 → Std.U32 → Result Std.U32
 @[rust_fun "core::num::{u32}::wrapping_rem"]
 axiom core.num.U32.wrapping_rem : Std.U32 → Std.U32 → Result Std.U32
 
+/-- [core::num::{u64}::wrapping_rem]:
+    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2900:8-2900:58; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1331:4-1355:5
+    Name pattern: [core::num::{u64}::wrapping_rem]
+    Visibility: public -/
+@[rust_fun "core::num::{u64}::wrapping_rem"]
+axiom core.num.U64.wrapping_rem : Std.U64 → Std.U64 → Result Std.U64
+
 /-- [libcrux_secrets::zeroization::{impl libcrux_secrets::zeroization::Zeroize for u8}::zeroize]:
     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-secrets-0.0.9/src/zeroization.rs', lines 153:12-153:33; this code is generated from a macro invocation at: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-secrets-0.0.9/src/zeroization.rs', lines 170:0-173:1
     Name pattern: [libcrux_secrets::zeroization::{libcrux_secrets::zeroization::Zeroize<u8>}::zeroize]

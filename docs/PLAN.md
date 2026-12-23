@@ -1,7 +1,7 @@
 # Plan
 
-Status: **approved by Adam, 2026-12-22**. Milestones 0 to 8 are done; milestones 9 and 10
-wait for a public model.
+Status: **approved by Adam, 2026-12-22**. Milestones 0 to 8 are done, and 8a removes their hash
+assumptions; 8b (SHA-NI) is next; milestones 9 and 10 wait for a public model.
 
 ## Summary
 
@@ -195,7 +195,8 @@ claims:
 - `fips205` as shipped: the same theorem, with "RustCrypto's `sha3` computes SHAKE256" as an
   explicit assumption.
 
-Milestone 4 follows the second. In the fork, all SHAKE calls go through one function,
+Milestone 4 follows the second; milestone 8a moves to the first, in the fork, which now calls
+`libcrux-sha3` and `libcrux-sha2` (§ 6, 8a). Until then, in the fork, all SHAKE calls went through one function,
 `hashers::shake::shake256`, and only its body calls `sha3`. The translation leaves that function
 out, and `Translated/Fips205/FunsExternal.lean` defines it by VCVio's SHAKE256.
 
@@ -332,6 +333,8 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 6 | SLH-DSA key generation and signing, SHAKE | 2,500–4,000 | 5 |
 | 7 | Security corollaries | 1,000–2,000 | 6 |
 | 8 | SHA-2 and the six SHA-2 sets | 3,000–6,000 | 6 |
+| 8a | `fips205` on the proved hashes, no hash assumption | 2,500 (done) | 8 |
+| 8b | SHA-NI SHA-256 on x86, with a proved model of the instructions | 3,000–6,000 | 8a |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -540,8 +543,8 @@ trait's functions split their inputs differently, so the encoding must be shown 
 **What may be claimed publicly.** For the six SHAKE parameter sets of `fips205` 0.5.0 with our
 changes, it is proved in Lean that the crate's key generation from seeds, hedged signing and
 verification, as a signature scheme with a fixed context, are exactly VCVio's model of SLH-DSA in
-the random-oracle model with every oracle query answered by SHAKE256, assuming that RustCrypto's
-`sha3` crate computes SHAKE256 (status **Proved for modelled SHAKE256**). VCVio proves that the
+the random-oracle model with every oracle query answered by SHAKE256 (status **Proved**; until
+milestone 8a this assumed that RustCrypto's `sha3` crate computes SHAKE256). VCVio proves that the
 random-oracle scheme is strongly unforgeable under chosen-message attack, with an explicit bound in
 the number of oracle and signing queries. Any claim that the crate is unforgeable must say that it
 rests on the random-oracle heuristic (that SHAKE256 behaves like a random oracle here), which no
@@ -582,10 +585,71 @@ the SHAKE sets unless the model gains a bound for SHA-2.
   that the SHAKE bundle's seeds and nodes are byte vectors with the identity codec. They are now
   stated for any such family (`Bridge.SlhDsa.ByteHashes`), and the SHA-2 sets reuse them:
   `verify_sha2_128s`, `keygen_sha2_128s`, `sign_sha2_128s`, `hash_sign_sha2_128s`,
-  `hash_verify_sha2_128s` and their siblings (status **Proved for modelled SHA-256 and SHA-512**).
+  `hash_verify_sha2_128s` and their siblings (status then **Proved for modelled SHA-256 and
+  SHA-512**; milestone 8a removed the model).
 - VCVio has no unforgeability bound for the SHA-2 sets, so milestone 7 has no counterpart here.
 - The step is about 5,600 lines: 2,700 for SHA-2, 1,200 for the crate's hash functions, 1,600 for
   the statements of the six sets, and the rest for the shared shape. This is within the estimate.
+
+### 8a. `fips205` on the proved hashes
+
+**Exit:** every theorem about `fips205` holds without a model of a hash function: the crate calls
+code that is translated and proved here.
+
+**Done, 2026-12-23.** What it found:
+
+- The fork (commit `65846f4`) calls `libcrux-sha3` 0.0.13 for SHAKE256 and `libcrux-sha2` 0.0.11
+  for SHA-256 and SHA-512, instead of RustCrypto's `sha3` and `sha2`. `fips205` uses no allocator
+  and hashes lists of parts, so it uses the incremental APIs: `Shake256Xof` (`new`, `absorb`,
+  `absorb_final`, `squeeze`) and HACL\*'s streaming `Sha256` and `Sha512` (`new`, `update`,
+  `finish`). Both crates are copied into the fork's `vendor/` with the patches that the translation
+  applies, their licence, and the archive hashes, so the compiled code is the translated source.
+  The fork's minimum Rust version rises from 1.85 to 1.88, libcrux's. The crate's tests pass.
+- Aeneas leaves the calls into the two crates external in the translation of `fips205`, and the
+  translations of the crates define them under the same names. `FunsExternal.lean` therefore only
+  imports them, and has no hash function left to model.
+- `Bridge/Keccak/Xof.lean` proves the incremental SHAKE256: each `absorb` appends its bytes, and
+  `absorb_final` with no bytes followed by one `squeeze` gives VCVio's SHAKE256 of everything
+  absorbed. `Bridge/Sha2/Stream256.lean` and `Stream512.lean` do the same for the streaming SHA-2,
+  with an invariant on HACL\*'s state (a buffer of up to one block and the blocks processed).
+  `Bridge/SlhDsa/Shake.lean` and `Sha2Stream.lean` prove the crate's calls.
+- **HACL\*'s streaming `update` drops input past `2^61 - 1` bytes.** It returns an error code once
+  the total would pass that length, and `impl_hacl` ignores the code, so the bytes are left out
+  and `finish` returns the digest of a prefix. The SHA-2 theorems therefore need a bound. It is a
+  field of the hash contract, `Refines.msgOk`, downward closed, `True` for SHAKE and `n < 2^59` for
+  SHA-2, which leaves room for what `H_msg` and `PRF_msg` hash besides the message. The headline
+  theorems for signing and verification with the SHA-2 sets take messages of fewer than
+  `2^59 - 257` bytes (the context adds at most 257). Key generation, the keys and the pre-hash
+  variants hash at most a few kilobytes and need no bound. `update` itself takes at most
+  `2^32 - 1` bytes, so the fork splits larger slices.
+- Speed of the fork on a 4-core x86 machine, with RustCrypto's crates before and libcrux's after
+  (128-bit sets): SHAKE is about 1.9 times faster (SHAKE-128f: key generation 3.91 to 2.43 ms,
+  signing 76.9 to 40.4 ms, verification 4.79 to 2.45 ms). SHA-2 is about 4.7 times slower
+  (SHA2-128f: 0.53 to 2.54 ms, 14.0 to 50.5 ms, 0.73 to 3.63 ms), because RustCrypto's `sha2`
+  uses the CPU's SHA instructions and libcrux's portable code does not. Milestone 8b adds them.
+- Executing the translated hash code is slow: Aeneas's `Result` is a coinductive tree, and every
+  step allocates. Most ACVP tests now plug VCVio's hash functions into the crate's hash trait
+  (§ 7); a sample runs end to end. Proved linear-time versions of seven more Aeneas array and
+  slice functions (`Bridge/Refine/Compile.lean`) remove the quadratic list rebuilding that the
+  hash code hit; what remains is the cost of the monad itself.
+- The step is about 2,500 lines: 800 for the incremental SHAKE256, 1,250 for the streaming SHA-2,
+  450 for the crate's calls, and the rest to carry the bound through.
+
+### 8b. SHA-NI SHA-256 on x86
+
+Adam chose this on 2026-12-22: a proved model of the CPU's instructions is better than an
+assumption that a library is right.
+
+**Plan.** A small SHA-NI implementation of SHA-256's compression function in the fork, selected at
+run time when the CPU has the instructions, with the portable code otherwise. A Lean model of each
+intrinsic it uses (`_mm_sha256rnds2_epu32`, `_mm_sha256msg1_epu32`, `_mm_sha256msg2_epu32` and the
+SSE shuffles), written from the pseudocode in Intel's manual. A differential test of the model
+against the CPU on random inputs. A proof that the SHA-NI rounds compute FIPS 180-4's compression
+function, and that the dispatch returns the same bytes on both branches. SHA-512 and ARM stay
+portable.
+
+**Exit:** the SHA-2 theorems of 8a hold for the fork with the dispatch, with the intrinsic models
+named in the trusted base and tested against hardware.
 
 ### 9. LMS/HSS
 
@@ -632,6 +696,14 @@ CI runs a bounded sample on each pull request, and all the vectors once a week
 (`.github/workflows/full-vectors.yml`). A full run is recorded in the pull request that changes a
 translation. Tests stay after the proof: they check the trusted parts, which no theorem covers.
 
+Code that is proved can be swapped for its model in a test when executing it is too slow. Since
+milestone 8a, `fips205` hashes with translated `libcrux` code, which runs 30 to 80 times slower than
+VCVio's hash functions (one SHAKE-128f key generation takes 82 s instead of about 1 s). Most ACVP
+tests therefore run the crate's generic functions with VCVio's hash functions in its `Hashers`
+trait, and a sample of key-generation and verification tests runs the public functions end to end.
+The output names the hash functions of every line, so a full run is not read as covering the
+translated hash code.
+
 ## 8. Trusted base and assumptions
 
 An end-to-end claim relies on all of the following.
@@ -643,8 +715,7 @@ An end-to-end claim relies on all of the following.
 | Charon | MIR translated wrongly | § 7 |
 | Aeneas | A wrong functional translation. The method is proved on paper, the tool is not | § 7 |
 | Aeneas's Rust library models, and ours in `FunsExternal.lean` | A model that differs from Rust | Definitions only; review; differential tests |
-| `hashers::shake::shake256` in `fips205`, modelled as VCVio's SHAKE256 | RustCrypto's `sha3` computes something else | An explicit assumption of every theorem about the SHAKE sets of `fips205`; the crate's own known-answer tests |
-| `sha2_256` and `sha2_512` in `fips205`'s `hashers::sha2_cat_1` and `sha2_cat_3_5`, modelled as VCVio's SHA-256 and SHA-512 | RustCrypto's `sha2` computes something else | An explicit assumption of every theorem about the SHA-2 sets of `fips205`; the crate's own known-answer tests |
+| The copies of `libcrux-sha2` and `libcrux-sha3` in the fork | A copy that differs from the translated source | The fork's `vendor/README.md` says how to rebuild each copy from the published archive and the patch |
 | Source and output patches | A patch that changes behaviour | Kept small, reasoned, offered upstream; the crate's tests |
 | rustc from MIR down, LLVM, linker, CPU | Miscompilation | None here |
 | One MIR for two compilers | Charon uses a pinned nightly, users another rustc | Differential tests with the stable compiler |
