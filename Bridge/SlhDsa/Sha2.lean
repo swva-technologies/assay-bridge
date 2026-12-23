@@ -1,7 +1,7 @@
 module
 
 public import Bridge.SlhDsa.Secret
-public import Bridge.Sha2.Sha256
+public import Bridge.SlhDsa.Sha2Stream
 import ToMathlib.Data.ByteArray
 
 /-!
@@ -9,8 +9,9 @@ import ToMathlib.Data.ByteArray
 
 The SHA-2 parameter sets of `fips205` hash with SHA-256 in category 1 and with SHA-256 and
 SHA-512 in categories 3 and 5 (`hashers::sha2_cat_1` and `hashers::sha2_cat_3_5`). Their calls
-into SHA-2 go through `sha2_256` and `sha2_512`, which this bridge takes to be VCVio's SHA-256
-and SHA-512. This file proves that every hash function built on them computes the model's:
+into SHA-2 go through `sha2_256` and `sha2_512`, which call `libcrux-sha2`'s streaming hashes and
+are proved to compute VCVio's SHA-256 and SHA-512 in `Bridge.SlhDsa.Sha2Stream`. This file proves
+that every hash function built on them computes the model's:
 
 * the compressed address `ADRSc` (`to_22_bytes_eq`);
 * `F`, `H` and `T_l`, padded to the SHA-256 or SHA-512 block, equal `sha2Thash`;
@@ -20,7 +21,8 @@ and SHA-512. This file proves that every hash function built on them computes th
   `sha2_cat_3_5_mgf1_eq`), so `H_msg` equals `sha2Hmsg`.
 
 `sha2Cat1Refines`, `sha2Cat35Refines` and their `RefinesSecret` extensions collect these for the
-instances of `Hashers` of the six SHA-2 sets.
+instances of `Hashers` of the six SHA-2 sets. The streaming code drops input past `2 ^ 61 - 1`
+bytes, so `H_msg` and `PRF_msg` are covered on messages of fewer than `2 ^ 59` bytes (`msgOk`).
 -/
 
 @[expose] public section
@@ -82,41 +84,6 @@ theorem to_22_bytes_eq (a : SLHDSA.Adrs) :
     show (10#usize : Std.Usize).val = 10 from rfl, show (14#usize : Std.Usize).val = 14 from rfl,
     show (18#usize : Std.Usize).val = 18 from rfl]
   simp [List.setSlice!, List.replicate]
-
-/-- The first `n` bytes of a digest of at least `n` bytes. -/
-theorem toList_byteArrayPrefixOrZero_le {n : ℕ} (d : ByteArray) (h : n ≤ d.size) :
-    (byteArrayPrefixOrZero d n).toList = d.data.toList.take n := by
-  have hl : (d.extract 0 n).toList = d.data.toList.take n := by
-    rw [ByteArray.toList_eq_toList_data]
-    simp [ByteArray.data_extract]
-  have hlen : (d.extract 0 n).toList.length = n := by
-    rw [hl, List.length_take]; simp; omega
-  simp only [byteArrayPrefixOrZero, byteArrayPrefixChecked, decodeExact, hlen, ↓reduceDIte]
-  simpa [Vector.toList] using hl
-
-/-- A call into `sha2`: the first bytes of a SHA-2 digest of the bytes of `head` and then those
-of `tail`. -/
-theorem sha2Truncated_eq (hash : ByteArray → ByteArray) {T : Type}
-    (inst : core.convert.AsRef T (Slice Std.U8))
-    (head : Slice (Slice Std.U8)) (tail : Slice T) (out : Slice Std.U8)
-    (tail' : List (Slice Std.U8)) (ht : tail.val.mapM inst.as_ref = ok tail') (input : ByteArray)
-    (hi : input.data.toList = (head.val ++ tail').flatMap fun s => toBytes s.val) {n : ℕ}
-    (hn : out.val.length = n) (hle : n ≤ (hash input).size) :
-    ∃ o : Slice Std.U8, sha2Truncated hash inst head tail out = ok o ∧
-      o.val = ofBytes (byteArrayPrefixOrZero (hash input) n).toList := by
-  have hinput : (head.val ++ tail').foldl (fun b s => b ++ sliceBytes s) ByteArray.empty =
-      input := by
-    apply ByteArray.ext
-    apply _root_.Array.toList_inj.mp
-    rw [foldl_sliceBytes, hi]
-    rfl
-  subst hn
-  have hle' : out.val.length ≤ (hash input).data.toList.length := by simpa using hle
-  rw [sha2Truncated, ht, bind_ok]
-  simp only [hinput, hle', ↓reduceDIte]
-  refine ⟨_, rfl, ?_⟩
-  rw [toList_byteArrayPrefixOrZero_le _ hle, Slice.from_val]
-  rfl
 
 /-- Pushing the images of a list onto a byte array appends them. -/
 theorem foldl_push_toList {α : Type} (f : α → UInt8) (l : List α) (b : ByteArray) :
@@ -290,19 +257,6 @@ theorem sha2_cat_3_5_hmac_pad_eq (key : Slice Std.U8) (c : Std.U8) (hk : key.val
   · simp [hashers.sha2_cat_3_5.hmac_pad_loop.body, next_usz_done]
 
 
-/-- Zeroizing an array of bytes returns. -/
-theorem zeroize_bytes_ok {N : Std.Usize} (a : Array Std.U8 N) {β : Type} (x : Result β) :
-    (do
-      let _ ← Array.Insts.ZeroizeZeroize.zeroize
-        (zeroize.Zeroize.Blanket U8.Insts.ZeroizeDefaultIsZeroes) a
-      x) = x := by
-  obtain ⟨l, hl, -⟩ := exists_ok_of_spec (List.mapM_with_length_spec (post := fun _ _ => True)
-    (f := (zeroize.Zeroize.Blanket U8.Insts.ZeroizeDefaultIsZeroes).zeroize)
-    (l := a.val) fun _ _ => (WP.spec_ok 0#u8).2 trivial)
-  simp only [Array.Insts.ZeroizeZeroize.zeroize]
-  rw [hl]
-  simp
-
 /-- The bytes of an HMAC pad: the key padded with zeros to the block, each byte xor `c`. -/
 theorem toBytes_hmacPad (B : ℕ) (key : List Std.U8) (c : Std.U8) :
     toBytes (hmacPad B key c key.length) =
@@ -322,7 +276,7 @@ def sliceArray (s : Slice Std.U8) : ByteArray := ⟨(toBytes s.val).toArray⟩
 
 /-- **`hmac_sha_256` is HMAC-SHA-256**, for keys of at most one block. -/
 theorem sha2_cat_1_hmac_sha_256_eq (key a0 : Slice Std.U8) (m : Slice (Slice Std.U8))
-    (hk : key.val.length ≤ 64) :
+    (hk : key.val.length ≤ 64) (hm : a0.val.length + (messageBytes m).length < 2 ^ 60) :
     hashers.sha2_cat_1.hmac_sha_256 key a0 m =
       ok (Array.from (ofBytes (hmacSha256 (sliceArray key)
         (sliceArray a0 ++ ⟨(messageBytes m).toArray⟩)).data.toList) (by simp [hmacSha256])) := by
@@ -333,7 +287,7 @@ theorem sha2_cat_1_hmac_sha_256_eq (key a0 : Slice Std.U8) (m : Slice (Slice Std
       (xorConst (hmacKey0 (sliceArray key)) (toUInt8 c)).data.toList := fun c => by
     rw [xorConst_toList, hk0, toBytes_hmacPad, hK]
     rfl
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha256 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_1_sha2_256_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 2#usize [(Array.from (hmacPad 64 key.val 54#u8 key.val.length)
       (length_hmacPad _ _ _ _ hk) : Array Std.U8 64#usize).to_slice, a0]).to_slice m
@@ -343,6 +297,10 @@ theorem sha2_cat_1_hmac_sha_256_eq (key a0 : Slice Std.U8) (m : Slice (Slice Std
       simp only [Array.to_slice, Array.make, Slice.from_val, Array.from_val, List.cons_append,
         List.nil_append, List.flatMap_cons, hpad, ByteArray.data_append, _root_.Array.toList_append]
       rfl)
+    (by
+      have := hm
+      simp only [messageBytes, toBytes, List.length_flatMap, List.length_map] at this
+      simp [Array.to_slice, toBytes, length_hmacPad _ _ _ _ hk]; omega)
     (n := 32) (by simp) (by simp)
   obtain ⟨inner, hinner⟩ : ∃ x, x = sha256 (xorConst (hmacKey0 (sliceArray key)) 0x36 ++
     (sliceArray a0 ++ ⟨(messageBytes m).toArray⟩)) := ⟨_, rfl⟩
@@ -354,7 +312,7 @@ theorem sha2_cat_1_hmac_sha_256_eq (key a0 : Slice Std.U8) (m : Slice (Slice Std
     apply Aeneas.Std.Array.ext
     rw [Array.from_slice_val _ _ (by simp [hov]), hov, toList_byteArrayPrefixOrZero_le _ (by simp),
       Array.from_val, List.take_of_length_le (by simp), hinner]
-  obtain ⟨o2, ho2, hov2⟩ := sha2Truncated_eq sha256 (Array.Insts.CoreConvertAsRefSlice Std.U8
+  obtain ⟨o2, ho2, hov2⟩ := sha2_cat_1_sha2_256_eq (Array.Insts.CoreConvertAsRefSlice Std.U8
     32#usize)
     (Array.make 1#usize [(Array.from (hmacPad 64 key.val 92#u8 key.val.length)
       (length_hmacPad _ _ _ _ hk) : Array Std.U8 64#usize).to_slice]).to_slice
@@ -367,9 +325,10 @@ theorem sha2_cat_1_hmac_sha_256_eq (key a0 : Slice Std.U8) (m : Slice (Slice Std
         List.nil_append, List.flatMap_cons, List.map_cons, List.map_nil, List.flatMap_nil, hpad,
         ByteArray.data_append, _root_.Array.toList_append, toBytes_ofBytes, List.append_nil]
       rfl)
+    (by simp [Array.to_slice, toBytes, length_hmacPad _ _ _ _ hk, hsz])
     (n := 32) (by simp) (by simp)
   simp only [hashers.sha2_cat_1.hmac_sha_256, sha2_cat_1_hmac_pad_eq key _ hk,
-    hashers.sha2_cat_1.sha2_256, bind_ok, lift, Array.to_slice_mut, uncurry_apply_pair, ho, hin,
+    bind_ok, lift, Array.to_slice_mut, uncurry_apply_pair, ho, hin,
       ho2,
     zeroize_bytes_ok]
   refine congrArg ok (Aeneas.Std.Array.ext _ _ ?_)
@@ -379,7 +338,7 @@ theorem sha2_cat_1_hmac_sha_256_eq (key a0 : Slice Std.U8) (m : Slice (Slice Std
 
 /-- **`hmac_sha_512` is HMAC-SHA-512**, for keys of at most one block. -/
 theorem sha2_cat_3_5_hmac_sha_512_eq (key a0 : Slice Std.U8) (m : Slice (Slice Std.U8))
-    (hk : key.val.length ≤ 128) :
+    (hk : key.val.length ≤ 128) (hm : a0.val.length + (messageBytes m).length < 2 ^ 60) :
     hashers.sha2_cat_3_5.hmac_sha_512 key a0 m =
       ok (Array.from (ofBytes (hmacSha512 (sliceArray key)
         (sliceArray a0 ++ ⟨(messageBytes m).toArray⟩)).data.toList) (by simp [hmacSha512])) := by
@@ -390,7 +349,7 @@ theorem sha2_cat_3_5_hmac_sha_512_eq (key a0 : Slice Std.U8) (m : Slice (Slice S
       (xorConst (hmacKey0Sha512 (sliceArray key)) (toUInt8 c)).data.toList := fun c => by
     rw [xorConst_toList, hk0, toBytes_hmacPad, hK]
     rfl
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha512 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_3_5_sha2_512_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 2#usize [(Array.from (hmacPad 128 key.val 54#u8 key.val.length)
       (length_hmacPad _ _ _ _ hk) : Array Std.U8 128#usize).to_slice, a0]).to_slice m
@@ -401,6 +360,10 @@ theorem sha2_cat_3_5_hmac_sha_512_eq (key a0 : Slice Std.U8) (m : Slice (Slice S
       simp only [Array.to_slice, Array.make, Slice.from_val, Array.from_val, List.cons_append,
         List.nil_append, List.flatMap_cons, hpad, ByteArray.data_append, _root_.Array.toList_append]
       rfl)
+    (by
+      have := hm
+      simp only [messageBytes, toBytes, List.length_flatMap, List.length_map] at this
+      simp [Array.to_slice, toBytes, length_hmacPad _ _ _ _ hk]; omega)
     (n := 64) (by simp) (by simp)
   obtain ⟨inner, hinner⟩ : ∃ x, x = sha512 (xorConst (hmacKey0Sha512 (sliceArray key)) 0x36 ++
     (sliceArray a0 ++ ⟨(messageBytes m).toArray⟩)) := ⟨_, rfl⟩
@@ -412,7 +375,7 @@ theorem sha2_cat_3_5_hmac_sha_512_eq (key a0 : Slice Std.U8) (m : Slice (Slice S
     apply Aeneas.Std.Array.ext
     rw [Array.from_slice_val _ _ (by simp [hov]), hov, toList_byteArrayPrefixOrZero_le _ (by simp),
       Array.from_val, List.take_of_length_le (by simp), hinner]
-  obtain ⟨o2, ho2, hov2⟩ := sha2Truncated_eq sha512 (Array.Insts.CoreConvertAsRefSlice Std.U8
+  obtain ⟨o2, ho2, hov2⟩ := sha2_cat_3_5_sha2_512_eq (Array.Insts.CoreConvertAsRefSlice Std.U8
     64#usize)
     (Array.make 1#usize [(Array.from (hmacPad 128 key.val 92#u8 key.val.length)
       (length_hmacPad _ _ _ _ hk) : Array Std.U8 128#usize).to_slice]).to_slice
@@ -425,9 +388,10 @@ theorem sha2_cat_3_5_hmac_sha_512_eq (key a0 : Slice Std.U8) (m : Slice (Slice S
         List.nil_append, List.flatMap_cons, List.map_cons, List.map_nil, List.flatMap_nil, hpad,
         ByteArray.data_append, _root_.Array.toList_append, toBytes_ofBytes, List.append_nil]
       rfl)
+    (by simp [Array.to_slice, toBytes, length_hmacPad _ _ _ _ hk, hsz])
     (n := 64) (by simp) (by simp)
   simp only [hashers.sha2_cat_3_5.hmac_sha_512, sha2_cat_3_5_hmac_pad_eq key _ hk,
-    hashers.sha2_cat_3_5.sha2_512, bind_ok, lift, Array.to_slice_mut, uncurry_apply_pair, ho, hin,
+    bind_ok, lift, Array.to_slice_mut, uncurry_apply_pair, ho, hin,
       ho2,
     zeroize_bytes_ok]
   refine congrArg ok (Aeneas.Std.Array.ext _ _ ?_)
@@ -461,11 +425,12 @@ theorem to_be_bytes_u32be {c : ℕ} (h : c < 2 ^ 32) :
 
 /-- One block of MGF1-SHA-256, as category 1 computes it. -/
 theorem sha2_cat_1_mgf1_block_eq (r pk : Slice Std.U8) (dg : Array Std.U8 32#usize) {c : ℕ}
-    (hc : c < 2 ^ 32) :
+    (hc : c < 2 ^ 32) (hrp : r.val.length + pk.val.length < 2 ^ 60) :
     hashers.sha2_cat_1.mgf1_block r pk dg (u32 c) =
       ok (Array.from (ofBytes (sha256 (sliceArray r ++ sliceArray pk ++ sliceArray dg.to_slice ++
         u32be c.toUInt32)).data.toList) (by simp)) := by
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha256 (Array.Insts.CoreConvertAsRefSlice Std.U8 4#usize)
+  obtain ⟨o, ho, hov⟩ := sha2_cat_1_sha2_256_eq
+    (Array.Insts.CoreConvertAsRefSlice Std.U8 4#usize)
     (Array.make 3#usize [r, pk, dg.to_slice]).to_slice
     (Array.make 1#usize [core.num.U32.to_be_bytes (u32 c)]).to_slice
     (Array.repeat 32#usize 0#u8).to_slice _ (mapM_as_ref_array _)
@@ -476,8 +441,9 @@ theorem sha2_cat_1_mgf1_block_eq (r pk : Slice Std.U8) (dg : Array Std.U8 32#usi
         ByteArray.data_append, _root_.Array.toList_append, List.append_nil, List.append_assoc]
       rw [← to_be_bytes_u32be hc]
       simp [sliceArray])
+    (by simp [Array.to_slice, toBytes]; omega)
     (n := 32) (by simp) (by simp)
-  simp only [hashers.sha2_cat_1.mgf1_block, hashers.sha2_cat_1.sha2_256, bind_ok, lift,
+  simp only [hashers.sha2_cat_1.mgf1_block, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, ho]
   refine congrArg ok (Aeneas.Std.Array.ext _ _ ?_)
   rw [Array.from_slice_val _ _ (by simp [hov]), hov, toList_byteArrayPrefixOrZero_le _ (by simp),
@@ -486,11 +452,12 @@ theorem sha2_cat_1_mgf1_block_eq (r pk : Slice Std.U8) (dg : Array Std.U8 32#usi
 
 /-- One block of MGF1-SHA-512, as categories 3 and 5 computes it. -/
 theorem sha2_cat_3_5_mgf1_block_eq (r pk : Slice Std.U8) (dg : Array Std.U8 64#usize) {c : ℕ}
-    (hc : c < 2 ^ 32) :
+    (hc : c < 2 ^ 32) (hrp : r.val.length + pk.val.length < 2 ^ 60) :
     hashers.sha2_cat_3_5.mgf1_block r pk dg (u32 c) =
       ok (Array.from (ofBytes (sha512 (sliceArray r ++ sliceArray pk ++ sliceArray dg.to_slice ++
         u32be c.toUInt32)).data.toList) (by simp)) := by
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha512 (Array.Insts.CoreConvertAsRefSlice Std.U8 4#usize)
+  obtain ⟨o, ho, hov⟩ := sha2_cat_3_5_sha2_512_eq
+    (Array.Insts.CoreConvertAsRefSlice Std.U8 4#usize)
     (Array.make 3#usize [r, pk, dg.to_slice]).to_slice
     (Array.make 1#usize [core.num.U32.to_be_bytes (u32 c)]).to_slice
     (Array.repeat 64#usize 0#u8).to_slice _ (mapM_as_ref_array _)
@@ -501,8 +468,9 @@ theorem sha2_cat_3_5_mgf1_block_eq (r pk : Slice Std.U8) (dg : Array Std.U8 64#u
         ByteArray.data_append, _root_.Array.toList_append, List.append_nil, List.append_assoc]
       rw [← to_be_bytes_u32be hc]
       simp [sliceArray])
+    (by simp [Array.to_slice, toBytes]; omega)
     (n := 64) (by simp) (by simp)
-  simp only [hashers.sha2_cat_3_5.mgf1_block, hashers.sha2_cat_3_5.sha2_512, bind_ok, lift,
+  simp only [hashers.sha2_cat_3_5.mgf1_block, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, ho]
   refine congrArg ok (Aeneas.Std.Array.ext _ _ ?_)
   rw [Array.from_slice_val _ _ (by simp [hov]), hov, toList_byteArrayPrefixOrZero_le _ (by simp),
@@ -570,7 +538,8 @@ theorem mgf1Buffer_succ (f : ℕ → List UInt8) (B n L j : ℕ) (hf : ∀ c, (f
 
 /-- The MGF1-SHA-256 loop of category 1 writes the first `L` bytes of the blocks. -/
 theorem sha2_cat_1_mgf1_eq {M : Std.Usize} {L : ℕ} (hM : M.val = L) (hL : L < 2 ^ 31)
-    (r pk : Slice Std.U8) (dg : Array Std.U8 32#usize) :
+    (r pk : Slice Std.U8) (dg : Array Std.U8 32#usize)
+    (hrp : r.val.length + pk.val.length < 2 ^ 60) :
     ∃ d : Array Std.U8 M, d.val = ofBytes (mgf1 (sliceArray r ++ sliceArray pk ++
       sliceArray dg.to_slice) L).data.toList ∧ hashers.sha2_cat_1.mgf1 M r pk dg = ok d := by
   obtain rfl : M = usz L := eq_usz hM
@@ -604,7 +573,7 @@ theorem sha2_cat_1_mgf1_eq {M : Std.Usize} {L : ℕ} (hM : M.val = L) (hL : L < 
         exact hjL
       have hm : min (L - 32 * j) 32 ≤ 32 := Nat.min_le_right _ _
       simp only [st, hashers.sha2_cat_1.mgf1_loop.body, hlt, ↓reduceIte,
-        sha2_cat_1_mgf1_block_eq r pk dg (show j < 2 ^ 32 by omega), bind_ok, lift,
+        sha2_cat_1_mgf1_block_eq r pk dg (show j < 2 ^ 32 by omega) hrp, bind_ok, lift,
         usz_sub hjL.le, show (32#usize : Std.Usize) = usz 32 from eq_usz rfl,
         min_usz (show L - 32 * j < 2 ^ 32 by omega) (show 32 < 2 ^ 32 by omega), usz_add,
         show (1#u32 : Std.U32) = u32 1 from eq_u32 rfl, u32_add]
@@ -642,7 +611,8 @@ theorem size_mgf1 (seed : ByteArray) (L : ℕ) : (mgf1 seed L).size = L := by
 
 /-- The MGF1-SHA-512 loop of categories 3 and 5 writes the first `L` bytes of the blocks. -/
 theorem sha2_cat_3_5_mgf1_eq {M : Std.Usize} {L : ℕ} (hM : M.val = L) (hL : L < 2 ^ 31)
-    (r pk : Slice Std.U8) (dg : Array Std.U8 64#usize) :
+    (r pk : Slice Std.U8) (dg : Array Std.U8 64#usize)
+    (hrp : r.val.length + pk.val.length < 2 ^ 60) :
     ∃ d : Array Std.U8 M, d.val = ofBytes (mgf1Sha512 (sliceArray r ++ sliceArray pk ++
       sliceArray dg.to_slice) L).data.toList ∧ hashers.sha2_cat_3_5.mgf1 M r pk dg = ok d := by
   obtain rfl : M = usz L := eq_usz hM
@@ -676,7 +646,7 @@ theorem sha2_cat_3_5_mgf1_eq {M : Std.Usize} {L : ℕ} (hM : M.val = L) (hL : L 
         exact hjL
       have hm : min (L - 64 * j) 64 ≤ 64 := Nat.min_le_right _ _
       simp only [st, hashers.sha2_cat_3_5.mgf1_loop.body, hlt, ↓reduceIte,
-        sha2_cat_3_5_mgf1_block_eq r pk dg (show j < 2 ^ 32 by omega), bind_ok, lift,
+        sha2_cat_3_5_mgf1_block_eq r pk dg (show j < 2 ^ 32 by omega) hrp, bind_ok, lift,
         usz_sub hjL.le, show (64#usize : Std.Usize) = usz 64 from eq_usz rfl,
         min_usz (show L - 64 * j < 2 ^ 32 by omega) (show 64 < 2 ^ 32 by omega), usz_add,
         show (1#u32 : Std.U32) = u32 1 from eq_u32 rfl, u32_add]
@@ -779,13 +749,23 @@ section Functions
 variable {p : Params} {N : Std.Usize} (hn : N.val = p.n)
 include hn
 
+/-- The bytes of a list of `m` nodes of `n` bytes. -/
+theorem sum_length_encodeNodes {m : ℕ} (ys : Vector (Bytes p.n) m) :
+    (List.map ((fun a : Slice Std.U8 => a.val.length) ∘ Array.to_slice ∘ encodeBytes hn)
+      ys.toList).sum = m * p.n := by
+  have h : ∀ y : Bytes p.n,
+      ((fun a : Slice Std.U8 => a.val.length) ∘ Array.to_slice ∘ encodeBytes hn) y = p.n :=
+    fun y => by simp [Array.to_slice]
+  rw [List.map_congr_left (fun y _ => h y), List.map_const', List.sum_replicate,
+    Vector.length_toList, smul_eq_mul]
+
 /-- `F` of the SHA-2 sets of category 1. -/
 theorem sha2_cat_1_f_eq (h16 : p.n = 16) (s : Bytes p.n) (a : SLHDSA.Adrs)
     (y : Bytes p.n) :
     hashers.sha2_cat_1.f N (encodeBytes hn s).to_slice (encodeAdrs a) (encodeBytes hn y).to_slice =
       ok (encodeBytes hn (sha2Thash p s (adrsc a) [y])) := by
   obtain ⟨z, hz, hze⟩ := zeros_slice (Zs := 48#usize) (Z := 48) rfl (by omega) (64 - p.n) (by omega)
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha256 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_1_sha2_256_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 3#usize [(encodeBytes hn s).to_slice, z, (encodeAdrsc a).to_slice]).to_slice
     (Array.make 1#usize [(encodeBytes hn y).to_slice]).to_slice
@@ -793,8 +773,9 @@ theorem sha2_cat_1_f_eq (h16 : p.n = 16) (s : Bytes p.n) (a : SLHDSA.Adrs)
     (sha2Prefix256Key s (adrsc a) ++ concatBytes [y])
     (by simp [toList_concatBytes, bytesToByteArray, Vector.toList, sha2Prefix256Key, adrsc,
       zeroByteArray, Array.to_slice, hz, encodeAdrsc, toBytes_ofBytes, toBytes_replicate_zero])
+    (by simp [Array.to_slice, toBytes, hz]; omega)
     (n := p.n) (by simp [hn]) (by simp; omega)
-  simp only [hashers.sha2_cat_1.f, hashers.sha2_cat_1.sha2_256, bind_ok, lift,
+  simp only [hashers.sha2_cat_1.f, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, show (64#usize : Std.Usize) = usz 64 from eq_usz rfl,
     usize_sub_eq hn 64 (by omega) (by omega), hze, to_22_bytes_eq, ho]
   rw [from_slice_eq hn _ o _ hov]
@@ -808,7 +789,7 @@ theorem sha2_cat_1_prf_eq (h16 : p.n = 16) (s sk : Bytes p.n)
       ok (encodeBytes hn (byteArrayPrefixOrZero (sha256 (sha2Prefix256Key s (adrsc a) ++
         bytesToByteArray sk)) p.n)) := by
   obtain ⟨z, hz, hze⟩ := zeros_slice (Zs := 48#usize) (Z := 48) rfl (by omega) (64 - p.n) (by omega)
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha256 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_1_sha2_256_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 3#usize [(encodeBytes hn s).to_slice, z, (encodeAdrsc a).to_slice]).to_slice
     (Array.make 1#usize [(encodeBytes hn sk).to_slice]).to_slice
@@ -816,8 +797,9 @@ theorem sha2_cat_1_prf_eq (h16 : p.n = 16) (s sk : Bytes p.n)
     (sha2Prefix256Key s (adrsc a) ++ bytesToByteArray sk)
     (by simp [bytesToByteArray, Vector.toList, sha2Prefix256Key, adrsc,
       zeroByteArray, Array.to_slice, hz, encodeAdrsc, toBytes_ofBytes, toBytes_replicate_zero])
+    (by simp [Array.to_slice, toBytes, hz]; omega)
     (n := p.n) (by simp [hn]) (by simp; omega)
-  simp only [hashers.sha2_cat_1.prf, hashers.sha2_cat_1.sha2_256, bind_ok, lift,
+  simp only [hashers.sha2_cat_1.prf, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, show (64#usize : Std.Usize) = usz 64 from eq_usz rfl,
     usize_sub_eq hn 64 (by omega) (by omega), hze, to_22_bytes_eq, ho]
   rw [from_slice_eq hn _ o _ hov]
@@ -829,7 +811,7 @@ theorem sha2_cat_1_h_eq (h16 : p.n = 16) (s : Bytes p.n) (a : SLHDSA.Adrs)
       (encodeBytes hn y).to_slice =
       ok (encodeBytes hn (sha2Thash p s (adrsc a) [x, y])) := by
   obtain ⟨z, hz, hze⟩ := zeros_slice (Zs := 48#usize) (Z := 48) rfl (by omega) (64 - p.n) (by omega)
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha256 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_1_sha2_256_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 3#usize [(encodeBytes hn s).to_slice, z, (encodeAdrsc a).to_slice]).to_slice
     (Array.make 2#usize [(encodeBytes hn x).to_slice, (encodeBytes hn y).to_slice]).to_slice
@@ -837,8 +819,9 @@ theorem sha2_cat_1_h_eq (h16 : p.n = 16) (s : Bytes p.n) (a : SLHDSA.Adrs)
     (sha2Prefix256Key s (adrsc a) ++ concatBytes [x, y])
     (by simp [toList_concatBytes, bytesToByteArray, Vector.toList, sha2Prefix256Key, adrsc,
       zeroByteArray, Array.to_slice, hz, encodeAdrsc, toBytes_ofBytes, toBytes_replicate_zero])
+    (by simp [Array.to_slice, toBytes, hz]; omega)
     (n := p.n) (by simp [hn]) (by simp; omega)
-  simp only [hashers.sha2_cat_1.h, hashers.sha2_cat_1.sha2_256, bind_ok, lift,
+  simp only [hashers.sha2_cat_1.h, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, show (64#usize : Std.Usize) = usz 64 from eq_usz rfl,
     usize_sub_eq hn 64 (by omega) (by omega), hze, to_22_bytes_eq, ho]
   rw [from_slice_eq hn _ o _ hov]
@@ -846,12 +829,12 @@ theorem sha2_cat_1_h_eq (h16 : p.n = 16) (s : Bytes p.n) (a : SLHDSA.Adrs)
 
 /-- `T_l` of the SHA-2 sets of category 1. -/
 theorem sha2_cat_1_t_l_eq (h16 : p.n = 16) {X : Std.Usize} {m : ℕ} (hX : X.val = m)
-    (s : Bytes p.n) (a : SLHDSA.Adrs) (ys : Vector (Bytes p.n) m) :
+    (hm32 : m < 2 ^ 32) (s : Bytes p.n) (a : SLHDSA.Adrs) (ys : Vector (Bytes p.n) m) :
     hashers.sha2_cat_1.t_l (encodeBytes hn s).to_slice (encodeAdrs a)
       (encodeNodes (encodeBytes hn) hX ys) =
       ok (encodeBytes hn (sha2Thash p s (adrsc a) ys.toList)) := by
   obtain ⟨z, hz, hze⟩ := zeros_slice (Zs := 48#usize) (Z := 48) rfl (by omega) (64 - p.n) (by omega)
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha256 (Array.Insts.CoreConvertAsRefSlice Std.U8 N)
+  obtain ⟨o, ho, hov⟩ := sha2_cat_1_sha2_256_eq (Array.Insts.CoreConvertAsRefSlice Std.U8 N)
     (Array.make 3#usize [(encodeBytes hn s).to_slice, z, (encodeAdrsc a).to_slice]).to_slice
     (encodeNodes (encodeBytes hn) hX ys).to_slice
     (Array.repeat N 0#u8).to_slice _ (mapM_as_ref_array _)
@@ -859,8 +842,11 @@ theorem sha2_cat_1_t_l_eq (h16 : p.n = 16) {X : Std.Usize} {m : ℕ} (hX : X.val
     (by simp [toList_concatBytes, bytesToByteArray, Vector.toList, sha2Prefix256Key, adrsc,
       zeroByteArray, Array.to_slice, hz, encodeAdrsc, toBytes_ofBytes, toBytes_replicate_zero,
         encodeNodes, List.flatMap_map])
+    (by
+      have : m * p.n ≤ m * 32 := Nat.mul_le_mul_left _ (by omega)
+      simp [Array.to_slice, toBytes, hz, sum_length_encodeNodes]; omega)
     (n := p.n) (by simp [hn]) (by simp; omega)
-  simp only [hashers.sha2_cat_1.t_l, hashers.sha2_cat_1.sha2_256, bind_ok, lift,
+  simp only [hashers.sha2_cat_1.t_l, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, show (64#usize : Std.Usize) = usz 64 from eq_usz rfl,
     usize_sub_eq hn 64 (by omega) (by omega), hze, to_22_bytes_eq, ho]
   rw [from_slice_eq hn _ o _ hov]
@@ -873,7 +859,7 @@ theorem sha2_cat_3_5_f_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (s : Bytes p.n) 
       =
       ok (encodeBytes hn (sha2Thash p s (adrsc a) [y])) := by
   obtain ⟨z, hz, hze⟩ := zeros_slice (Zs := 40#usize) (Z := 40) rfl (by omega) (64 - p.n) (by omega)
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha256 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_3_5_sha2_256_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 3#usize [(encodeBytes hn s).to_slice, z, (encodeAdrsc a).to_slice]).to_slice
     (Array.make 1#usize [(encodeBytes hn y).to_slice]).to_slice
@@ -881,8 +867,9 @@ theorem sha2_cat_3_5_f_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (s : Bytes p.n) 
     (sha2Prefix256Key s (adrsc a) ++ concatBytes [y])
     (by simp [toList_concatBytes, bytesToByteArray, Vector.toList, sha2Prefix256Key, adrsc,
       zeroByteArray, Array.to_slice, hz, encodeAdrsc, toBytes_ofBytes, toBytes_replicate_zero])
+    (by simp [Array.to_slice, toBytes, hz]; omega)
     (n := p.n) (by simp [hn]) (by simp; omega)
-  simp only [hashers.sha2_cat_3_5.f, hashers.sha2_cat_3_5.sha2_256, bind_ok, lift,
+  simp only [hashers.sha2_cat_3_5.f, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, show (64#usize : Std.Usize) = usz 64 from eq_usz rfl,
     usize_sub_eq hn 64 (by omega) (by omega), hze, to_22_bytes_eq, ho]
   rw [from_slice_eq hn _ o _ hov]
@@ -896,7 +883,7 @@ theorem sha2_cat_3_5_prf_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (s sk : Bytes 
       ok (encodeBytes hn (byteArrayPrefixOrZero (sha256 (sha2Prefix256Key s (adrsc a) ++
         bytesToByteArray sk)) p.n)) := by
   obtain ⟨z, hz, hze⟩ := zeros_slice (Zs := 40#usize) (Z := 40) rfl (by omega) (64 - p.n) (by omega)
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha256 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_3_5_sha2_256_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 3#usize [(encodeBytes hn s).to_slice, z, (encodeAdrsc a).to_slice]).to_slice
     (Array.make 1#usize [(encodeBytes hn sk).to_slice]).to_slice
@@ -904,8 +891,9 @@ theorem sha2_cat_3_5_prf_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (s sk : Bytes 
     (sha2Prefix256Key s (adrsc a) ++ bytesToByteArray sk)
     (by simp [bytesToByteArray, Vector.toList, sha2Prefix256Key, adrsc,
       zeroByteArray, Array.to_slice, hz, encodeAdrsc, toBytes_ofBytes, toBytes_replicate_zero])
+    (by simp [Array.to_slice, toBytes, hz]; omega)
     (n := p.n) (by simp [hn]) (by simp; omega)
-  simp only [hashers.sha2_cat_3_5.prf, hashers.sha2_cat_3_5.sha2_256, bind_ok, lift,
+  simp only [hashers.sha2_cat_3_5.prf, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, show (64#usize : Std.Usize) = usz 64 from eq_usz rfl,
     usize_sub_eq hn 64 (by omega) (by omega), hze, to_22_bytes_eq, ho]
   rw [from_slice_eq hn _ o _ hov]
@@ -918,7 +906,7 @@ theorem sha2_cat_3_5_h_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (s : Bytes p.n)
       ok (encodeBytes hn (sha2Thash p s (adrsc a) [x, y])) := by
   obtain ⟨z, hz, hze⟩ := zeros_slice (Zs := 104#usize) (Z := 104) rfl (by omega) (128 - p.n) (by
     omega)
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha512 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_3_5_sha2_512_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 3#usize [(encodeBytes hn s).to_slice, z, (encodeAdrsc a).to_slice]).to_slice
     (Array.make 2#usize [(encodeBytes hn x).to_slice, (encodeBytes hn y).to_slice]).to_slice
@@ -926,8 +914,9 @@ theorem sha2_cat_3_5_h_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (s : Bytes p.n)
     (sha2Prefix512Key s (adrsc a) ++ concatBytes [x, y])
     (by simp [toList_concatBytes, bytesToByteArray, Vector.toList, sha2Prefix512Key, adrsc,
       zeroByteArray, Array.to_slice, hz, encodeAdrsc, toBytes_ofBytes, toBytes_replicate_zero])
+    (by simp [Array.to_slice, toBytes, hz]; omega)
     (n := p.n) (by simp [hn]) (by simp; omega)
-  simp only [hashers.sha2_cat_3_5.h, hashers.sha2_cat_3_5.sha2_512, bind_ok, lift,
+  simp only [hashers.sha2_cat_3_5.h, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, show (128#usize : Std.Usize) = usz 128 from eq_usz rfl,
     usize_sub_eq hn 128 (by omega) (by omega), hze, to_22_bytes_eq, ho]
   rw [from_slice_eq hn _ o _ hov]
@@ -935,13 +924,14 @@ theorem sha2_cat_3_5_h_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (s : Bytes p.n)
 
 /-- `T_l` of the SHA-2 sets of categories 3 and 5, on more than one node. -/
 theorem sha2_cat_3_5_t_l_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) {X : Std.Usize} {m : ℕ}
-    (hX : X.val = m) (hm : m ≠ 1) (s : Bytes p.n) (a : SLHDSA.Adrs) (ys : Vector (Bytes p.n) m) :
+    (hX : X.val = m) (hm : m ≠ 1) (hm32 : m < 2 ^ 32) (s : Bytes p.n) (a : SLHDSA.Adrs)
+    (ys : Vector (Bytes p.n) m) :
     hashers.sha2_cat_3_5.t_l (encodeBytes hn s).to_slice (encodeAdrs a)
       (encodeNodes (encodeBytes hn) hX ys) =
       ok (encodeBytes hn (sha2Thash p s (adrsc a) ys.toList)) := by
   obtain ⟨z, hz, hze⟩ := zeros_slice (Zs := 104#usize) (Z := 104) rfl (by omega) (128 - p.n) (by
     omega)
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha512 (Array.Insts.CoreConvertAsRefSlice Std.U8 N)
+  obtain ⟨o, ho, hov⟩ := sha2_cat_3_5_sha2_512_eq (Array.Insts.CoreConvertAsRefSlice Std.U8 N)
     (Array.make 3#usize [(encodeBytes hn s).to_slice, z, (encodeAdrsc a).to_slice]).to_slice
     (encodeNodes (encodeBytes hn) hX ys).to_slice
     (Array.repeat N 0#u8).to_slice _ (mapM_as_ref_array _)
@@ -949,8 +939,11 @@ theorem sha2_cat_3_5_t_l_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) {X : Std.Usize
     (by simp [toList_concatBytes, bytesToByteArray, Vector.toList, sha2Prefix512Key, adrsc,
       zeroByteArray, Array.to_slice, hz, encodeAdrsc, toBytes_ofBytes, toBytes_replicate_zero,
         encodeNodes, List.flatMap_map])
+    (by
+      have : m * p.n ≤ m * 32 := Nat.mul_le_mul_left _ (by omega)
+      simp [Array.to_slice, toBytes, hz, sum_length_encodeNodes]; omega)
     (n := p.n) (by simp [hn]) (by simp; omega)
-  simp only [hashers.sha2_cat_3_5.t_l, hashers.sha2_cat_3_5.sha2_512, bind_ok, lift,
+  simp only [hashers.sha2_cat_3_5.t_l, bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, show (128#usize : Std.Usize) = usz 128 from eq_usz rfl,
     usize_sub_eq hn 128 (by omega) (by omega), hze, to_22_bytes_eq, ho]
   rw [from_slice_eq hn _ o _ hov]
@@ -958,7 +951,8 @@ theorem sha2_cat_3_5_t_l_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) {X : Std.Usize
 
 
 /-- **`PRF_msg` of the SHA-2 sets of category 1.** -/
-theorem sha2_cat_1_prf_msg_eq (h16 : p.n = 16) (sk r : Bytes p.n) (m : Slice (Slice Std.U8)) :
+theorem sha2_cat_1_prf_msg_eq (h16 : p.n = 16) (sk r : Bytes p.n) (m : Slice (Slice Std.U8))
+    (hmsg : (messageBytes m).length < 2 ^ 59) :
     hashers.sha2_cat_1.prf_msg N (encodeBytes hn sk).to_slice (encodeBytes hn r).to_slice m =
       ok (encodeBytes hn (sha2PRFmsg sk r (messageBytes m))) := by
   have hk : (encodeBytes hn sk).to_slice.val.length ≤ 64 := by simp [Array.to_slice]; omega
@@ -966,7 +960,8 @@ theorem sha2_cat_1_prf_msg_eq (h16 : p.n = 16) (sk r : Bytes p.n) (m : Slice (Sl
     (sliceArray (encodeBytes hn sk).to_slice) (sliceArray (encodeBytes hn r).to_slice ++
       ⟨(messageBytes m).toArray⟩)).data.toList) (by simp [hmacSha256]) : Array Std.U8 32#usize)
     0#usize N (by simp) (by simp; omega)
-  simp only [hashers.sha2_cat_1.prf_msg, sha2_cat_1_hmac_sha_256_eq _ _ _ hk, bind_ok, lift,
+  simp only [hashers.sha2_cat_1.prf_msg, sha2_cat_1_hmac_sha_256_eq (encodeBytes hn sk).to_slice
+      (encodeBytes hn r).to_slice m hk (by simp [Array.to_slice]; omega), bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, hte]
   rw [copy_from_slice_eq _ _ _ (by simp [ht, Array.to_slice, hn]; omega)]
   simp only [bind_ok]
@@ -979,8 +974,8 @@ theorem sha2_cat_1_prf_msg_eq (h16 : p.n = 16) (sk r : Bytes p.n) (m : Slice (Sl
   omega
 
 /-- **`PRF_msg` of the SHA-2 sets of categories 3 and 5.** -/
-theorem sha2_cat_3_5_prf_msg_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (sk r : Bytes p.n) (m : Slice
-    (Slice Std.U8)) :
+theorem sha2_cat_3_5_prf_msg_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (sk r : Bytes p.n)
+    (m : Slice (Slice Std.U8)) (hmsg : (messageBytes m).length < 2 ^ 59) :
     hashers.sha2_cat_3_5.prf_msg N (encodeBytes hn sk).to_slice (encodeBytes hn r).to_slice m =
       ok (encodeBytes hn (sha2PRFmsg sk r (messageBytes m))) := by
   have hk : (encodeBytes hn sk).to_slice.val.length ≤ 128 := by simp [Array.to_slice]; omega
@@ -988,7 +983,8 @@ theorem sha2_cat_3_5_prf_msg_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (sk r : By
     (sliceArray (encodeBytes hn sk).to_slice) (sliceArray (encodeBytes hn r).to_slice ++
       ⟨(messageBytes m).toArray⟩)).data.toList) (by simp [hmacSha512]) : Array Std.U8 64#usize)
     0#usize N (by simp) (by simp; omega)
-  simp only [hashers.sha2_cat_3_5.prf_msg, sha2_cat_3_5_hmac_sha_512_eq _ _ _ hk, bind_ok, lift,
+  simp only [hashers.sha2_cat_3_5.prf_msg, sha2_cat_3_5_hmac_sha_512_eq (encodeBytes hn sk).to_slice
+      (encodeBytes hn r).to_slice m hk (by simp [Array.to_slice]; omega), bind_ok, lift,
     Array.to_slice_mut, uncurry_apply_pair, hte]
   rw [copy_from_slice_eq _ _ _ (by simp [ht, Array.to_slice, hn]; omega)]
   simp only [bind_ok]
@@ -1002,21 +998,26 @@ theorem sha2_cat_3_5_prf_msg_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) (sk r : By
 
 /-- **`H_msg` of the SHA-2 sets of category 1.** -/
 theorem sha2_cat_1_h_msg_eq (h16 : p.n = 16) {M : Std.Usize} (hm : M.val = p.m)
-    (hm' : p.m < 2 ^ 31) (r s root : Bytes p.n) (m : Slice (Slice Std.U8)) :
+    (hm' : p.m < 2 ^ 31) (r s root : Bytes p.n) (m : Slice (Slice Std.U8))
+    (hmsg : (messageBytes m).length < 2 ^ 60) :
     ∃ d : Array Std.U8 M, d.val = ofBytes (sha2Hmsg p r s root (messageBytes m)).toList ∧
       hashers.sha2_cat_1.h_msg M (encodeBytes hn r).to_slice (encodeBytes hn s).to_slice
         (encodeBytes hn root).to_slice m = ok d := by
   obtain ⟨inner, hinner⟩ : ∃ x, x = sha256 (bytesToByteArray r ++ bytesToByteArray s ++
       bytesToByteArray root ++ ByteArray.mk (messageBytes m).toArray) := ⟨_, rfl⟩
   have hsz : inner.size = 32 := by rw [hinner]; simp
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha256 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_1_sha2_256_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 3#usize [(encodeBytes hn r).to_slice, (encodeBytes hn s).to_slice,
       (encodeBytes hn root).to_slice]).to_slice m
     (Array.repeat 32#usize 0#u8).to_slice _ (mapM_as_ref_slice _)
     (bytesToByteArray r ++ bytesToByteArray s ++ bytesToByteArray root ++
       ByteArray.mk (messageBytes m).toArray)
-    (by simp [bytesToByteArray, Vector.toList, messageBytes, Array.to_slice]) (n := 32)
+    (by simp [bytesToByteArray, Vector.toList, messageBytes, Array.to_slice])
+    (by
+      have := hmsg
+      simp only [messageBytes, toBytes, List.length_flatMap, List.length_map] at this
+      simp [Array.to_slice, toBytes]; omega) (n := 32)
     (by simp) (by simp)
   rw [← hinner, toList_byteArrayPrefixOrZero_le _ (by omega),
     List.take_of_length_le (by simp [hsz])] at hov
@@ -1026,6 +1027,7 @@ theorem sha2_cat_1_h_msg_eq (h16 : p.n = 16) {M : Std.Usize} (hm : M.val = p.m)
     simp [sliceArray, Array.to_slice, hov]
   obtain ⟨d, hd, hde⟩ := sha2_cat_1_mgf1_eq hm hm' (encodeBytes hn r).to_slice
     (encodeBytes hn s).to_slice (Array.from o.val (by simp [hov, hsz]))
+    (by simp [Array.to_slice]; omega)
   refine ⟨d, ?_, ?_⟩
   · rw [hd, hdg, sliceArray_encodeBytes hn, sliceArray_encodeBytes hn]
     simp only [sha2Hmsg, h16, ite_true, ← hinner, mgf1Sha256]
@@ -1035,27 +1037,32 @@ theorem sha2_cat_1_h_msg_eq (h16 : p.n = 16) {M : Std.Usize} (hm : M.val = p.m)
         (Array.from o.val (by simp [hov, hsz]) : Array Std.U8 32#usize) := by
       apply Aeneas.Std.Array.ext
       rw [Array.from_slice_val _ _ (by simp [hov, hsz]), Array.from_val]
-    simp only [hashers.sha2_cat_1.h_msg, hashers.sha2_cat_1.sha2_256, bind_ok, lift,
+    simp only [hashers.sha2_cat_1.h_msg, bind_ok, lift,
       Array.to_slice_mut, uncurry_apply_pair, ho, hfs]
     exact hde
 
 /-- **`H_msg` of the SHA-2 sets of categories 3 and 5.** -/
-theorem sha2_cat_3_5_h_msg_eq (h24 : 24 ≤ p.n) {M : Std.Usize} (hm : M.val = p.m)
-    (hm' : p.m < 2 ^ 31) (r s root : Bytes p.n) (m : Slice (Slice Std.U8)) :
+theorem sha2_cat_3_5_h_msg_eq (h24 : 24 ≤ p.n) (h32 : p.n ≤ 32) {M : Std.Usize}
+    (hm : M.val = p.m) (hm' : p.m < 2 ^ 31) (r s root : Bytes p.n) (m : Slice (Slice Std.U8))
+    (hmsg : (messageBytes m).length < 2 ^ 60) :
     ∃ d : Array Std.U8 M, d.val = ofBytes (sha2Hmsg p r s root (messageBytes m)).toList ∧
       hashers.sha2_cat_3_5.h_msg M (encodeBytes hn r).to_slice (encodeBytes hn s).to_slice
         (encodeBytes hn root).to_slice m = ok d := by
   obtain ⟨inner, hinner⟩ : ∃ x, x = sha512 (bytesToByteArray r ++ bytesToByteArray s ++
       bytesToByteArray root ++ ByteArray.mk (messageBytes m).toArray) := ⟨_, rfl⟩
   have hsz : inner.size = 64 := by rw [hinner]; simp
-  obtain ⟨o, ho, hov⟩ := sha2Truncated_eq sha512 (Shared0T.Insts.CoreConvertAsRef
+  obtain ⟨o, ho, hov⟩ := sha2_cat_3_5_sha2_512_eq (Shared0T.Insts.CoreConvertAsRef
     (Slice.Insts.CoreConvertAsRefSlice Std.U8))
     (Array.make 3#usize [(encodeBytes hn r).to_slice, (encodeBytes hn s).to_slice,
       (encodeBytes hn root).to_slice]).to_slice m
     (Array.repeat 64#usize 0#u8).to_slice _ (mapM_as_ref_slice _)
     (bytesToByteArray r ++ bytesToByteArray s ++ bytesToByteArray root ++
       ByteArray.mk (messageBytes m).toArray)
-    (by simp [bytesToByteArray, Vector.toList, messageBytes, Array.to_slice]) (n := 64)
+    (by simp [bytesToByteArray, Vector.toList, messageBytes, Array.to_slice])
+    (by
+      have := hmsg
+      simp only [messageBytes, toBytes, List.length_flatMap, List.length_map] at this
+      simp [Array.to_slice, toBytes]; omega) (n := 64)
     (by simp) (by simp)
   rw [← hinner, toList_byteArrayPrefixOrZero_le _ (by omega),
     List.take_of_length_le (by simp [hsz])] at hov
@@ -1065,6 +1072,7 @@ theorem sha2_cat_3_5_h_msg_eq (h24 : 24 ≤ p.n) {M : Std.Usize} (hm : M.val = p
     simp [sliceArray, Array.to_slice, hov]
   obtain ⟨d, hd, hde⟩ := sha2_cat_3_5_mgf1_eq hm hm' (encodeBytes hn r).to_slice
     (encodeBytes hn s).to_slice (Array.from o.val (by simp [hov, hsz]))
+    (by simp [Array.to_slice]; omega)
   refine ⟨d, ?_, ?_⟩
   · rw [hd, hdg, sliceArray_encodeBytes hn, sliceArray_encodeBytes hn]
     simp only [sha2Hmsg, show p.n ≠ 16 by omega, ite_false, ← hinner]
@@ -1074,7 +1082,7 @@ theorem sha2_cat_3_5_h_msg_eq (h24 : 24 ≤ p.n) {M : Std.Usize} (hm : M.val = p
         (Array.from o.val (by simp [hov, hsz]) : Array Std.U8 64#usize) := by
       apply Aeneas.Std.Array.ext
       rw [Array.from_slice_val _ _ (by simp [hov, hsz]), Array.from_val]
-    simp only [hashers.sha2_cat_3_5.h_msg, hashers.sha2_cat_3_5.sha2_512, bind_ok, lift,
+    simp only [hashers.sha2_cat_3_5.h_msg, bind_ok, lift,
       Array.to_slice_mut, uncurry_apply_pair, ho, hfs]
     exact hde
 
@@ -1085,7 +1093,7 @@ end Functions
 an instance of `Hashers` whose functions are those of `hashers::sha2_cat_1`. -/
 def sha2Cat1Refines {T : Type} {K LEN M N : Std.Usize} (inst : hashers.Hashers T K LEN M N)
     (hs : T) {p : Params} (hn : N.val = p.n) (hm : M.val = p.m) (h16 : p.n = 16)
-    (hm' : p.m < 2 ^ 31)
+    (hm' : p.m < 2 ^ 31) (hlen32 : p.len < 2 ^ 32) (hk32 : p.k < 2 ^ 32)
     (hf : ∀ s a y, inst.f hs s a y = hashers.sha2_cat_1.f N s a y)
     (hh : ∀ s a x y, inst.h hs s a x y = hashers.sha2_cat_1.h N s a x y)
     (hl : ∀ s a ys, inst.t_l hs s a ys = hashers.sha2_cat_1.t_l s a ys)
@@ -1101,17 +1109,20 @@ def sha2Cat1Refines {T : Type} {K LEN M N : Std.Usize} (inst : hashers.Hashers T
   h_eq s a x y ha := ((hh _ _ _ _).trans (sha2_cat_1_h_eq hn h16 s a x y)).trans (by
     show _ = ok (encodeBytes hn (sha2Thash p s (sha2AdrsKey a) [x, y]))
     rw [sha2AdrsKey_eq_adrsc ha])
-  t_l_eq s a h ys ha := ((hl _ _ _).trans (sha2_cat_1_t_l_eq hn h16 h s a ys)).trans (by
+  t_l_eq s a h ys ha := ((hl _ _ _).trans (sha2_cat_1_t_l_eq hn h16 h hlen32 s a ys)).trans (by
     show _ = ok (encodeBytes hn (sha2Thash p s (sha2AdrsKey a) ys.toList))
     rw [sha2AdrsKey_eq_adrsc ha]
     rfl)
-  t_len_eq s a h ys ha := ((hk _ _ _).trans (sha2_cat_1_t_l_eq hn h16 h s a ys)).trans (by
+  t_len_eq s a h ys ha := ((hk _ _ _).trans (sha2_cat_1_t_l_eq hn h16 h hk32 s a ys)).trans (by
     show _ = ok (encodeBytes hn (sha2Thash p s (sha2AdrsKey a) ys.toList))
     rw [sha2AdrsKey_eq_adrsc ha]
     rfl)
-  h_msg_eq r s root m := by
+  msgOk n := n < 2 ^ 59
+  msgOk_mono _ _ hab hb := lt_of_le_of_lt hab hb
+  msgOk_small := by decide
+  h_msg_eq r s root m hmsg' := by
     simp only [hmsg]
-    exact sha2_cat_1_h_msg_eq hn h16 hm hm' r s root m
+    exact sha2_cat_1_h_msg_eq hn h16 hm hm' r s root m (by omega)
 
 /-- **The SHA-2 hash functions of `fips205` for categories 3 and 5 compute VCVio's SHA-2
 primitives**, for an instance of `Hashers` whose functions are those of `hashers::sha2_cat_3_5`.
@@ -1119,6 +1130,7 @@ primitives**, for an instance of `Hashers` whose functions are those of `hashers
 def sha2Cat35Refines {T : Type} {K LEN M N : Std.Usize} (inst : hashers.Hashers T K LEN M N)
     (hs : T) {p : Params} (hn : N.val = p.n) (hm : M.val = p.m) (h24 : 24 ≤ p.n)
     (h32 : p.n ≤ 32) (hm' : p.m < 2 ^ 31) (hlen : p.len ≠ 1) (hk1 : p.k ≠ 1)
+    (hlen32 : p.len < 2 ^ 32) (hk32 : p.k < 2 ^ 32)
     (hf : ∀ s a y, inst.f hs s a y = hashers.sha2_cat_3_5.f N s a y)
     (hh : ∀ s a x y, inst.h hs s a x y = hashers.sha2_cat_3_5.h N s a x y)
     (hl : ∀ s a ys, inst.t_l hs s a ys = hashers.sha2_cat_3_5.t_l s a ys)
@@ -1134,23 +1146,28 @@ def sha2Cat35Refines {T : Type} {K LEN M N : Std.Usize} (inst : hashers.Hashers 
   h_eq s a x y ha := ((hh _ _ _ _).trans (sha2_cat_3_5_h_eq hn h24 h32 s a x y)).trans (by
     show _ = ok (encodeBytes hn (sha2Thash p s (sha2AdrsKey a) [x, y]))
     rw [sha2AdrsKey_eq_adrsc ha])
-  t_l_eq s a h ys ha := ((hl _ _ _).trans (sha2_cat_3_5_t_l_eq hn h24 h32 h hlen s a ys)).trans (by
+  t_l_eq s a h ys ha :=
+    ((hl _ _ _).trans (sha2_cat_3_5_t_l_eq hn h24 h32 h hlen hlen32 s a ys)).trans (by
     show _ = ok (encodeBytes hn (sha2Thash p s (sha2AdrsKey a) ys.toList))
     rw [sha2AdrsKey_eq_adrsc ha]
     rfl)
-  t_len_eq s a h ys ha := ((hk _ _ _).trans (sha2_cat_3_5_t_l_eq hn h24 h32 h hk1 s a ys)).trans (by
+  t_len_eq s a h ys ha :=
+    ((hk _ _ _).trans (sha2_cat_3_5_t_l_eq hn h24 h32 h hk1 hk32 s a ys)).trans (by
     show _ = ok (encodeBytes hn (sha2Thash p s (sha2AdrsKey a) ys.toList))
     rw [sha2AdrsKey_eq_adrsc ha]
     rfl)
-  h_msg_eq r s root m := by
+  msgOk n := n < 2 ^ 59
+  msgOk_mono _ _ hab hb := lt_of_le_of_lt hab hb
+  msgOk_small := by decide
+  h_msg_eq r s root m hmsg' := by
     simp only [hmsg]
-    exact sha2_cat_3_5_h_msg_eq hn h24 hm hm' r s root m
+    exact sha2_cat_3_5_h_msg_eq hn h24 h32 hm hm' r s root m (by omega)
 
 
 /-- **The SHA-2 `PRF` and `PRF_msg` of `fips205` for category 1 compute VCVio's.** -/
 def sha2Cat1RefinesSecret {T : Type} {K LEN M N : Std.Usize} {inst : hashers.Hashers T K LEN M N}
     {hs : T} {p : Params} {hn : N.val = p.n} {hm : M.val = p.m} {h16 : p.n = 16}
-    {hm' : p.m < 2 ^ 31}
+    {hm' : p.m < 2 ^ 31} {hlen32 : p.len < 2 ^ 32} {hk32 : p.k < 2 ^ 32}
     {hf : ∀ s a y, inst.f hs s a y = hashers.sha2_cat_1.f N s a y}
     {hh : ∀ s a x y, inst.h hs s a x y = hashers.sha2_cat_1.h N s a x y}
     {hl : ∀ s a ys, inst.t_l hs s a ys = hashers.sha2_cat_1.t_l s a ys}
@@ -1158,19 +1175,19 @@ def sha2Cat1RefinesSecret {T : Type} {K LEN M N : Std.Usize} {inst : hashers.Has
     {hmsg : ∀ r s root m, inst.h_msg hs r s root m = hashers.sha2_cat_1.h_msg M r s root m}
     (hprf : ∀ s sk a, inst.prf hs s sk a = hashers.sha2_cat_1.prf N s sk a)
     (hprfm : ∀ sk r m, inst.prf_msg hs sk r m = hashers.sha2_cat_1.prf_msg N sk r m) :
-    RefinesSecret (sha2Cat1Refines inst hs hn hm h16 hm' hf hh hl hk hmsg) where
+    RefinesSecret (sha2Cat1Refines inst hs hn hm h16 hm' hlen32 hk32 hf hh hl hk hmsg) where
   skSeed := encodeBytes hn
   skPrf := encodeBytes hn
   prf_eq s sk a ha := ((hprf _ _ _).trans (sha2_cat_1_prf_eq hn h16 s sk a)).trans (by
     show _ = ok (encodeBytes hn (checkedNodeOrZero (sha2PRFChecked s sk a)))
     rw [sha2PRF_eq s sk ha])
-  prf_msg_eq sk r m := (hprfm _ _ _).trans (sha2_cat_1_prf_msg_eq hn h16 sk r m)
+  prf_msg_eq sk r m hmsg' := (hprfm _ _ _).trans (sha2_cat_1_prf_msg_eq hn h16 sk r m hmsg')
 
 /-- **The SHA-2 `PRF` and `PRF_msg` of `fips205` for categories 3 and 5 compute VCVio's.** -/
 def sha2Cat35RefinesSecret {T : Type} {K LEN M N : Std.Usize}
     {inst : hashers.Hashers T K LEN M N} {hs : T} {p : Params} {hn : N.val = p.n}
     {hm : M.val = p.m} {h24 : 24 ≤ p.n} {h32 : p.n ≤ 32} {hm' : p.m < 2 ^ 31} {hlen : p.len ≠ 1}
-    {hk1 : p.k ≠ 1}
+    {hk1 : p.k ≠ 1} {hlen32 : p.len < 2 ^ 32} {hk32 : p.k < 2 ^ 32}
     {hf : ∀ s a y, inst.f hs s a y = hashers.sha2_cat_3_5.f N s a y}
     {hh : ∀ s a x y, inst.h hs s a x y = hashers.sha2_cat_3_5.h N s a x y}
     {hl : ∀ s a ys, inst.t_l hs s a ys = hashers.sha2_cat_3_5.t_l s a ys}
@@ -1178,12 +1195,14 @@ def sha2Cat35RefinesSecret {T : Type} {K LEN M N : Std.Usize}
     {hmsg : ∀ r s root m, inst.h_msg hs r s root m = hashers.sha2_cat_3_5.h_msg M r s root m}
     (hprf : ∀ s sk a, inst.prf hs s sk a = hashers.sha2_cat_3_5.prf N s sk a)
     (hprfm : ∀ sk r m, inst.prf_msg hs sk r m = hashers.sha2_cat_3_5.prf_msg N sk r m) :
-    RefinesSecret (sha2Cat35Refines inst hs hn hm h24 h32 hm' hlen hk1 hf hh hl hk hmsg) where
+    RefinesSecret (sha2Cat35Refines inst hs hn hm h24 h32 hm' hlen hk1 hlen32 hk32 hf hh hl hk hmsg)
+    where
   skSeed := encodeBytes hn
   skPrf := encodeBytes hn
   prf_eq s sk a ha := ((hprf _ _ _).trans (sha2_cat_3_5_prf_eq hn h24 h32 s sk a)).trans (by
     show _ = ok (encodeBytes hn (checkedNodeOrZero (sha2PRFChecked s sk a)))
     rw [sha2PRF_eq s sk ha])
-  prf_msg_eq sk r m := (hprfm _ _ _).trans (sha2_cat_3_5_prf_msg_eq hn h24 h32 sk r m)
+  prf_msg_eq sk r m hmsg' :=
+    (hprfm _ _ _).trans (sha2_cat_3_5_prf_msg_eq hn h24 h32 sk r m hmsg')
 
 end Bridge.SlhDsa

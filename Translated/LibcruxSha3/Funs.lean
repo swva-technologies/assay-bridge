@@ -40,6 +40,16 @@ def U64.Insts.Libcrux_secretsZeroizationZeroize :
   zeroize := U64.Insts.Libcrux_secretsZeroizationZeroize.zeroize
 }
 
+/-- Trait implementation: [libcrux_secrets::zeroization::{impl libcrux_secrets::zeroization::Zeroize for [T; N]}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-secrets-0.0.9/src/zeroization.rs', lines 240:0-240:51
+    Name pattern: [libcrux_secrets::zeroization::Zeroize<[@T; @N]>] -/
+@[reducible, rust_trait_impl "libcrux_secrets::zeroization::Zeroize<[@T; @N]>"]
+def Array.Insts.Libcrux_secretsZeroizationZeroize {T : Type _} (N : Std.Usize)
+  (ZeroizeInst : libcrux_secrets.zeroization.Zeroize T) :
+  libcrux_secrets.zeroization.Zeroize (Array T N) := {
+  zeroize := Array.Insts.Libcrux_secretsZeroizationZeroize.zeroize ZeroizeInst
+}
+
 /-- [libcrux_sha3::generic_keccak::constants::ROUNDCONSTANTS]
     Source: 'src/generic_keccak/constants.rs', lines 1:0-26:2 -/
 @[global_simps, irreducible]
@@ -1333,6 +1343,592 @@ def generic_keccak.portable.keccak1
       generic_keccak.KeccakState.Insts.Libcrux_secretsZeroizationZeroize.zeroize
         U64.Insts.Libcrux_sha3TraitsKeccakItem1 s4
     ok output3
+
+/-- [libcrux_sha3::generic_keccak::xof::{impl libcrux_secrets::zeroization::Zeroize for libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, PARALLEL_LANES, RATE>}::zeroize]:
+    Source: 'src/generic_keccak/xof.rs', lines 59:4-63:5
+    Visibility: public -/
+def
+  generic_keccak.xof.KeccakXofState.Insts.Libcrux_secretsZeroizationZeroize.zeroize
+  {STATE : Type _} {PARALLEL_LANES : Std.Usize} {RATE : Std.Usize}
+  (traitsKeccakItemInst : traits.KeccakItem STATE PARALLEL_LANES)
+  (self : generic_keccak.xof.KeccakXofState STATE PARALLEL_LANES RATE) :
+  Result (generic_keccak.xof.KeccakXofState STATE PARALLEL_LANES RATE)
+  := do
+  let ks ←
+    generic_keccak.KeccakState.Insts.Libcrux_secretsZeroizationZeroize.zeroize
+      traitsKeccakItemInst self.inner
+  let a ←
+    Array.Insts.Libcrux_secretsZeroizationZeroize.zeroize
+      (Array.Insts.Libcrux_secretsZeroizationZeroize RATE
+      U8.Insts.Libcrux_secretsZeroizationZeroize) self.buf
+  let a1 ←
+    Array.Insts.Libcrux_secretsZeroizationZeroize.zeroize
+      U8.Insts.Libcrux_secretsZeroizationZeroize self.squeeze_buf
+  ok { self with inner := ks, buf := a, squeeze_buf := a1 }
+
+/-- [libcrux_sha3::generic_keccak::xof::{impl core::ops::drop::Drop for libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, PARALLEL_LANES, RATE>}::drop]:
+    Source: 'src/generic_keccak/xof.rs', lines 72:4-74:5
+    Visibility: public -/
+def generic_keccak.xof.KeccakXofState.Insts.CoreOpsDropDrop.drop
+  {STATE : Type _} {PARALLEL_LANES : Std.Usize} {RATE : Std.Usize}
+  (traitsKeccakItemInst : traits.KeccakItem STATE PARALLEL_LANES)
+  (self : generic_keccak.xof.KeccakXofState STATE PARALLEL_LANES RATE) :
+  Result (generic_keccak.xof.KeccakXofState STATE PARALLEL_LANES RATE)
+  := do
+  generic_keccak.xof.KeccakXofState.Insts.Libcrux_secretsZeroizationZeroize.zeroize
+    traitsKeccakItemInst self
+
+/-- [libcrux_sha3::generic_keccak::xof::buf_to_slices::{impl core::ops::function::FnMut<(usize,), &'_1 [u8]> for libcrux_sha3::generic_keccak::xof::buf_to_slices::{closure}<'_0, '_1, '_2, PARALLEL_LANES, RATE>}::call_mut]:
+    Source: 'src/generic_keccak/xof.rs', lines 104:25-104:46 -/
+def
+  generic_keccak.xof.buf_to_slices.closure.Insts.CoreOpsFunctionFnMutTupleUsizeShared1SliceU8.call_mut
+  {PARALLEL_LANES : Std.Usize} {RATE : Std.Usize}
+  (c : generic_keccak.xof.buf_to_slices.closure PARALLEL_LANES RATE)
+  (tupled_args : Std.Usize) :
+  Result ((Slice Std.U8) × (generic_keccak.xof.buf_to_slices.closure
+    PARALLEL_LANES RATE))
+  := do
+  let a ← Array.index_usize c tupled_args
+  let s ← lift (Array.to_slice a)
+  ok (s, c)
+
+/-- [libcrux_sha3::generic_keccak::xof::buf_to_slices::{impl core::ops::function::FnOnce<(usize,), &'_1 [u8]> for libcrux_sha3::generic_keccak::xof::buf_to_slices::{closure}<'_0, '_1, '_2, PARALLEL_LANES, RATE>}::call_once]:
+    Source: 'src/generic_keccak/xof.rs', lines 104:25-104:46 -/
+def
+  generic_keccak.xof.buf_to_slices.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeShared1SliceU8.call_once
+  {PARALLEL_LANES : Std.Usize} {RATE : Std.Usize}
+  (c : generic_keccak.xof.buf_to_slices.closure PARALLEL_LANES RATE)
+  (i : Std.Usize) :
+  Result (Slice Std.U8)
+  := do
+  let (s, _) ←
+    generic_keccak.xof.buf_to_slices.closure.Insts.CoreOpsFunctionFnMutTupleUsizeShared1SliceU8.call_mut
+      c i
+  ok s
+
+/-- Trait implementation: [libcrux_sha3::generic_keccak::xof::buf_to_slices::{impl core::ops::function::FnOnce<(usize,), &'_1 [u8]> for libcrux_sha3::generic_keccak::xof::buf_to_slices::{closure}<'_0, '_1, '_2, PARALLEL_LANES, RATE>}]
+    Source: 'src/generic_keccak/xof.rs', lines 104:25-104:46 -/
+@[reducible]
+def
+  generic_keccak.xof.buf_to_slices.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeShared1SliceU8
+  (PARALLEL_LANES : Std.Usize) (RATE : Std.Usize) : core.ops.function.FnOnce
+  (generic_keccak.xof.buf_to_slices.closure PARALLEL_LANES RATE) Std.Usize
+  (Slice Std.U8) := {
+  call_once :=
+    generic_keccak.xof.buf_to_slices.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeShared1SliceU8.call_once
+}
+
+/-- Trait implementation: [libcrux_sha3::generic_keccak::xof::buf_to_slices::{impl core::ops::function::FnMut<(usize,), &'_1 [u8]> for libcrux_sha3::generic_keccak::xof::buf_to_slices::{closure}<'_0, '_1, '_2, PARALLEL_LANES, RATE>}]
+    Source: 'src/generic_keccak/xof.rs', lines 104:25-104:46 -/
+@[reducible]
+def
+  generic_keccak.xof.buf_to_slices.closure.Insts.CoreOpsFunctionFnMutTupleUsizeShared1SliceU8
+  (PARALLEL_LANES : Std.Usize) (RATE : Std.Usize) : core.ops.function.FnMut
+  (generic_keccak.xof.buf_to_slices.closure PARALLEL_LANES RATE) Std.Usize
+  (Slice Std.U8) := {
+  FnOnceInst :=
+    generic_keccak.xof.buf_to_slices.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeShared1SliceU8
+    PARALLEL_LANES RATE
+  call_mut :=
+    generic_keccak.xof.buf_to_slices.closure.Insts.CoreOpsFunctionFnMutTupleUsizeShared1SliceU8.call_mut
+}
+
+/-- [libcrux_sha3::generic_keccak::xof::buf_to_slices]:
+    Source: 'src/generic_keccak/xof.rs', lines 101:0-105:1 -/
+def generic_keccak.xof.buf_to_slices
+  {PARALLEL_LANES : Std.Usize} {RATE : Std.Usize}
+  (buf : Array (Array Std.U8 RATE) PARALLEL_LANES) :
+  Result (Array (Slice Std.U8) PARALLEL_LANES)
+  := do
+  core.array.from_fn PARALLEL_LANES
+    (generic_keccak.xof.buf_to_slices.closure.Insts.CoreOpsFunctionFnMutTupleUsizeShared1SliceU8
+    PARALLEL_LANES RATE) buf
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::zero_block]:
+    Source: 'src/generic_keccak/xof.rs', lines 122:4-124:5 -/
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.zero_block
+  {STATE : Type _} (RATE : Std.Usize) (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) :
+  Result (Array Std.U8 RATE)
+  := do
+  ok (Array.repeat RATE 0#u8)
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::new]:
+    Source: 'src/generic_keccak/xof.rs', lines 134:4-143:5 -/
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.new
+  {STATE : Type _} (RATE : Std.Usize) (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) :
+  Result (generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  := do
+  let ks ← generic_keccak.KeccakState.new traitsKeccakItemSTATE1Inst
+  let a ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.zero_block RATE
+      traitsKeccakItemSTATE1Inst
+  let a1 := Array.repeat 1#usize a
+  ok
+    {
+      inner := ks,
+      buf := a1,
+      buf_len := 0#usize,
+      sponge := false,
+      squeeze_buf := a,
+      squeeze_pos := RATE
+    }
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::fill_buffer]:
+    Source: 'src/generic_keccak/xof.rs', lines 180:4-197:5 -/
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.fill_buffer
+  {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize)
+  (self : generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  (inputs : Array (Slice Std.U8) 1#usize) :
+  Result (Std.Usize × (generic_keccak.xof.KeccakXofState STATE 1#usize RATE))
+  := do
+  let s ← Array.index_usize inputs 0#usize
+  let input_len := Slice.len s
+  if self.buf_len != 0#usize
+  then
+    let i ← lift (Std.Usize.wrapping_sub RATE self.buf_len)
+    if input_len >= i
+    then
+      let consumed ← lift (Std.Usize.wrapping_sub RATE self.buf_len)
+      let (a, index_mut_back) ← Array.index_mut_usize self.buf 0#usize
+      let (s1, index_mut_back1) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) a
+          { start := self.buf_len }
+      let s2 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
+          { «end» := consumed }
+      let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
+      let a1 := index_mut_back1 s3
+      let a2 := index_mut_back a1
+      ok (consumed, { self with buf := a2, buf_len := RATE })
+    else ok (0#usize, self)
+  else ok (0#usize, self)
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb_blocks]: loop body 0:
+    Source: 'src/generic_keccak/xof.rs', lines 204:8-208:9 -/
+@[rust_loop_body]
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_blocks_loop.body
+  {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) (traitsAbsorbKeccakStateSTATE11Inst :
+  traits.Absorb (generic_keccak.KeccakState STATE 1#usize) 1#usize)
+  (input : Slice Std.U8) (consumed : Std.Usize)
+  (iter : core.ops.range.Range Std.Usize)
+  (self : generic_keccak.xof.KeccakXofState STATE 1#usize RATE) :
+  Result (ControlFlow ((core.ops.range.Range Std.Usize) ×
+    (generic_keccak.xof.KeccakXofState STATE 1#usize RATE))
+    (generic_keccak.xof.KeccakXofState STATE 1#usize RATE))
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (done self)
+  | some i =>
+    let i1 ← lift (Std.Usize.wrapping_mul i RATE)
+    let start ← lift (Std.Usize.wrapping_add i1 consumed)
+    let ks ←
+      traitsAbsorbKeccakStateSTATE11Inst.load_block RATE self.inner
+        (Array.make 1#usize [ input ]) start
+    let ks1 ←
+      generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
+    ok (cont (iter1, { self with inner := ks1 }))
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb_blocks]: loop 0:
+    Source: 'src/generic_keccak/xof.rs', lines 204:8-208:9 -/
+@[rust_loop]
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_blocks_loop
+  {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) (traitsAbsorbKeccakStateSTATE11Inst :
+  traits.Absorb (generic_keccak.KeccakState STATE 1#usize) 1#usize)
+  (iter : core.ops.range.Range Std.Usize)
+  (self : generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  (input : Slice Std.U8) (consumed : Std.Usize) :
+  Result (generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  := do
+  loop
+    (fun (iter1, self1) =>
+      generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_blocks_loop.body
+      traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst input
+      consumed iter1 self1)
+    (iter, self)
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb_blocks]:
+    Source: 'src/generic_keccak/xof.rs', lines 200:4-209:5 -/
+@[reducible]
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_blocks
+  {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) (traitsAbsorbKeccakStateSTATE11Inst :
+  traits.Absorb (generic_keccak.KeccakState STATE 1#usize) 1#usize)
+  (self : generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  (input : Slice Std.U8) (consumed : Std.Usize) (num_blocks : Std.Usize) :
+  Result (generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  := do
+  generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_blocks_loop
+    traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst
+    { start := 0#usize, «end» := num_blocks } self input consumed
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb_buffer]:
+    Source: 'src/generic_keccak/xof.rs', lines 212:4-227:5 -/
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_buffer
+  {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) (traitsAbsorbKeccakStateSTATE11Inst :
+  traits.Absorb (generic_keccak.KeccakState STATE 1#usize) 1#usize)
+  (self : generic_keccak.xof.KeccakXofState STATE 1#usize RATE) :
+  Result (generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  := do
+  if self.buf_len = RATE
+  then
+    let borrowed ← generic_keccak.xof.buf_to_slices self.buf
+    let ks ←
+      traitsAbsorbKeccakStateSTATE11Inst.load_block RATE self.inner borrowed 0#usize
+    let ks1 ←
+      generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
+    ok { self with inner := ks1, buf_len := 0#usize }
+  else ok self
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb_full]:
+    Source: 'src/generic_keccak/xof.rs', lines 237:4-265:5 -/
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_full
+  {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) (traitsAbsorbKeccakStateSTATE11Inst :
+  traits.Absorb (generic_keccak.KeccakState STATE 1#usize) 1#usize)
+  (self : generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  (inputs : Array (Slice Std.U8) 1#usize) :
+  Result (Std.Usize × (generic_keccak.xof.KeccakXofState STATE 1#usize RATE))
+  := do
+  let (consumed, self1) ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.fill_buffer
+      traitsKeccakItemSTATE1Inst self inputs
+  let self2 ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_buffer
+      traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst self1
+  let s ← Array.index_usize inputs 0#usize
+  let i := Slice.len s
+  let input_to_consume ← lift (Std.Usize.wrapping_sub i consumed)
+  let num_blocks ← input_to_consume / RATE
+  let remainder ← input_to_consume % RATE
+  let self3 ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_blocks
+      traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst self2 s
+      consumed num_blocks
+  ok (remainder, self3)
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb]:
+    Source: 'src/generic_keccak/xof.rs', lines 281:4-306:5 -/
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb
+  {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) (traitsAbsorbKeccakStateSTATE11Inst :
+  traits.Absorb (generic_keccak.KeccakState STATE 1#usize) 1#usize)
+  (self : generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  (inputs : Array (Slice Std.U8) 1#usize) :
+  Result (generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  := do
+  let (remainder, self1) ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_full
+      traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst self inputs
+  if remainder > 0#usize
+  then
+    let s ← Array.index_usize inputs 0#usize
+    let input_len := Slice.len s
+    let (a, index_mut_back) ← Array.index_mut_usize self1.buf 0#usize
+    let i ← lift (Std.Usize.wrapping_add self1.buf_len remainder)
+    let (s1, index_mut_back1) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) a
+        { start := self1.buf_len, «end» := i }
+    let i1 ← lift (Std.Usize.wrapping_sub input_len remainder)
+    let s2 ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) s { start := i1, «end» := input_len }
+    let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
+    let i2 ← lift (Std.Usize.wrapping_add self1.buf_len remainder)
+    let a1 := index_mut_back1 s3
+    let a2 := index_mut_back a1
+    ok { self1 with buf := a2, buf_len := i2 }
+  else ok self1
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb_final]:
+    Source: 'src/generic_keccak/xof.rs', lines 317:4-328:5 -/
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_final
+  {STATE : Type _} {RATE : Std.Usize} (DELIMITER : Std.U8)
+  (traitsKeccakItemSTATE1Inst : traits.KeccakItem STATE 1#usize)
+  (traitsAbsorbKeccakStateSTATE11Inst : traits.Absorb
+  (generic_keccak.KeccakState STATE 1#usize) 1#usize)
+  (self : generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  (inputs : Array (Slice Std.U8) 1#usize) :
+  Result (generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  := do
+  let self1 ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb
+      traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst self inputs
+  let borrowed ← generic_keccak.xof.buf_to_slices self1.buf
+  let ks ←
+    traitsAbsorbKeccakStateSTATE11Inst.load_last RATE DELIMITER self1.inner borrowed
+      0#usize self1.buf_len
+  let ks1 ←
+    generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
+  ok { self1 with inner := ks1 }
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::squeeze]: loop body 0:
+    Source: 'src/generic_keccak/xof.rs', lines 410:12-422:13 -/
+@[rust_loop_body]
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze_loop.body
+  {STATE : Type _} (RATE : Std.Usize) (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) (traitsSqueezeKeccakStateSTATE1STATEInst :
+  traits.Squeeze (generic_keccak.KeccakState STATE 1#usize) STATE)
+  (out_offset : Std.Usize) (iter : core.ops.range.Range Std.Usize)
+  (ks : generic_keccak.KeccakState STATE 1#usize) (out : Slice Std.U8) :
+  Result (ControlFlow ((core.ops.range.Range Std.Usize) ×
+    (generic_keccak.KeccakState STATE 1#usize) × (Slice Std.U8))
+    ((generic_keccak.KeccakState STATE 1#usize) × (Slice Std.U8)))
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (done (ks, out))
+  | some i =>
+    let ks1 ←
+      generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
+    let i1 ← lift (Std.Usize.wrapping_mul i RATE)
+    let i2 ← lift (Std.Usize.wrapping_add out_offset i1)
+    let out1 ←
+      traitsSqueezeKeccakStateSTATE1STATEInst.squeeze RATE ks1 out i2 RATE
+    ok (cont (iter1, ks1, out1))
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::squeeze]: loop 0:
+    Source: 'src/generic_keccak/xof.rs', lines 410:12-422:13 -/
+@[rust_loop]
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze_loop
+  {STATE : Type _} (RATE : Std.Usize) (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) (traitsSqueezeKeccakStateSTATE1STATEInst :
+  traits.Squeeze (generic_keccak.KeccakState STATE 1#usize) STATE)
+  (iter : core.ops.range.Range Std.Usize)
+  (ks : generic_keccak.KeccakState STATE 1#usize) (out : Slice Std.U8)
+  (out_offset : Std.Usize) :
+  Result ((generic_keccak.KeccakState STATE 1#usize) × (Slice Std.U8))
+  := do
+  loop
+    (fun (iter1, ks1, out1) =>
+      generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze_loop.body RATE
+      traitsKeccakItemSTATE1Inst traitsSqueezeKeccakStateSTATE1STATEInst
+      out_offset iter1 ks1 out1)
+    (iter, ks, out)
+
+/-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::squeeze]:
+    Source: 'src/generic_keccak/xof.rs', lines 347:4-436:5 -/
+def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze
+  {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
+  traits.KeccakItem STATE 1#usize) (traitsSqueezeKeccakStateSTATE1STATEInst :
+  traits.Squeeze (generic_keccak.KeccakState STATE 1#usize) STATE)
+  (self : generic_keccak.xof.KeccakXofState STATE 1#usize RATE)
+  (out : Slice Std.U8) :
+  Result ((generic_keccak.xof.KeccakXofState STATE 1#usize RATE) × (Slice
+    Std.U8))
+  := do
+  let out_len := Slice.len out
+  if out_len = 0#usize
+  then ok (self, out)
+  else
+    let (i, out1, out_offset) ←
+      if self.squeeze_pos < RATE
+      then
+        do
+        let avail ← lift (Std.Usize.wrapping_sub RATE self.squeeze_pos)
+        let take ← if avail < out_len
+                     then ok avail
+                     else ok out_len
+        let (s, index_mut_back) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
+            { «end» := take }
+        let i1 ← lift (Std.Usize.wrapping_add self.squeeze_pos take)
+        let s1 ←
+          core.array.Array.index (core.ops.index.IndexSlice
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8))
+            self.squeeze_buf { start := self.squeeze_pos, «end» := i1 }
+        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+        let i2 ← lift (Std.Usize.wrapping_add self.squeeze_pos take)
+        let out2 := index_mut_back s2
+        ok (i2, out2, take)
+      else ok (self.squeeze_pos, out, 0#usize)
+    if out_offset = out_len
+    then ok ({ self with squeeze_pos := i }, out1)
+    else
+      let ks ←
+        if self.sponge
+        then
+          generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst
+            self.inner
+        else ok self.inner
+      let remaining ← lift (Std.Usize.wrapping_sub out_len out_offset)
+      let blocks ← remaining / RATE
+      let i1 ← lift (Std.Usize.wrapping_mul blocks RATE)
+      let last_full ← lift (Std.Usize.wrapping_add out_offset i1)
+      if blocks = 0#usize
+      then
+        let (s, to_slice_mut_back) ←
+          lift (Array.to_slice_mut self.squeeze_buf)
+        let s1 ←
+          traitsSqueezeKeccakStateSTATE1STATEInst.squeeze RATE ks s 0#usize
+            RATE
+        let (s2, index_mut_back) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
+            { start := out_offset, «end» := out_len }
+        let a := to_slice_mut_back s1
+        let s3 ←
+          core.array.Array.index (core.ops.index.IndexSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) a
+            { «end» := remaining }
+        let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s2 s3
+        let out2 := index_mut_back s4
+        ok
+          ({
+             self
+               with
+               inner := ks,
+               sponge := true,
+               squeeze_buf := a,
+               squeeze_pos := remaining
+           }, out2)
+      else
+        let out2 ←
+          traitsSqueezeKeccakStateSTATE1STATEInst.squeeze RATE ks out1
+            out_offset RATE
+        let (ks1, out3) ←
+          generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze_loop RATE
+            traitsKeccakItemSTATE1Inst traitsSqueezeKeccakStateSTATE1STATEInst
+            { start := 1#usize, «end» := blocks } ks out2 out_offset
+        let trailing ← lift (Std.Usize.wrapping_sub out_len last_full)
+        if trailing > 0#usize
+        then
+          let ks2 ←
+            generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst
+              ks1
+          let (s, to_slice_mut_back) ←
+            lift (Array.to_slice_mut self.squeeze_buf)
+          let s1 ←
+            traitsSqueezeKeccakStateSTATE1STATEInst.squeeze RATE ks2 s 0#usize
+              RATE
+          let (s2, index_mut_back) ←
+            core.slice.index.Slice.index_mut
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out3
+              { start := last_full, «end» := out_len }
+          let a := to_slice_mut_back s1
+          let s3 ←
+            core.array.Array.index (core.ops.index.IndexSlice
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) a
+              { «end» := trailing }
+          let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s2 s3
+          let out4 := index_mut_back s4
+          ok
+            ({
+               self
+                 with
+                 inner := ks2,
+                 sponge := true,
+                 squeeze_buf := a,
+                 squeeze_pos := trailing
+             }, out4)
+        else
+          ok ({ self with inner := ks1, sponge := true, squeeze_pos := i },
+            out3)
+
+/-- Trait implementation: [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::private::Sealed for libcrux_sha3::portable::incremental::Shake256Xof}]
+    Source: 'src/portable/incremental.rs', lines 31:0-31:39 -/
+@[reducible]
+def
+  portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalPrivateSealed
+  : portable.incremental.private.Sealed portable.incremental.Shake256Xof := {
+}
+
+/-- Trait implementation: [libcrux_sha3::simd::portable::{impl libcrux_sha3::traits::Squeeze<u64> for libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}]
+    Source: 'src/simd/portable.rs', lines 208:0-218:1 -/
+@[reducible]
+def generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64 :
+  traits.Squeeze (generic_keccak.KeccakState Std.U64 1#usize) Std.U64 := {
+  KeccakItemT1Inst := U64.Insts.Libcrux_sha3TraitsKeccakItem1
+  squeeze := fun (RATE : Std.Usize) =>
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+    RATE
+}
+
+/-- [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::Xof<136usize> for libcrux_sha3::portable::incremental::Shake256Xof}::squeeze]:
+    Source: 'src/portable/incremental.rs', lines 202:4-204:5
+    Visibility: public -/
+def
+  portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.squeeze
+  (self : portable.incremental.Shake256Xof) (out : Slice Std.U8) :
+  Result (portable.incremental.Shake256Xof × (Slice Std.U8))
+  := do
+  let (kxs, out1) ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1
+      generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64
+      self.state out
+  ok ({ state := kxs }, out1)
+
+/-- [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::Xof<136usize> for libcrux_sha3::portable::incremental::Shake256Xof}::absorb_final]:
+    Source: 'src/portable/incremental.rs', lines 190:4-192:5
+    Visibility: public -/
+def
+  portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb_final
+  (self : portable.incremental.Shake256Xof) (input : Slice Std.U8) :
+  Result portable.incremental.Shake256Xof
+  := do
+  let kxs ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_final 31#u8
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1
+      generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1 
+      self.state (Array.make 1#usize [ input ])
+  ok { state := kxs }
+
+/-- [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::Xof<136usize> for libcrux_sha3::portable::incremental::Shake256Xof}::absorb]:
+    Source: 'src/portable/incremental.rs', lines 183:4-185:5
+    Visibility: public -/
+def
+  portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb
+  (self : portable.incremental.Shake256Xof) (input : Slice Std.U8) :
+  Result portable.incremental.Shake256Xof
+  := do
+  let kxs ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1
+      generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1 
+      self.state (Array.make 1#usize [ input ])
+  ok { state := kxs }
+
+/-- [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::Xof<136usize> for libcrux_sha3::portable::incremental::Shake256Xof}::new]:
+    Source: 'src/portable/incremental.rs', lines 174:4-178:5
+    Visibility: public -/
+def
+  portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.new
+  : Result portable.incremental.Shake256Xof := do
+  let kxs ←
+    generic_keccak.xof.KeccakXofStateSTATE1RATE.new 136#usize
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1
+  ok { state := kxs }
+
+/-- Trait implementation: [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::Xof<136usize> for libcrux_sha3::portable::incremental::Shake256Xof}]
+    Source: 'src/portable/incremental.rs', lines 171:0-205:1 -/
+@[reducible]
+def
+  portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136
+  : portable.incremental.Xof portable.incremental.Shake256Xof 136#usize := {
+  privateSealedInst :=
+    portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalPrivateSealed
+  new :=
+    portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.new
+  absorb :=
+    portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb
+  absorb_final :=
+    portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb_final
+  squeeze :=
+    portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.squeeze
+}
 
 /-- [libcrux_sha3::portable::sha224]:
     Source: 'src/portable.rs', lines 25:0-27:1

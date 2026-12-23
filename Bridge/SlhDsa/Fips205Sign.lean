@@ -11,8 +11,7 @@ For each of the six SHAKE parameter sets of FIPS 205, the crate's key generation
 related to byte strings by the crate's own `into_bytes`. Randomness enters in two ways: as explicit
 seeds, and as the bytes that a generator returns (`Fills`, `Randomizer`), for any generator.
 
-As for verification, the crate's calls to RustCrypto's `sha3` crate are modelled as VCVio's
-SHAKE256 (`Translated/Fips205/FunsExternal.lean`).
+As for verification, the crate's SHAKE256 is `libcrux-sha3`'s, translated and proved.
 -/
 
 @[expose] public section
@@ -132,7 +131,7 @@ theorem private_key_shake_128s (sk : Array Std.U8 64#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_shake_128s {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_shake_128s {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 16#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -159,7 +158,7 @@ theorem keygen_shake_128s (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHAKE_128s (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -189,7 +188,7 @@ theorem keygen_shake_128s (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_shake_128s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng rngInst key rng m
@@ -201,7 +200,7 @@ theorem sign_shake_128s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_shake_128s rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd trivial
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng]
 
@@ -209,7 +208,7 @@ theorem sign_shake_128s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_shake_128s (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng rngInst key
@@ -357,7 +356,7 @@ theorem private_key_shake_128f (sk : Array Std.U8 64#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_shake_128f {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_shake_128f {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 16#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -384,7 +383,7 @@ theorem keygen_shake_128f (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHAKE_128f (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -414,7 +413,7 @@ theorem keygen_shake_128f (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_shake_128f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng rngInst key rng m
@@ -426,7 +425,7 @@ theorem sign_shake_128f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_shake_128f rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd trivial
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng]
 
@@ -434,7 +433,7 @@ theorem sign_shake_128f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_shake_128f (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng rngInst key
@@ -582,7 +581,7 @@ theorem private_key_shake_192s (sk : Array Std.U8 96#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_shake_192s {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_shake_192s {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 24#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -609,7 +608,7 @@ theorem keygen_shake_192s (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHAKE_192s (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -639,7 +638,7 @@ theorem keygen_shake_192s (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_shake_192s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng rngInst key rng m
@@ -651,7 +650,7 @@ theorem sign_shake_192s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_shake_192s rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd trivial
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng]
 
@@ -659,7 +658,7 @@ theorem sign_shake_192s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_shake_192s (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng rngInst key
@@ -807,7 +806,7 @@ theorem private_key_shake_192f (sk : Array Std.U8 96#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_shake_192f {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_shake_192f {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 24#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -834,7 +833,7 @@ theorem keygen_shake_192f (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHAKE_192f (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -864,7 +863,7 @@ theorem keygen_shake_192f (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_shake_192f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng rngInst key rng m
@@ -876,7 +875,7 @@ theorem sign_shake_192f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_shake_192f rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd trivial
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng]
 
@@ -884,7 +883,7 @@ theorem sign_shake_192f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_shake_192f (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng rngInst key
@@ -1032,7 +1031,7 @@ theorem private_key_shake_256s (sk : Array Std.U8 128#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_shake_256s {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_shake_256s {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 32#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -1059,7 +1058,7 @@ theorem keygen_shake_256s (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHAKE_256s (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -1089,7 +1088,7 @@ theorem keygen_shake_256s (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_shake_256s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng rngInst key rng m
@@ -1101,7 +1100,7 @@ theorem sign_shake_256s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_shake_256s rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd trivial
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng]
 
@@ -1109,7 +1108,7 @@ theorem sign_shake_256s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_shake_256s (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng rngInst key
@@ -1257,7 +1256,7 @@ theorem private_key_shake_256f (sk : Array Std.U8 128#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_shake_256f {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_shake_256f {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 32#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -1284,7 +1283,7 @@ theorem keygen_shake_256f (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHAKE_256f (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -1314,7 +1313,7 @@ theorem keygen_shake_256f (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_shake_256f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng rngInst key rng m
@@ -1326,7 +1325,7 @@ theorem sign_shake_256f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_shake_256f rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd trivial
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng]
 
@@ -1334,7 +1333,7 @@ theorem sign_shake_256f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_shake_256f (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng rngInst key

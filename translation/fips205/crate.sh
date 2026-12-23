@@ -6,7 +6,7 @@ CRATE_SHA256="4a5a5dcc490a93ad15deabf0534af8b2b6e9d20e01e8066f6fcba4da7e316100"
 # The source is a branch of a fork: version 0.5.0 with the changes that Aeneas needs, and a
 # Cargo.lock. The script checks that the branch starts from the published source.
 CRATE_REPOSITORY="https://github.com/swva-technologies/fips205"
-CRATE_COMMIT="171a5bf1a536793b74294400f4d8b70a8e4fce8c"
+CRATE_COMMIT="65846f4585f1043c35553ce474354ceba929b343"
 CRATE_BASE="9199add82e2b647c908e416c4c7ece2c92112ae2"
 
 LEAN_MODULE="Fips205"
@@ -42,12 +42,3 @@ for fips205_set in "${fips205_sets[@]}"; do
     "{impl crate::traits::SerDes for $fips205_module::PrivateKey}::try_from_bytes"
   )
 done
-
-# The only calls into RustCrypto's `sha3` and `sha2`, whose traits Aeneas cannot translate.
-# Translated/Fips205/FunsExternal.lean says what they compute.
-OPAQUE=(
-  "crate::hashers::shake::shake256"
-  "crate::hashers::sha2_cat_1::sha2_256"
-  "crate::hashers::sha2_cat_3_5::sha2_256"
-  "crate::hashers::sha2_cat_3_5::sha2_512"
-)

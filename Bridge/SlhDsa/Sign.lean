@@ -89,7 +89,8 @@ theorem signInternal_eq (msg : List UInt8) (sk : SecretKeyCore prims.core) (addr
 
 /-- **`slh_sign_internal` is FIPS 205's Algorithm 19.** -/
 theorem slh_sign_internal_eq (Q : RefinesSecret R) (S : Sizes vp.params A D H HP K LEN M N)
-    (m : Slice (Slice Std.U8)) (sk : SecretKeyCore prims.core) (addrnd : prims.Y) :
+    (m : Slice (Slice Std.U8)) (sk : SecretKeyCore prims.core) (addrnd : prims.Y)
+    (hmsg : R.msgOk (messageBytes m).length) :
     slh.slh_sign_internal A D H HP inst hs m (encodeSk Q sk) (R.node addrnd) =
       ok (.Ok (encodeSig R.node S.a_val S.d_val S.hp_val S.k_val S.len_val
         (GeneralScheme.signInternal vp prims (messageBytes m) sk addrnd))) := by
@@ -98,7 +99,7 @@ theorem slh_sign_internal_eq (Q : RefinesSecret R) (S : Sizes vp.params A D H HP
   have hhp := S.hp_le
   rw [signInternal_eq]
   set r := prims.PRFmsg sk.skPrf addrnd (messageBytes m) with hr
-  obtain ⟨dg, hdg, hhash⟩ := R.h_msg_eq r sk.pkSeed sk.pkRoot m
+  obtain ⟨dg, hdg, hhash⟩ := R.h_msg_eq r sk.pkSeed sk.pkRoot m hmsg
   set digest := prims.Hmsg r sk.pkSeed sk.pkRoot (messageBytes m) with hdigest
   obtain ⟨md, tb, lb, t, l, hmdl, hmd, hmdi, htbi, hlbi, ht, htree, hl, hleaf⟩ :=
     digest_parts_eq S dg digest hdg
@@ -128,7 +129,7 @@ theorem slh_sign_internal_eq (Q : RefinesSecret R) (S : Sizes vp.params A D H HP
         Array.repeat HP (Array.repeat N 0#u8)⟩) := from_fn_const _ _ _ fun _ => rfl
   simp only [slh.slh_sign_internal, try_from_usize S.d_val (show vp.params.d < 2 ^ 32 by omega),
     try_from_usize S.h_val (show vp.params.h < 2 ^ 32 by omega), bind_ok, core.result.Result.unwrap,
-    default_adrs_eq, lift, encodeSk, Q.prf_msg_eq, ← hr, hfn₁, hfn₂, hhash]
+    default_adrs_eq, lift, encodeSk, Q.prf_msg_eq _ _ _ hmsg, ← hr, hfn₁, hfn₂, hhash]
   simp only [bind_ok, S.digestBytes_eq, S.usz_h_div_d, S.treeIdxBytes_eq, S.leafIdxBytes_eq,
     usz_add, hmdi, htbi, hlbi, S.u32_h_div_d, S.u32_h_sub_hp, S.u32_treeIdxBytes_eq,
     S.u32_leafIdxBytes_eq, S.tree_mask_eq, S.leaf_mask_eq, ht, hl, htree, hleaf,

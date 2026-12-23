@@ -228,6 +228,105 @@ theorem core_shl_u64 (x : U64) (s : U32) :
   change (core.num.U64.wrapping_shl x s).bv.toNat = (Std.U64.wrapping_shl x s).bv.toNat
   rw [core.num.U64.wrapping_shl_bv_eq, Std.U64.wrapping_shl_bv_eq]
 
+/-- The last one or two blocks that `sha256_update_last` compresses: the bytes `d` left after
+the full blocks, `0x80`, zeros, and the length `tot` in bits as a big-endian 64-bit word. -/
+def lastTail256 (d : List UInt8) (tot : ℕ) : List UInt8 :=
+  d ++ 0x80 :: List.replicate (padZeros256 d.length) 0 ++ (u64be (tot.toUInt64 * 8)).data.toList
+
+/-- `sha256_update_last` pads the first `rem` bytes of `b` with the length `tot` and compresses
+the one or two blocks. The rest of `b` is not read, and `rem` may be a whole block. -/
+theorem update_last_gen (tot rem : ℕ) (htot : tot < 2 ^ 61) (hrem : rem ≤ 64) (d : List UInt8)
+    (hd : d.length = rem) (b : Slice U8) (hbl : rem ≤ b.val.length)
+    (hbd : (b.val.take rem).map toUInt8 = d) (st : Array UInt32) :
+    hacl.sha256_update_last (u64 tot) (u32 rem) b (encR (initRound st)) =
+      ok (encR (initRound (absorb256 st (lastTail256 d tot)
+        ((lastTail256 d tot).length / 64)))) := by
+  have hbt : (b.val.take rem).length = rem := by simp; omega
+  simp only [hacl.sha256_update_last, lift, show (8#u32 : U32) = u32 8 from rfl,
+    show (1#u32 : U32) = u32 1 from rfl, show (64#u32 : U32) = u32 64 from rfl,
+    show (3#u32 : U32) = u32 3 from rfl, core_add_u32, bind_ok]
+  obtain ⟨B, hB, hif⟩ : ∃ B, B = (if rem + 9 ≤ 64 then 1 else 2) ∧
+      (if u32 (rem + 8 + 1) ≤ u32 64 then ok (u32 1) else ok 2#u32 : Result U32) =
+        ok (u32 B) := by
+    refine ⟨_, rfl, ?_⟩
+    have hc : (u32 (rem + 8 + 1) ≤ u32 64) ↔ rem + 9 ≤ 64 := by
+      change (u32 _).val ≤ (u32 64).val ↔ _
+      rw [u32_val (by omega), u32_val (by omega)]
+    by_cases h : rem + 9 ≤ 64
+    · simp [hc.mpr h, h]
+    · simp [show ¬ (u32 (rem + 8 + 1) ≤ u32 64) from fun h' => h (hc.mp h'), h]; rfl
+  have hB12 : B = 1 ∨ B = 2 := by rw [hB]; split <;> simp
+  rw [hif]
+  have hshl : core.num.U64.wrapping_shl (u64 tot) (u32 3) = u64 (tot * 8) := by
+    rw [core_shl_u64]; exact u64_shl _ (by omega)
+  have hsub : core.num.U32.wrapping_sub (u32 (B * 64)) (u32 8) = u32 (B * 64 - 8) :=
+    u32_sub (by omega)
+  have hr32 : rem < 2 ^ 32 := by omega
+  simp only [bind_ok, Array.to_slice_mut, core_mul_u32, hshl, hsub,
+    cast_u32 hr32, cast_u32 (show B * 64 - 8 < 2 ^ 32 by omega),
+    show (8#usize : Usize) = usz 8 from eq_usz rfl, usz_add, uncurry]
+  rw [store64_be_eq _ (by simp [Array.to_slice])]
+  rw [array_index_mut_range _ _ _ (by simp [usz_val hr32]) (by simp [usz_val hr32]; omega)]
+  rw [index_range _ _ _ (by simp [usz_val hr32]) (by simp [usz_val hr32]; omega)]
+  simp only [bind_ok, uncurry]
+  rw [copy_from_slice_eq _ _ _ (by simp [List.slice, Array.repeat_val, usz_val hr32]; omega)]
+  simp only [bind_ok]
+  rw [Bridge.Refine.update_eq _ _ _ (by simp [usz_val hr32]; omega)]
+  have hsl : b.val.slice 0 rem = (b.val.take rem).slice 0 rem := by simp [List.slice]
+  simp only [bind_ok, Array.from_val, Slice.from_val, Array.repeat_val, usz_val hr32,
+    show (0#usize : Usize).val = 0 from rfl, show (128#usize : Usize).val = 128 from rfl, hsl,
+    setSlice_set_pad (b.val.take rem) 128#u8 0#u8 rem 128 hbt (by omega)]
+  have hB8 : B * 64 - 8 + 8 = B * 64 := by omega
+  rw [hB8, array_index_mut_range _ _ _ (by simp [usz_val (show B * 64 - 8 < 2 ^ 32 by omega),
+    usz_val (show B * 64 < 2 ^ 32 by omega)])
+    (by simp [usz_val (show B * 64 < 2 ^ 32 by omega)]; omega)]
+  obtain ⟨s6, hs6, he⟩ := array_index_range ((Array.repeat 8#usize 0#u8).from_slice
+    (Slice.from (core.num.U64.to_be_bytes (u64 (tot * 8))).val (by simp; scalar_tac)))
+    0#usize (usz 8) (by simp [usz_val]) (by simp [usz_val])
+  rw [he]
+  simp only [bind_ok, uncurry]
+  have hbe : (core.num.U64.to_be_bytes (u64 (tot * 8))).val.length = 8 := by simp
+  have hs6' : s6.val = (core.num.U64.to_be_bytes (u64 (tot * 8))).val := by
+    rw [hs6]
+    simp [Array.from_slice, hbe, usz_val]
+  have hnB : rem + 9 ≤ B * 64 := by rw [hB]; split <;> omega
+  have hB128 : B * 64 ≤ 128 := by omega
+  rw [copy_from_slice_eq _ _ _ (by simp [List.slice, hs6', usz_val (show B * 64 < 2 ^ 32 by omega),
+    usz_val (show B * 64 - 8 < 2 ^ 32 by omega)]; omega)]
+  simp only [bind_ok, Array.from_val, hs6', usz_val (show B * 64 - 8 < 2 ^ 32 by omega),
+    setSlice_tail (b.val.take rem) _ 128#u8 0#u8 _ B hbt hbe hnB hB128]
+  have hT : (b.val.take rem ++ 128#u8 :: List.replicate (B * 64 - 9 - rem) 0#u8 ++
+      (core.num.U64.to_be_bytes (u64 (tot * 8))).val ++
+        List.replicate (128 - B * 64) 0#u8).map toUInt8 =
+      lastTail256 d tot ++ List.replicate (128 - B * 64) 0 := by
+    have hu : u64 (tot * 8) = ofUInt64 (tot.toUInt64 * 8) := by
+      apply UScalar.eq_of_val_eq
+      rw [u64_val (by omega)]
+      change _ = (tot.toUInt64 * 8).toNat
+      simp
+      omega
+    have hp : B * 64 - 9 - rem = padZeros256 d.length := by
+      rw [hB, padZeros256, hd]; split <;> omega
+    simp only [List.map_append, List.map_cons, List.map_replicate, hbd, hu, to_be_bytes_map, hp,
+      lastTail256]
+    rfl
+  have hTl : (lastTail256 d tot).length = B * 64 := by
+    have hu : (u64be (tot.toUInt64 * 8)).data.toList.length = 8 := by simp [u64be]
+    simp only [lastTail256, List.length_append, List.length_cons, List.length_replicate, hu, hd,
+      padZeros256, hB]
+    split <;> omega
+  exact last_blocks _ _ B hB12 (by rw [hTl]; omega) st (by rw [Array.from_val]; exact hT) hTl
+
+/-- The tail of the model's padded message is the last blocks of what follows the full blocks. -/
+theorem lastTail256_eq (l : List UInt8) :
+    lastTail256 (l.drop (l.length / 64 * 64)) l.length = tail256 l := by
+  have h1 := Nat.div_add_mod l.length 64
+  have hd : (l.drop (l.length / 64 * 64)).length = l.length % 64 := by simp; omega
+  have hp : padZeros256 (l.length % 64) = padZeros256 l.length := by
+    simp only [padZeros256]
+    omega
+  rw [lastTail256, tail256, hd, hp]
+
 /-- `sha256_update_last` pads the rest of the message as the model does and compresses the
 last one or two blocks. -/
 theorem update_last_eq (l : List UInt8) (hl : l.length < 2 ^ 32) (b : Slice U8)
@@ -238,80 +337,10 @@ theorem update_last_eq (l : List UInt8) (hl : l.length < 2 ^ 32) (b : Slice U8)
     rw [← List.length_map (f := toUInt8), hb, List.length_drop]
     have := Nat.div_add_mod l.length 64
     omega
-  simp only [hacl.sha256_update_last, lift, show (8#u32 : U32) = u32 8 from rfl,
-    show (1#u32 : U32) = u32 1 from rfl, show (64#u32 : U32) = u32 64 from rfl,
-    show (3#u32 : U32) = u32 3 from rfl, core_add_u32, bind_ok]
-  have hL := Nat.mod_lt l.length (show 0 < 64 by omega)
-  obtain ⟨B, hB, hif⟩ : ∃ B, B = (if l.length % 64 + 9 ≤ 64 then 1 else 2) ∧
-      (if u32 (l.length % 64 + 8 + 1) ≤ u32 64 then ok (u32 1) else ok 2#u32 : Result U32) =
-        ok (u32 B) := by
-    refine ⟨_, rfl, ?_⟩
-    have hc : (u32 (l.length % 64 + 8 + 1) ≤ u32 64) ↔ l.length % 64 + 9 ≤ 64 := by
-      change (u32 _).val ≤ (u32 64).val ↔ _
-      rw [u32_val (by omega), u32_val (by omega)]
-    by_cases h : l.length % 64 + 9 ≤ 64
-    · simp [hc.mpr h, h]
-    · simp [show ¬ (u32 (l.length % 64 + 8 + 1) ≤ u32 64) from fun h' => h (hc.mp h'), h]; rfl
-  have hB12 : B = 1 ∨ B = 2 := by rw [hB]; split <;> simp
-  rw [hif]
-  have hshl : core.num.U64.wrapping_shl (u64 l.length) (u32 3) = u64 (l.length * 8) := by
-    rw [core_shl_u64]; exact u64_shl _ (by omega)
-  have hsub : core.num.U32.wrapping_sub (u32 (B * 64)) (u32 8) = u32 (B * 64 - 8) :=
-    u32_sub (by omega)
-  simp only [bind_ok, Array.to_slice_mut, core_mul_u32, hshl, hsub,
-    cast_u32 (show l.length % 64 < 2 ^ 32 by omega), cast_u32 (show B * 64 - 8 < 2 ^ 32 by omega),
-    show (8#usize : Usize) = usz 8 from eq_usz rfl, usz_add, uncurry]
-  rw [store64_be_eq _ (by simp [Array.to_slice])]
-  rw [array_index_mut_range _ _ _ (by simp [usz_val (show l.length % 64 < 2 ^ 32 by omega)])
-    (by simp [usz_val (show l.length % 64 < 2 ^ 32 by omega)]; omega)]
-  rw [index_range _ _ _ (by simp [usz_val (show l.length % 64 < 2 ^ 32 by omega)])
-    (by simp [usz_val (show l.length % 64 < 2 ^ 32 by omega), hbl])]
-  simp only [bind_ok, uncurry]
-  rw [copy_from_slice_eq _ _ _ (by simp [List.slice, Array.repeat_val,
-    usz_val (show l.length % 64 < 2 ^ 32 by omega), hbl]; omega)]
-  simp only [bind_ok]
-  rw [Bridge.Refine.update_eq _ _ _
-    (by simp [usz_val (show l.length % 64 < 2 ^ 32 by omega)]; omega)]
-  simp only [bind_ok, Array.from_val, Slice.from_val, Array.repeat_val,
-    usz_val (show l.length % 64 < 2 ^ 32 by omega),
-    show (0#usize : Usize).val = 0 from rfl, show (128#usize : Usize).val = 128 from rfl,
-    setSlice_set_pad b.val 128#u8 0#u8 (l.length % 64) 128 hbl (by omega)]
-  have hB8 : B * 64 - 8 + 8 = B * 64 := by omega
-  rw [hB8, array_index_mut_range _ _ _ (by simp [usz_val (show B * 64 - 8 < 2 ^ 32 by omega),
-    usz_val (show B * 64 < 2 ^ 32 by omega)])
-    (by simp [usz_val (show B * 64 < 2 ^ 32 by omega)]; omega)]
-  obtain ⟨s6, hs6, he⟩ := array_index_range ((Array.repeat 8#usize 0#u8).from_slice
-    (Slice.from (core.num.U64.to_be_bytes (u64 (l.length * 8))).val (by simp; scalar_tac)))
-    0#usize (usz 8) (by simp [usz_val]) (by simp [usz_val])
-  rw [he]
-  simp only [bind_ok, uncurry]
-  have hbe : (core.num.U64.to_be_bytes (u64 (l.length * 8))).val.length = 8 := by simp
-  have hs6' : s6.val = (core.num.U64.to_be_bytes (u64 (l.length * 8))).val := by
-    rw [hs6]
-    simp [Array.from_slice, hbe, usz_val]
-  have hnB : l.length % 64 + 9 ≤ B * 64 := by rw [hB]; split <;> omega
-  have hB128 : B * 64 ≤ 128 := by omega
-  rw [copy_from_slice_eq _ _ _ (by simp [List.slice, hs6', usz_val (show B * 64 < 2 ^ 32 by omega),
-    usz_val (show B * 64 - 8 < 2 ^ 32 by omega)]; omega)]
-  simp only [bind_ok, Array.from_val, hs6', usz_val (show B * 64 - 8 < 2 ^ 32 by omega),
-    setSlice_tail b.val _ 128#u8 0#u8 _ B hbl hbe hnB hB128]
-  have hT : (b.val ++ 128#u8 :: List.replicate (B * 64 - 9 - l.length % 64) 0#u8 ++
-      (core.num.U64.to_be_bytes (u64 (l.length * 8))).val ++
-        List.replicate (128 - B * 64) 0#u8).map toUInt8 =
-      tail256 l ++ List.replicate (128 - B * 64) 0 := by
-    have hu : u64 (l.length * 8) = ofUInt64 (l.length.toUInt64 * 8) := by
-      apply UScalar.eq_of_val_eq
-      rw [u64_val (by omega)]
-      change _ = (l.length.toUInt64 * 8).toNat
-      simp
-      omega
-    have hp : B * 64 - 9 - l.length % 64 = padZeros256 l.length := by
-      rw [hB, padZeros256]; split <;> omega
-    simp only [List.map_append, List.map_cons, List.map_replicate, hb, hu, to_be_bytes_map, hp,
-      tail256]
-    rfl
-  have hTl : (tail256 l).length = B * 64 := by rw [length_tail256, hB]; split <;> rfl
-  exact last_blocks _ _ B hB12 (by rw [hTl]; omega) st (by rw [Array.from_val]; exact hT) hTl
+  rw [update_last_gen l.length (l.length % 64) (by omega) (by omega)
+    (l.drop (l.length / 64 * 64)) (by simp; have := Nat.div_add_mod l.length 64; omega) b
+    (by omega)
+    (by rw [← hbl, List.take_length, hb]), lastTail256_eq]
 
 /-- Rust's `u32::to_be_bytes` is the model's `u32be`. -/
 theorem to_be_bytes32_map (x : UInt32) :

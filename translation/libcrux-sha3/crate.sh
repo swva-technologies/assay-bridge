@@ -10,7 +10,7 @@ LEAN_NAMESPACE="libcrux_sha3"
 # Default features: no SIMD. The functions below never dispatch to another backend.
 CARGO_FEATURES=()
 
-# The one-shot portable hash functions, and everything they call.
+# The one-shot portable hash functions and the incremental API, and everything they call.
 START_FROM=(
   "crate::portable::sha224"
   "crate::portable::sha256"
@@ -18,4 +18,25 @@ START_FROM=(
   "crate::portable::sha512"
   "crate::portable::shake128"
   "crate::portable::shake256"
+  "crate::portable::incremental"
 )
+
+# Of the incremental API, only SHAKE256's Xof impl: its other items are not needed.
+incremental="crate::portable::incremental"
+EXCLUDE=(
+  "$incremental::cshake"
+  "$incremental::CShake"
+  "$incremental::CShakeIncremental"
+  "$incremental::Shake128Xof"
+  "{impl $incremental::CShake<_> for _}"
+  "{impl $incremental::private::CShakeInv for _}"
+  "{impl $incremental::private::Sealed for $incremental::CShakeIncremental<_>}"
+  "{impl $incremental::Xof<_> for $incremental::CShakeIncremental<_>}"
+  "{impl $incremental::private::Sealed for $incremental::Shake128Xof}"
+  "{impl $incremental::Xof<_> for $incremental::Shake128Xof}"
+)
+for incremental_function in shake128_init shake128_absorb_final shake128_squeeze_first_three_blocks \
+  shake128_squeeze_first_five_blocks shake128_squeeze_next_block shake256_init \
+  shake256_absorb_final shake256_squeeze_first_block shake256_squeeze_next_block; do
+  EXCLUDE+=("$incremental::$incremental_function")
+done

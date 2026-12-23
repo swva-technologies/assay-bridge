@@ -7,10 +7,6 @@ of a headline declaration updates this table and `scripts/HeadlineStatements.lea
 
 - **Proved**: no hypotheses beyond the theorem's explicit arguments and type-class context.
 - **Proved under assumption**: carries a named hypothesis. Every citation names it.
-- **Proved for modelled SHAKE256**: no hypotheses, but the crate's call into RustCrypto's `sha3` is
-  defined as VCVio's SHAKE256 in `Translated/Fips205/FunsExternal.lean`. Every citation says so.
-- **Proved for modelled SHA-256 and SHA-512**: the same, for the crate's calls into RustCrypto's
-  `sha2`, defined as VCVio's SHA-256 and SHA-512 in the same file.
 - **Tested**: executable code checked by `lake exe translation_tests` or `acvp_tests`; not a theorem.
 
 A proved theorem here is about the Lean translation of a crate. What it relies on besides Lean is
@@ -24,6 +20,7 @@ in [`PLAN.md` § 8](PLAN.md#8-trusted-base-and-assumptions).
 | `portable::sha224`, `sha256`, `sha384`, `sha512` | `Bridge.Keccak.sha224_eq`, `sha256_eq`, `sha384_eq`, `sha512_eq` (`Bridge/Keccak/Hash.lean`): on every message, and a digest buffer of 28, 32, 48 or 64 bytes, the call returns and the digest is `VCVio.Algorithms.Keccak.sha3Digest224`, `sha3Digest256`, `sha3Digest384` or `sha3Digest512` of the message | Proved |
 | `portable::shake128`, `shake256` | `Bridge.Keccak.shake128_eq`, `shake256_eq` (`Bridge/Keccak/Hash.lean`): on every message and output buffer, the call returns and fills the buffer with that many bytes of `VCVio.Algorithms.Keccak.shake128` or `shake256` | Proved |
 | `generic_keccak::portable::keccak1` | `Bridge.Keccak.keccak1_eq`: the sponge for any rate of 8 to 200 bytes that is a multiple of 8, and any padding byte | Proved |
+| `portable::incremental::Shake256Xof`: `new`, `absorb`, `absorb_final`, `squeeze` | `Bridge.Keccak.shake256Xof_new_eq`, `shake256Xof_absorb_eq`, `shake256Xof_finish_eq` (`Bridge/Keccak/Xof.lean`): `new` has absorbed nothing, each `absorb` appends the bytes of its slice, and `absorb_final` with no bytes followed by one `squeeze` fills the buffer with VCVio's SHAKE256 of everything absorbed. The general forms `xof_absorb_eq`, `xof_absorb_final_eq` and `xof_squeeze_eq` hold for every rate | Proved |
 
 "Every message" means every slice, so at most `usize::MAX` bytes. The theorems hold for 32-bit and
 64-bit `usize`. The caller's old buffer contents do not affect the result.
@@ -37,15 +34,23 @@ The changes write HACL\*'s unrolled loops as loops (`translation/libcrux-sha2/so
 | `sha256` | `Bridge.Sha2.sha256_eq` (`Bridge/Sha2/Sha256.lean`): on every message of fewer than `2^32` bytes, the call returns a digest whose bytes are `VCVio.Algorithms.Sha2.sha256` of the message | Proved |
 | `sha512` | `Bridge.Sha2.sha512_eq` (`Bridge/Sha2/Sha512.lean`): the same with `VCVio.Algorithms.Sha2.sha512` | Proved |
 | `hacl::sha256_update`, `sha512_update` (the compression functions) | `Bridge.Sha2.update_eq`, `update_eq64` (`Bridge/Sha2/Compress256.lean`, `Compress512.lean`): one block, VCVio's compression function | Proved |
+| `impl_hacl::Sha256` and `Sha512`: `new`, `update`, `finish` (HACL\*'s streaming API) | `Bridge.Sha2.new256_eq`, `update256_eq`, `finish256_eq` (`Bridge/Sha2/Stream256.lean`) and `new512_eq`, `update512_eq`, `finish512_eq` (`Bridge/Sha2/Stream512.lean`): `new` has absorbed nothing, each `update` with fewer than `2^32` bytes appends them, and `finish` returns VCVio's SHA-256 or SHA-512 of everything absorbed, as long as the total stays below `2^61` bytes | Proved |
 
 The crate stores the message length in 32 bits and panics on a message of `2^32` bytes or more.
+Its streaming `update` takes at most `2^32 - 1` bytes per call, and once the total would pass
+`2^61 - 1` bytes it returns an error code that `impl_hacl` ignores, so the bytes are silently left
+out. The streaming theorems therefore require a total below `2^61` bytes (`2^64 - 1` would do for
+SHA-512; one bound serves both).
 
 ## `fips205` 0.5.0, SHAKE parameter sets
 
-Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...171a5bf1a536793b74294400f4d8b70a8e4fce8c).
+Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...65846f4585f1043c35553ce474354ceba929b343).
 "Each set" is SLH-DSA-SHAKE-128s, 128f, 192s, 192f, 256s and
-256f. The tests run NIST's ACVP vectors for FIPS 205 on the translation, with VCVio's SHAKE256 as
-the hash function.
+256f. The crate hashes through `libcrux-sha3`'s `Shake256Xof`, which is translated and proved with
+it, so no hash function is assumed. The tests run NIST's ACVP vectors for FIPS 205 on the
+translation: most of them with VCVio's hash functions in the crate's hash trait, because executing
+the translated hash code is 30 to 80 times slower, and a sample end to end with the translated hash
+code (`tests/AcvpTests.lean`).
 
 **Random generators.** A theorem about a function that takes a generator holds for every generator.
 Its hypothesis `Bridge.SlhDsa.Fills` says that a call of `try_fill_bytes` succeeds and which bytes it
@@ -58,33 +63,43 @@ VCVio's `Prehash.verify` adds this check; on hash functions that pass it, it is 
 
 | Rust function | Lean statement, or what is tested | Status |
 |---|---|---|
-| `PublicKey::try_from_bytes` and `verify`, for each set | `Bridge.SlhDsa.verify_shake_128s`, `verify_shake_128f`, `verify_shake_192s`, `verify_shake_192f`, `verify_shake_256s`, `verify_shake_256f` (`Bridge/SlhDsa/Fips205.lean`): on every public key, message, signature and context, both calls return, and the verdict is that of VCVio's strict decoders followed by `SLHDSA.External.verifyPure` on `approvedPrimitives` | Proved for modelled SHAKE256 |
-| `slh::slh_verify_internal`, for any const generics within `Bridge.SlhDsa.Sizes` | `Bridge.SlhDsa.slh_verify_internal_eq` (`Bridge/SlhDsa/Verify.lean`): for any hash functions that compute the model's primitives (`Bridge.SlhDsa.Refines`), the call returns the verdict of `SLHDSA.GeneralScheme.verifyInternal` | Proved under assumption: `Refines`, which `Bridge.SlhDsa.shakeRefines` proves for SHAKE and `sha2Cat1Refines`, `sha2Cat35Refines` for SHA-2 |
-| `KG::keygen_from_seed` and `try_keygen_with_rng`, for each set | `Bridge.SlhDsa.keygen_shake_128s` and its five siblings (`Bridge/SlhDsa/Fips205Sign.lean`): on every three seeds, the call returns, and the bytes of both keys are those of `SLHDSA.GeneralScheme.keygenInternal`. `try_keygen_with_rng` returns the same keys if the generator returns those seeds | Proved for modelled SHAKE256 |
-| `PrivateKey::try_sign_with_rng`, for each set | `Bridge.SlhDsa.sign_shake_128s` and siblings: on every private key, message and context, the call returns the signature of `SLHDSA.External.signPureDeterministic`, or of `signPureWithRandomizer` with the bytes that the generator returns. It returns an error exactly if the context is longer than 255 bytes | Proved for modelled SHAKE256 |
-| `PrivateKey::try_hash_sign_with_rng`, for each set | `Bridge.SlhDsa.hash_sign_shake_128s` and siblings: on every digest and hash identifier, the call returns the model's signature, or an error if the context is too long or `Bridge.SlhDsa.preHashAccepts` rejects them. For the digest of a message under one of the model's twelve hash functions, this is `signPrehashWithDescriptorAndRandomizer`, or its deterministic variant (`modelSignDigest_eq`) | Proved for modelled SHAKE256 |
-| `PublicKey::hash_verify`, for each set | `Bridge.SlhDsa.hash_verify_shake_128s` and siblings: the same for the verdict, with `verifyPrehashWithDescriptor` (`modelVerifyDigest_eq`) | Proved for modelled SHAKE256 |
-| `into_bytes` and `try_from_bytes` of both keys, `get_public_key`, for each set | `Bridge.SlhDsa.public_key_shake_128s`, `private_key_shake_128s`, `get_public_key_shake_128s` and siblings: a public key is read back from its bytes; a private key is read exactly if its public root is that of its seeds in the model; the public key is the last `2 n` bytes of the private key | Proved for modelled SHAKE256 |
-| `slh::slh_keygen_internal`, `slh_sign_internal`, for any const generics within `Bridge.SlhDsa.Sizes` | `Bridge.SlhDsa.slh_keygen_internal_eq`, `slh_sign_internal_eq` (`Bridge/SlhDsa/Sign.lean`): for any hash functions that compute the model's primitives, the calls return the results of `SLHDSA.GeneralScheme.keygenInternal` and `signInternal` | Proved under assumption: `Refines` and `RefinesSecret`, which `shakeRefines` and `shakeRefinesSecret` prove for SHAKE, and `sha2Cat1Refines`, `sha2Cat35Refines` and their `RefinesSecret` for SHA-2 |
+| `PublicKey::try_from_bytes` and `verify`, for each set | `Bridge.SlhDsa.verify_shake_128s`, `verify_shake_128f`, `verify_shake_192s`, `verify_shake_192f`, `verify_shake_256s`, `verify_shake_256f` (`Bridge/SlhDsa/Fips205.lean`): on every public key, message, signature and context, both calls return, and the verdict is that of VCVio's strict decoders followed by `SLHDSA.External.verifyPure` on `approvedPrimitives` | Proved |
+| `slh::slh_verify_internal`, for any const generics within `Bridge.SlhDsa.Sizes` | `Bridge.SlhDsa.slh_verify_internal_eq` (`Bridge/SlhDsa/Verify.lean`): for any hash functions that compute the model's primitives (`Bridge.SlhDsa.Refines`), the call returns the verdict of `SLHDSA.GeneralScheme.verifyInternal` on every message whose length satisfies the bound `Refines.msgOk` (every message for SHAKE) | Proved under assumption: `Refines`, which `Bridge.SlhDsa.shakeRefines` proves for SHAKE and `sha2Cat1Refines`, `sha2Cat35Refines` for SHA-2 |
+| `KG::keygen_from_seed` and `try_keygen_with_rng`, for each set | `Bridge.SlhDsa.keygen_shake_128s` and its five siblings (`Bridge/SlhDsa/Fips205Sign.lean`): on every three seeds, the call returns, and the bytes of both keys are those of `SLHDSA.GeneralScheme.keygenInternal`. `try_keygen_with_rng` returns the same keys if the generator returns those seeds | Proved |
+| `PrivateKey::try_sign_with_rng`, for each set | `Bridge.SlhDsa.sign_shake_128s` and siblings: on every private key, message and context, the call returns the signature of `SLHDSA.External.signPureDeterministic`, or of `signPureWithRandomizer` with the bytes that the generator returns. It returns an error exactly if the context is longer than 255 bytes | Proved |
+| `PrivateKey::try_hash_sign_with_rng`, for each set | `Bridge.SlhDsa.hash_sign_shake_128s` and siblings: on every digest and hash identifier, the call returns the model's signature, or an error if the context is too long or `Bridge.SlhDsa.preHashAccepts` rejects them. For the digest of a message under one of the model's twelve hash functions, this is `signPrehashWithDescriptorAndRandomizer`, or its deterministic variant (`modelSignDigest_eq`) | Proved |
+| `PublicKey::hash_verify`, for each set | `Bridge.SlhDsa.hash_verify_shake_128s` and siblings: the same for the verdict, with `verifyPrehashWithDescriptor` (`modelVerifyDigest_eq`) | Proved |
+| `into_bytes` and `try_from_bytes` of both keys, `get_public_key`, for each set | `Bridge.SlhDsa.public_key_shake_128s`, `private_key_shake_128s`, `get_public_key_shake_128s` and siblings: a public key is read back from its bytes; a private key is read exactly if its public root is that of its seeds in the model; the public key is the last `2 n` bytes of the private key | Proved |
+| `slh::slh_keygen_internal`, `slh_sign_internal`, for any const generics within `Bridge.SlhDsa.Sizes` | `Bridge.SlhDsa.slh_keygen_internal_eq`, `slh_sign_internal_eq` (`Bridge/SlhDsa/Sign.lean`): for any hash functions that compute the model's primitives, the calls return the results of `SLHDSA.GeneralScheme.keygenInternal` and `signInternal`, signing on messages within `Refines.msgOk` | Proved under assumption: `Refines` and `RefinesSecret`, which `shakeRefines` and `shakeRefinesSecret` prove for SHAKE, and `sha2Cat1Refines`, `sha2Cat35Refines` and their `RefinesSecret` for SHA-2 |
+| `hashers::shake::shake256` (the call into `libcrux-sha3`) | `Bridge.SlhDsa.shake256_eq` (`Bridge/SlhDsa/Shake.lean`): the output buffer holds VCVio's SHAKE256 of the joined parts | Proved |
 | `slh::slh_keygen_with_rng`, `slh_sign_with_rng`, if the generator fails | `Bridge.SlhDsa.slh_keygen_with_rng_fails`, `slh_sign_with_rng_fails` (`Bridge/SlhDsa/Random.lean`): the call returns an error. Not restated for each set | Proved |
-| The crate's public functions of each set as a signature scheme (`Bridge.SlhDsa.Api.scheme`: `keygen_from_seed` on uniform seeds, hedged `try_sign_with_rng` with a fixed context, `try_from_bytes` and `verify`) | `Bridge.SlhDsa.crateScheme_shake_128s_eq` and siblings (`Bridge/SlhDsa/Fips205Security.lean`): the scheme is VCVio's random-oracle SLH-DSA in the crate's formats (`Bridge.SlhDsa.romWireScheme`) with every query answered by SHAKE256 | Proved for modelled SHAKE256 |
-| The same, unforgeability | `Bridge.SlhDsa.unforgeable_shake_128s` and siblings: the equation above, and VCVio's bound on the strong unforgeability advantage against the random-oracle scheme, for adversaries with at most `qh` oracle and `qs` signing queries. That the bound carries over to SHAKE256 is the random-oracle heuristic, which no theorem proves; `docs/PLAN.md` § 7 says what may be claimed | Proved for modelled SHAKE256 (the equation); the bound is about the random oracle |
-| `slh::slh_keygen_internal`, `slh_sign_internal`, `slh_verify_internal` under a random oracle | `Bridge.SlhDsa.keygen_answeredScheme`, `sign_answeredScheme`, `verify_answeredScheme` (`Bridge/SlhDsa/RandomOracle.lean`): VCVio's `SLHDSA.Security.romScheme` with each query answered by any hash functions that satisfy `Refines` and `RefinesSecret` runs the crate's internal functions with them | Proved under assumption: `Refines`, `RefinesSecret` and VCVio's `hprf` |
+| The crate's public functions of each set as a signature scheme (`Bridge.SlhDsa.Api.scheme`: `keygen_from_seed` on uniform seeds, hedged `try_sign_with_rng` with a fixed context, `try_from_bytes` and `verify`) | `Bridge.SlhDsa.crateScheme_shake_128s_eq` and siblings (`Bridge/SlhDsa/Fips205Security.lean`): the scheme is VCVio's random-oracle SLH-DSA in the crate's formats (`Bridge.SlhDsa.romWireScheme`) with every query answered by SHAKE256 | Proved |
+| The same, unforgeability | `Bridge.SlhDsa.unforgeable_shake_128s` and siblings: the equation above, and VCVio's bound on the strong unforgeability advantage against the random-oracle scheme, for adversaries with at most `qh` oracle and `qs` signing queries. That the bound carries over to SHAKE256 is the random-oracle heuristic, which no theorem proves; `docs/PLAN.md` § 7 says what may be claimed | Proved (the equation); the bound is about the random oracle |
+| `slh::slh_keygen_internal`, `slh_sign_internal`, `slh_verify_internal` under a random oracle | `Bridge.SlhDsa.keygen_answeredScheme`, `sign_answeredScheme`, `verify_answeredScheme` (`Bridge/SlhDsa/RandomOracle.lean`): VCVio's `SLHDSA.Security.romScheme` with each query answered by any hash functions that satisfy `Refines` and `RefinesSecret` runs the crate's internal functions with them, signing and verifying on messages within `Refines.msgOk` | Proved under assumption: `Refines`, `RefinesSecret` and VCVio's `hprf` |
 
 ## `fips205` 0.5.0, SHA-2 parameter sets
 
 The same version and changes. "Each set" is SLH-DSA-SHA2-128s, 128f, 192s, 192f, 256s and 256f.
 The proofs about byte strings, keys and the public functions hold for any family of hash functions
-on byte strings (`Bridge.SlhDsa.ByteHashes`), so they are shared with the SHAKE sets. The tests run
-NIST's ACVP vectors with VCVio's SHA-256 and SHA-512 as the hash functions.
+on byte strings (`Bridge.SlhDsa.ByteHashes`), so they are shared with the SHAKE sets. The crate
+hashes through `libcrux-sha2`'s streaming `Sha256` and `Sha512`, translated and proved with it.
+
+**Message bound.** Because that code drops input past `2^61 - 1` bytes, the theorems about signing
+and verification take a message of fewer than `2^59 - 257` bytes, which leaves room for the
+context, its two header bytes and what `H_msg` and `PRF_msg` hash besides the message. Inside the
+proofs the bound is `Bridge.SlhDsa.Refines.msgOk`, which is `True` for SHAKE. The theorems about
+key generation, keys and the pre-hash variants have no bound, since their inputs are short.
+
+The tests run NIST's ACVP vectors on the translation, in the same two ways as for SHAKE.
 
 | Rust function | Lean statement | Status |
 |---|---|---|
-| `PublicKey::try_from_bytes` and `verify`, for each set | `Bridge.SlhDsa.verify_sha2_128s` and its five siblings (`Bridge/SlhDsa/Fips205Sha2.lean`): as for SHAKE | Proved for modelled SHA-256 and SHA-512 |
-| `KG::keygen_from_seed`, `try_keygen_with_rng`, `PrivateKey::try_sign_with_rng`, `try_hash_sign_with_rng`, `PublicKey::hash_verify`, `into_bytes`, `try_from_bytes`, `get_public_key`, for each set | `Bridge.SlhDsa.keygen_sha2_128s`, `sign_sha2_128s`, `hash_sign_sha2_128s`, `hash_verify_sha2_128s`, `public_key_sha2_128s`, `private_key_sha2_128s`, `get_public_key_sha2_128s` and their siblings (`Bridge/SlhDsa/Fips205Sha2Sign.lean`): as for SHAKE | Proved for modelled SHA-256 and SHA-512 |
-| `hashers::sha2_cat_1` and `hashers::sha2_cat_3_5`: `f`, `h`, `t_l`, `prf`, `prf_msg`, `h_msg` | `Bridge.SlhDsa.sha2Cat1Refines`, `sha2Cat35Refines`, `sha2Cat1RefinesSecret`, `sha2Cat35RefinesSecret` (`Bridge/SlhDsa/Sha2.lean`): on the addresses of the model's domain, the functions compute `sha2Primitives`. Categories 3 and 5 need `T_l` on lists of more than one node, which holds for every set | Proved for modelled SHA-256 and SHA-512 |
-| `hashers::sha2_cat_1::hmac_sha_256`, `sha2_cat_3_5::hmac_sha_512` | `Bridge.SlhDsa.sha2_cat_1_hmac_sha_256_eq`, `sha2_cat_3_5_hmac_sha_512_eq`: for a key of at most one block, VCVio's `hmacSha256` and `hmacSha512` | Proved for modelled SHA-256 and SHA-512 |
-| `hashers::sha2_cat_1::mgf1`, `sha2_cat_3_5::mgf1` | `Bridge.SlhDsa.sha2_cat_1_mgf1_eq`, `sha2_cat_3_5_mgf1_eq`: for an output of fewer than `2^31` bytes, the first bytes of VCVio's `mgf1` and `mgf1Sha512` | Proved for modelled SHA-256 and SHA-512 |
+| `PublicKey::try_from_bytes` and `verify`, for each set | `Bridge.SlhDsa.verify_sha2_128s` and its five siblings (`Bridge/SlhDsa/Fips205Sha2.lean`): as for SHAKE, on messages of fewer than `2^59 - 257` bytes | Proved |
+| `KG::keygen_from_seed`, `try_keygen_with_rng`, `PrivateKey::try_sign_with_rng`, `try_hash_sign_with_rng`, `PublicKey::hash_verify`, `into_bytes`, `try_from_bytes`, `get_public_key`, for each set | `Bridge.SlhDsa.keygen_sha2_128s`, `sign_sha2_128s`, `hash_sign_sha2_128s`, `hash_verify_sha2_128s`, `public_key_sha2_128s`, `private_key_sha2_128s`, `get_public_key_sha2_128s` and their siblings (`Bridge/SlhDsa/Fips205Sha2Sign.lean`): as for SHAKE; signing takes a message of fewer than `2^59 - 257` bytes | Proved |
+| `hashers::sha2_cat_1` and `hashers::sha2_cat_3_5`: `f`, `h`, `t_l`, `prf`, `prf_msg`, `h_msg` | `Bridge.SlhDsa.sha2Cat1Refines`, `sha2Cat35Refines`, `sha2Cat1RefinesSecret`, `sha2Cat35RefinesSecret` (`Bridge/SlhDsa/Sha2.lean`): on the addresses of the model's domain, the functions compute `sha2Primitives`. Categories 3 and 5 need `T_l` on lists of more than one node, which holds for every set. `h_msg` and `prf_msg` are covered on messages of fewer than `2^59` bytes (`msgOk`) | Proved |
+| `hashers::sha2_cat_1::hmac_sha_256`, `sha2_cat_3_5::hmac_sha_512` | `Bridge.SlhDsa.sha2_cat_1_hmac_sha_256_eq`, `sha2_cat_3_5_hmac_sha_512_eq`: for a key of at most one block and fewer than `2^60` bytes of input, VCVio's `hmacSha256` and `hmacSha512` | Proved |
+| `hashers::sha2_cat_1::mgf1`, `sha2_cat_3_5::mgf1` | `Bridge.SlhDsa.sha2_cat_1_mgf1_eq`, `sha2_cat_3_5_mgf1_eq`: for an output of fewer than `2^31` bytes and a seed of fewer than `2^60`, the first bytes of VCVio's `mgf1` and `mgf1Sha512` | Proved |
+| `hashers::sha2_cat_1::sha2_256`, `sha2_cat_3_5::sha2_256`, `sha2_512` (the calls into `libcrux-sha2`) | `Bridge.SlhDsa.sha2_cat_1_sha2_256_eq`, `sha2_cat_3_5_sha2_256_eq`, `sha2_cat_3_5_sha2_512_eq` (`Bridge/SlhDsa/Sha2Stream.lean`): on fewer than `2^61` bytes in all, the output buffer holds the first bytes of VCVio's SHA-256 or SHA-512 of the joined parts | Proved |
 
 There is no security corollary for these sets: VCVio's unforgeability bound is for SHAKE only.
 

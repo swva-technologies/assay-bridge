@@ -16,6 +16,7 @@ START_FROM=(
   "crate::impl_hacl::sha256"
   "crate::impl_hacl::sha384"
   "crate::impl_hacl::sha512"
+  "crate::impl_hacl"
 )
 
 # Translate the helpers of HACL*'s runtime crate that the code calls, instead of writing them by

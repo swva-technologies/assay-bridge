@@ -29,7 +29,7 @@ structure RefinesSecret {T : Type} {K LEN M N : Std.Usize} {inst : hashers.Hashe
     inst.prf hs (R.seed s).to_slice (skSeed sk).to_slice (encodeAdrs a) =
       ok (R.node (prims.PRF s sk a))
   /-- `PRF_msg`. -/
-  prf_msg_eq : ∀ sk r m,
+  prf_msg_eq : ∀ sk r m, R.msgOk (messageBytes m).length →
     inst.prf_msg hs (skPrf sk).to_slice (R.node r).to_slice m =
       ok (R.node (prims.PRFmsg sk r (messageBytes m)))
 
@@ -87,6 +87,6 @@ def shakeRefinesSecret {T : Type} {K LEN M N : Std.Usize} {inst : hashers.Hasher
   skSeed := encodeBytes hn
   skPrf := encodeBytes hn
   prf_eq s sk a _ := (hprf _ _ _).trans (shake_prf_eq hn s sk a)
-  prf_msg_eq sk r m := (hprfm _ _ _).trans (shake_prf_msg_eq hn sk r m)
+  prf_msg_eq sk r m _ := (hprfm _ _ _).trans (shake_prf_msg_eq hn sk r m)
 
 end Bridge.SlhDsa

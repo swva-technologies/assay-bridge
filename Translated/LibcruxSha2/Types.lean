@@ -20,6 +20,37 @@ set_option maxRecDepth 2048
 
 namespace libcrux_sha2
 
+/-- [libcrux_hacl_rs::streaming_types::error_code]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-hacl-rs-0.0.8/src/streaming_types.rs', lines 26:0-26:19
+    Name pattern: [libcrux_hacl_rs::streaming_types::error_code]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_hacl_rs::streaming_types::error_code"]
+inductive libcrux_hacl_rs.streaming_types.error_code where
+| Success : libcrux_hacl_rs.streaming_types.error_code
+| InvalidAlgorithm : libcrux_hacl_rs.streaming_types.error_code
+| InvalidLength : libcrux_hacl_rs.streaming_types.error_code
+| MaximumLengthExceeded : libcrux_hacl_rs.streaming_types.error_code
+
+/-- [libcrux_hacl_rs::streaming_types::state_32]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-hacl-rs-0.0.8/src/streaming_types.rs', lines 34:0-34:19
+    Name pattern: [libcrux_hacl_rs::streaming_types::state_32]
+    Visibility: public -/
+@[rust_type "libcrux_hacl_rs::streaming_types::state_32"]
+structure libcrux_hacl_rs.streaming_types.state_32 where
+  block_state : Array Std.U32 8#usize
+  buf : Array Std.U8 64#usize
+  total_len : Std.U64
+
+/-- [libcrux_hacl_rs::streaming_types::state_64]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-hacl-rs-0.0.8/src/streaming_types.rs', lines 41:0-41:19
+    Name pattern: [libcrux_hacl_rs::streaming_types::state_64]
+    Visibility: public -/
+@[rust_type "libcrux_hacl_rs::streaming_types::state_64"]
+structure libcrux_hacl_rs.streaming_types.state_64 where
+  block_state : Array Std.U64 8#usize
+  buf : Array Std.U8 128#usize
+  total_len : Std.U64
+
 /-- Trait declaration: [libcrux_secrets::zeroization::Zeroize]
     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-secrets-0.0.9/src/zeroization.rs', lines 46:0-46:17
     Name pattern: [libcrux_secrets::zeroization::Zeroize]
@@ -27,5 +58,50 @@ namespace libcrux_sha2
 @[rust_trait "libcrux_secrets::zeroization::Zeroize"]
 structure libcrux_secrets.zeroization.Zeroize (Self : Type _) where
   zeroize : Self → Result Self
+
+/-- Trait declaration: [libcrux_traits::Digest]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-traits-0.0.11/src/lib.rs', lines 9:0-9:39
+    Name pattern: [libcrux_traits::Digest]
+    Visibility: public -/
+@[rust_trait "libcrux_traits::Digest"]
+structure libcrux_traits.Digest (Self : Type _) (HASH_LEN : Std.Usize) where
+  hash : Slice Std.U8 → Slice Std.U8 → Result (Slice Std.U8)
+  update : Self → Slice Std.U8 → Result Self
+  finish : Self → Array Std.U8 HASH_LEN → Result (Array Std.U8 HASH_LEN)
+  reset : Self → Result Self
+
+/-- [libcrux_sha2::impl_hacl::Algorithm]
+    Source: 'src/impl_hacl.rs', lines 6:0-11:1
+    Visibility: public -/
+@[discriminant isize]
+inductive impl_hacl.Algorithm where
+| Sha224 : impl_hacl.Algorithm
+| Sha256 : impl_hacl.Algorithm
+| Sha384 : impl_hacl.Algorithm
+| Sha512 : impl_hacl.Algorithm
+
+/-- [libcrux_sha2::impl_hacl::Sha256]
+    Source: 'src/impl_hacl.rs', lines 84:8-86:9; this code is generated from a macro invocation at: 'src/impl_hacl.rs', lines 157:0-167:1
+    Visibility: public -/
+structure impl_hacl.Sha256 where
+  state : libcrux_hacl_rs.streaming_types.state_32
+
+/-- [libcrux_sha2::impl_hacl::Sha224]
+    Source: 'src/impl_hacl.rs', lines 84:8-86:9; this code is generated from a macro invocation at: 'src/impl_hacl.rs', lines 168:0-178:1
+    Visibility: public -/
+structure impl_hacl.Sha224 where
+  state : libcrux_hacl_rs.streaming_types.state_32
+
+/-- [libcrux_sha2::impl_hacl::Sha512]
+    Source: 'src/impl_hacl.rs', lines 84:8-86:9; this code is generated from a macro invocation at: 'src/impl_hacl.rs', lines 180:0-190:1
+    Visibility: public -/
+structure impl_hacl.Sha512 where
+  state : libcrux_hacl_rs.streaming_types.state_64
+
+/-- [libcrux_sha2::impl_hacl::Sha384]
+    Source: 'src/impl_hacl.rs', lines 84:8-86:9; this code is generated from a macro invocation at: 'src/impl_hacl.rs', lines 191:0-201:1
+    Visibility: public -/
+structure impl_hacl.Sha384 where
+  state : libcrux_hacl_rs.streaming_types.state_64
 
 end libcrux_sha2

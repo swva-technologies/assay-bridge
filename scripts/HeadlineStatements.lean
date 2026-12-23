@@ -9,10 +9,10 @@ weakening one of those also breaks this file. If a pull request changes what a h
 claims, this file stops compiling, and the edit to it is where reviewers see the change of claim.
 Run with `lake env lean scripts/HeadlineStatements.lean` (CI does).
 
-In the status vocabulary of `docs/API_SURFACE.md`, the theorems about `libcrux-sha3` and
-`libcrux-sha2` are **Proved**, those about the SHAKE sets of `fips205` are **Proved for modelled
-SHAKE256** and those about its SHA-2 sets **Proved for modelled SHA-256 and SHA-512**. The only hypotheses say
-what is given: the bytes that a random generator returns, and which message a digest is of.
+In the status vocabulary of `docs/API_SURFACE.md`, every theorem here is **Proved**: `fips205`
+hashes with the translated `libcrux` code, so no hash function is modelled. The only hypotheses say
+what is given: the bytes that a random generator returns, which message a digest is of, and for the
+SHA-2 sets of `fips205` a message shorter than `2 ^ 59 - 257` bytes.
 The unforgeability statements at the end are about the random-oracle scheme: that the bound
 carries over to SHAKE256 is the random-oracle heuristic, which they name and do not prove.
 -/
@@ -113,8 +113,9 @@ theorem slhVerify_eq : slhVerify = Bridge.SlhDsa.modelVerify := by
     exact (h _ _ h₁ h₂).symm
 
 -- `fips205` 0.5.0 with our changes: on every public key, message, signature and context, parsing
--- the key and verifying return, and the verdict is that of VCVio's SLH-DSA model. The crate's calls
--- to the `sha3` crate are modelled as VCVio's SHAKE256. One statement per SHAKE parameter set.
+-- the key and verifying return, and the verdict is that of VCVio's SLH-DSA model. The crate hashes
+-- through `libcrux-sha3`'s incremental SHAKE256, translated and proved too. One statement per
+-- SHAKE parameter set.
 example (pk : Array U8 32#usize) (message : Slice U8) (signature : Array U8 7856#usize)
     (context : Slice U8) :
     ∃ key, fips205.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes pk =
@@ -250,7 +251,7 @@ def slhHashVerify (set : SLHDSA.FipsParameterSet) (hash : SLHDSA.Concrete.Prehas
 
 /-- How signing uses its random generator: not at all if the caller asks for the deterministic
 variant, and otherwise one successful call of `try_fill_bytes` that returns the `n` bytes `rnd`. -/
-def Randomizer {G : Type} (inst : fips205.rand_core.CryptoRngCore G) (n : ℕ) (rng : G)
+def Randomizer {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) (n : ℕ) (rng : G)
     (hedged : Bool) (rnd : Option (List UInt8)) (rng' : G) : Prop :=
   match rnd with
   | none => hedged = false ∧ rng' = rng
@@ -401,7 +402,7 @@ example (skSeed skPrf pkSeed : Array U8 32#usize) :
 -- VCVio's signature, or an error exactly where VCVio's model reports one: deterministic, or with
 -- the randomizer that any generator returns.
 example (key : fips205.slh_dsa_shake_128s.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key =
         ok sk ∧
@@ -413,7 +414,7 @@ example (key : fips205.slh_dsa_shake_128s.PrivateKey) (message context : Slice U
   slhSign_eq ▸ Bridge.SlhDsa.sign_shake_128s key message context inst h
 
 example (key : fips205.slh_dsa_shake_128f.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key =
         ok sk ∧
@@ -425,7 +426,7 @@ example (key : fips205.slh_dsa_shake_128f.PrivateKey) (message context : Slice U
   slhSign_eq ▸ Bridge.SlhDsa.sign_shake_128f key message context inst h
 
 example (key : fips205.slh_dsa_shake_192s.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key =
         ok sk ∧
@@ -437,7 +438,7 @@ example (key : fips205.slh_dsa_shake_192s.PrivateKey) (message context : Slice U
   slhSign_eq ▸ Bridge.SlhDsa.sign_shake_192s key message context inst h
 
 example (key : fips205.slh_dsa_shake_192f.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key =
         ok sk ∧
@@ -449,7 +450,7 @@ example (key : fips205.slh_dsa_shake_192f.PrivateKey) (message context : Slice U
   slhSign_eq ▸ Bridge.SlhDsa.sign_shake_192f key message context inst h
 
 example (key : fips205.slh_dsa_shake_256s.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key =
         ok sk ∧
@@ -461,7 +462,7 @@ example (key : fips205.slh_dsa_shake_256s.PrivateKey) (message context : Slice U
   slhSign_eq ▸ Bridge.SlhDsa.sign_shake_256s key message context inst h
 
 example (key : fips205.slh_dsa_shake_256f.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key =
         ok sk ∧
@@ -478,7 +479,7 @@ example (key : fips205.slh_dsa_shake_256f.PrivateKey) (message context : Slice U
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_shake_128s.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
         key = ok sk ∧
@@ -509,7 +510,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 32#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_shake_128f.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
         key = ok sk ∧
@@ -540,7 +541,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 32#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_shake_192s.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
         key = ok sk ∧
@@ -571,7 +572,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 48#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_shake_192f.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
         key = ok sk ∧
@@ -602,7 +603,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 48#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_shake_256s.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
         key = ok sk ∧
@@ -633,7 +634,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 64#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_shake_256f.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_shake_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
         key = ok sk ∧
@@ -661,10 +662,11 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 64#usize) (messag
   let ⟨key, hk, h⟩ := Bridge.SlhDsa.hash_verify_shake_256f pk hash signature context oid
   ⟨key, hk, h.trans (congrArg ok (slhHashVerify_eq _ _ _ _ _ _ hhash hoid))⟩
 
--- `fips205` 0.5.0 with our changes, the six SHA-2 parameter sets: the same statements. The crate's
--- calls to the `sha2` crate are modelled as VCVio's SHA-256 and SHA-512.
+-- `fips205` 0.5.0 with our changes, the six SHA-2 parameter sets: the same statements, on messages
+-- of fewer than `2 ^ 59 - 257` bytes. The crate hashes through `libcrux-sha2`'s streaming SHA-256
+-- and SHA-512, translated and proved too; that code drops input past `2 ^ 61 - 1` bytes in all.
 example (pk : Array U8 32#usize) (message : Slice U8) (signature : Array U8 7856#usize)
-    (context : Slice U8) :
+    (context : Slice U8) (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ key, fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes pk =
         ok (.Ok key) ∧
       fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify key message
@@ -673,10 +675,10 @@ example (pk : Array U8 32#usize) (message : Slice U8) (signature : Array U8 7856
           (message.val.map fun x => UInt8.ofBitVec x.bv)
           (signature.val.map fun x => UInt8.ofBitVec x.bv)
           (context.val.map fun x => UInt8.ofBitVec x.bv)) :=
-  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_128s pk message signature context
+  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_128s pk message signature context hm
 
 example (pk : Array U8 32#usize) (message : Slice U8) (signature : Array U8 17088#usize)
-    (context : Slice U8) :
+    (context : Slice U8) (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ key, fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes pk =
         ok (.Ok key) ∧
       fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify key message
@@ -685,10 +687,10 @@ example (pk : Array U8 32#usize) (message : Slice U8) (signature : Array U8 1708
           (message.val.map fun x => UInt8.ofBitVec x.bv)
           (signature.val.map fun x => UInt8.ofBitVec x.bv)
           (context.val.map fun x => UInt8.ofBitVec x.bv)) :=
-  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_128f pk message signature context
+  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_128f pk message signature context hm
 
 example (pk : Array U8 48#usize) (message : Slice U8) (signature : Array U8 16224#usize)
-    (context : Slice U8) :
+    (context : Slice U8) (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ key, fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes pk =
         ok (.Ok key) ∧
       fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify key message
@@ -697,10 +699,10 @@ example (pk : Array U8 48#usize) (message : Slice U8) (signature : Array U8 1622
           (message.val.map fun x => UInt8.ofBitVec x.bv)
           (signature.val.map fun x => UInt8.ofBitVec x.bv)
           (context.val.map fun x => UInt8.ofBitVec x.bv)) :=
-  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_192s pk message signature context
+  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_192s pk message signature context hm
 
 example (pk : Array U8 48#usize) (message : Slice U8) (signature : Array U8 35664#usize)
-    (context : Slice U8) :
+    (context : Slice U8) (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ key, fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes pk =
         ok (.Ok key) ∧
       fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify key message
@@ -709,10 +711,10 @@ example (pk : Array U8 48#usize) (message : Slice U8) (signature : Array U8 3566
           (message.val.map fun x => UInt8.ofBitVec x.bv)
           (signature.val.map fun x => UInt8.ofBitVec x.bv)
           (context.val.map fun x => UInt8.ofBitVec x.bv)) :=
-  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_192f pk message signature context
+  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_192f pk message signature context hm
 
 example (pk : Array U8 64#usize) (message : Slice U8) (signature : Array U8 29792#usize)
-    (context : Slice U8) :
+    (context : Slice U8) (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ key, fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes pk =
         ok (.Ok key) ∧
       fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify key message
@@ -721,10 +723,10 @@ example (pk : Array U8 64#usize) (message : Slice U8) (signature : Array U8 2979
           (message.val.map fun x => UInt8.ofBitVec x.bv)
           (signature.val.map fun x => UInt8.ofBitVec x.bv)
           (context.val.map fun x => UInt8.ofBitVec x.bv)) :=
-  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_256s pk message signature context
+  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_256s pk message signature context hm
 
 example (pk : Array U8 64#usize) (message : Slice U8) (signature : Array U8 49856#usize)
-    (context : Slice U8) :
+    (context : Slice U8) (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ key, fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes pk =
         ok (.Ok key) ∧
       fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify key message
@@ -733,7 +735,7 @@ example (pk : Array U8 64#usize) (message : Slice U8) (signature : Array U8 4985
           (message.val.map fun x => UInt8.ofBitVec x.bv)
           (signature.val.map fun x => UInt8.ofBitVec x.bv)
           (context.val.map fun x => UInt8.ofBitVec x.bv)) :=
-  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_256f pk message signature context
+  slhVerify_eq ▸ Bridge.SlhDsa.verify_sha2_256f pk message signature context hm
 
 
 -- `fips205` 0.5.0 with our changes: on every three seeds, key generation returns, and the keys have
@@ -814,8 +816,9 @@ example (skSeed skPrf pkSeed : Array U8 32#usize) :
 -- VCVio's signature, or an error exactly where VCVio's model reports one: deterministic, or with
 -- the randomizer that any generator returns.
 example (key : fips205.slh_dsa_sha2_128s.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng') :
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng')
+    (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ sk r, fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key =
         ok sk ∧
       fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
@@ -823,11 +826,12 @@ example (key : fips205.slh_dsa_sha2_128s.PrivateKey) (message context : Slice U8
           ok (r, if context.val.length ≤ 255 then rng' else rng) ∧
       returned r =
         slhSign .SLHDSA_SHA2_128s (bytes sk.val) (bytes message.val) (bytes context.val) rnd :=
-  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_128s key message context inst h
+  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_128s key message context inst h hm
 
 example (key : fips205.slh_dsa_sha2_128f.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng') :
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng')
+    (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ sk r, fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key =
         ok sk ∧
       fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
@@ -835,11 +839,12 @@ example (key : fips205.slh_dsa_sha2_128f.PrivateKey) (message context : Slice U8
           ok (r, if context.val.length ≤ 255 then rng' else rng) ∧
       returned r =
         slhSign .SLHDSA_SHA2_128f (bytes sk.val) (bytes message.val) (bytes context.val) rnd :=
-  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_128f key message context inst h
+  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_128f key message context inst h hm
 
 example (key : fips205.slh_dsa_sha2_192s.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng') :
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng')
+    (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ sk r, fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key =
         ok sk ∧
       fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
@@ -847,11 +852,12 @@ example (key : fips205.slh_dsa_sha2_192s.PrivateKey) (message context : Slice U8
           ok (r, if context.val.length ≤ 255 then rng' else rng) ∧
       returned r =
         slhSign .SLHDSA_SHA2_192s (bytes sk.val) (bytes message.val) (bytes context.val) rnd :=
-  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_192s key message context inst h
+  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_192s key message context inst h hm
 
 example (key : fips205.slh_dsa_sha2_192f.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng') :
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng')
+    (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ sk r, fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key =
         ok sk ∧
       fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
@@ -859,11 +865,12 @@ example (key : fips205.slh_dsa_sha2_192f.PrivateKey) (message context : Slice U8
           ok (r, if context.val.length ≤ 255 then rng' else rng) ∧
       returned r =
         slhSign .SLHDSA_SHA2_192f (bytes sk.val) (bytes message.val) (bytes context.val) rnd :=
-  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_192f key message context inst h
+  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_192f key message context inst h hm
 
 example (key : fips205.slh_dsa_sha2_256s.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng') :
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng')
+    (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ sk r, fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key =
         ok sk ∧
       fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
@@ -871,11 +878,12 @@ example (key : fips205.slh_dsa_sha2_256s.PrivateKey) (message context : Slice U8
           ok (r, if context.val.length ≤ 255 then rng' else rng) ∧
       returned r =
         slhSign .SLHDSA_SHA2_256s (bytes sk.val) (bytes message.val) (bytes context.val) rnd :=
-  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_256s key message context inst h
+  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_256s key message context inst h hm
 
 example (key : fips205.slh_dsa_sha2_256f.PrivateKey) (message context : Slice U8) {G : Type}
-    (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng') :
+    (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng')
+    (hm : message.val.length < 2 ^ 59 - 257) :
     ∃ sk r, fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key =
         ok sk ∧
       fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
@@ -883,7 +891,7 @@ example (key : fips205.slh_dsa_sha2_256f.PrivateKey) (message context : Slice U8
           ok (r, if context.val.length ≤ 255 then rng' else rng) ∧
       returned r =
         slhSign .SLHDSA_SHA2_256f (bytes sk.val) (bytes message.val) (bytes context.val) rnd :=
-  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_256f key message context inst h
+  slhSign_eq ▸ Bridge.SlhDsa.sign_sha2_256f key message context inst h hm
 
 -- `fips205` 0.5.0 with our changes: `hash_sign` and `hash_verify` take the digest of the message
 -- and the identifier of the hash function. For each of the twelve hash functions that VCVio's model
@@ -891,7 +899,7 @@ example (key : fips205.slh_dsa_sha2_256f.PrivateKey) (message context : Slice U8
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_sha2_128s.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
         key = ok sk ∧
@@ -922,7 +930,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 32#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_sha2_128f.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 16 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
         key = ok sk ∧
@@ -953,7 +961,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 32#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_sha2_192s.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
         key = ok sk ∧
@@ -984,7 +992,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 48#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_sha2_192f.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 24 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
         key = ok sk ∧
@@ -1015,7 +1023,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 48#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_sha2_256s.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
         key = ok sk ∧
@@ -1046,7 +1054,7 @@ example (a : SLHDSA.Concrete.Prehash.Algorithm) (pk : Array U8 64#usize) (messag
 example (a : SLHDSA.Concrete.Prehash.Algorithm) (key : fips205.slh_dsa_sha2_256f.PrivateKey)
     (message : List UInt8) (hash context oid : Slice U8)
     (hhash : bytes hash.val = (a.digestRaw message).data.toList) (hoid : bytes oid.val = a.oidDer)
-    {G : Type} (inst : fips205.rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (h : Randomizer inst 32 rng hedged rnd rng') :
     ∃ sk r, fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
         key = ok sk ∧

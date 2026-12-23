@@ -14,8 +14,8 @@ the strong unforgeability of the random-oracle scheme against every adversary th
 `qh` oracle queries and `qs` signing queries (`unforgeable_shake_*`).
 
 The bound holds for the random oracle, not for SHAKE256: that the scheme stays unforgeable when the
-oracle is SHAKE256 is the random-oracle heuristic, which no theorem here proves. As everywhere in
-this library, the crate's calls to RustCrypto's `sha3` crate are modelled as VCVio's SHAKE256.
+oracle is SHAKE256 is the random-oracle heuristic, which no theorem here proves. The crate's
+SHAKE256 is `libcrux-sha3`'s, translated and proved, so no hash function is assumed.
 -/
 
 @[expose] public section

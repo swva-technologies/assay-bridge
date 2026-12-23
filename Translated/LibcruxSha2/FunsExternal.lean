@@ -1,6 +1,7 @@
 module
 
 public import Aeneas
+public import Bridge.Refine.Compile
 public import Translated.LibcruxSha2.Types
 
 /-!
@@ -19,6 +20,9 @@ other crates can define the same Rust functions.
 
 The helpers of `libcrux-hacl-rs` that the code calls (big-endian loads and stores, 128-bit
 integers) are translated with it, not written here.
+
+Importing `Bridge.Refine.Compile` makes the compiled code use its linear-time array functions;
+the definitions are unchanged.
 -/
 
 @[expose] public section
@@ -41,6 +45,11 @@ def core.num.U32.wrapping_div : Std.U32 → Std.U32 → Result Std.U32 :=
 /-- `u32::wrapping_rem`: the remainder; a panic if the divisor is zero. -/
 @[rust_fun "core::num::{u32}::wrapping_rem"]
 def core.num.U32.wrapping_rem : Std.U32 → Std.U32 → Result Std.U32 :=
+  fun x y => x % y
+
+/-- `u64::wrapping_rem`: the remainder; a panic if the divisor is zero. -/
+@[rust_fun "core::num::{u64}::wrapping_rem"]
+def core.num.U64.wrapping_rem : Std.U64 → Std.U64 → Result Std.U64 :=
   fun x y => x % y
 
 /-- `<u8 as Zeroize>::zeroize`: the value becomes `0`. -/

@@ -147,4 +147,100 @@ def rangeIndexMut {T : Type u} (r : Range Usize) (s : Slice T) :
   funext T
   rw [core.slice.index.SliceIndexRangeUsizeSlice, range_index_eq, range_index_mut_eq]
 
+/-! ## Functions that Aeneas compiles with the slow conversion
+
+Each definition below repeats the body of an Aeneas function. Compiled here, after the equations
+above, it builds its result with `sliceFrom` or `arrayFrom`; the equation that follows it is `rfl`
+and makes compiled code call it in place of Aeneas's. -/
+
+/-- `Slice.drop`, compiled with the faster conversion. -/
+def sliceDrop {α : Type u} (s : Slice α) (i : Usize) : Slice α :=
+  .from (s.val.drop i.val) (by scalar_tac)
+
+@[csimp] theorem slice_drop_eq : @Slice.drop = @sliceDrop := rfl
+
+/-- `Slice.setAtNat`, compiled with the faster conversion. -/
+def sliceSetAtNat {α : Type u} (v : Slice α) (i : ℕ) (x : α) : Slice α :=
+  .from (v.val.set i x) (by have := v.property; simp [*])
+
+@[csimp] theorem slice_setAtNat_eq : @Slice.setAtNat = @sliceSetAtNat := rfl
+
+/-- `Slice.set`, compiled with the faster conversion. -/
+def sliceSet {α : Type u} (v : Slice α) (i : Usize) (x : α) : Slice α :=
+  sliceSetAtNat v i.val x
+
+@[csimp] theorem slice_set_eq : @Slice.set = @sliceSet := rfl
+
+/-- `Slice.update`, compiled with the faster conversion. -/
+def sliceUpdate {α : Type u} (v : Slice α) (i : Usize) (x : α) : Result (Slice α) :=
+  match v.val[i.val]? with
+  | none => fail .arrayOutOfBounds
+  | some _ => ok (.from (v.val.set i.val x) (by have := v.property; simp [*]))
+
+@[csimp] theorem slice_update_eq : @Slice.update = @sliceUpdate := rfl
+
+/-- `Array.set`, compiled with the faster conversion. -/
+def arraySet {α : Type u} {n : Usize} (v : Std.Array α n) (i : Usize) (x : α) : Std.Array α n :=
+  .from (v.val.set i.val x) (by have := v.property; simp [*])
+
+@[csimp] theorem array_set_eq : @Std.Array.set = @arraySet := rfl
+
+/-- `Array.update`, compiled with the faster conversion. -/
+def arrayUpdate {α : Type u} {n : Usize} (v : Std.Array α n) (i : Usize) (x : α) :
+    Result (Std.Array α n) :=
+  match v[i]? with
+  | none => fail .arrayOutOfBounds
+  | some _ => ok (.from (v.val.set i.val x) (by have := v.property; simp [*]))
+
+@[csimp] theorem array_update_eq : @Std.Array.update = @arrayUpdate := rfl
+
+/-- `Array.repeat`, compiled with the faster conversion. -/
+def arrayRepeat {α : Type u} (n : Usize) (x : α) : Std.Array α n :=
+  .from (List.replicate n.val x) (by simp_all)
+
+@[csimp] theorem array_repeat_eq : @Std.Array.repeat = @arrayRepeat := rfl
+
+/-- `Array.make`, compiled with the faster conversion. -/
+def arrayMake {α : Type u} (n : Usize) (init : List α) (hl : init.length = n.val) :
+    Std.Array α n :=
+  .from init (by apply hl)
+
+@[csimp] theorem array_make_eq : @Std.Array.make = @arrayMake := rfl
+
+/-- `<[T]>::split_at`, compiled with the faster conversion. -/
+def splitAt {T : Type u} (s : Slice T) (n : Usize) : Result (Slice T × Slice T) :=
+  if h0 : n ≤ s.length then
+    ok (.from (s.val.splitAt n.val).fst (by scalar_tac),
+      .from (s.val.splitAt n.val).snd (by scalar_tac))
+  else fail .panic
+
+@[csimp] theorem split_at_eq : @core.slice.Slice.split_at = @splitAt := rfl
+
+/-- `&s[a..]`, compiled with the faster conversion. -/
+def rangeFromIndex {T : Type u} (r : RangeFrom Usize) (s : Slice T) : Result (Slice T) :=
+  if r.start.val ≤ s.length then ok (sliceDrop s r.start) else fail .undef
+
+@[csimp] theorem range_from_index_eq :
+    @core.slice.index.SliceIndexRangeFromUsizeSlice.index = @rangeFromIndex := rfl
+
+/-- `&mut s[a..]`, compiled with the faster conversion. -/
+def rangeFromIndexMut {T : Type u} (r : RangeFrom Usize) (s : Slice T) :
+    Result (Slice T × (Slice T → Slice T)) :=
+  if r.start ≤ s.length then
+    ok (sliceDrop s r.start, fun s2 => .from (s.val.setSlice! r.start s2) (by simp))
+  else fail .panic
+
+@[csimp] theorem range_from_index_mut_eq :
+    @core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut = @rangeFromIndexMut := rfl
+
+/-- The operations of indexing from a position, with the faster `index` and `index_mut`. -/
+@[reducible] def rangeFromSlice (T : Type u) :
+    core.slice.index.SliceIndex (RangeFrom Usize) (Slice T) (Slice T) :=
+  { core.slice.index.SliceIndexRangeFromUsizeSlice T with
+    index := rangeFromIndex
+    index_mut := rangeFromIndexMut }
+
+@[csimp] theorem range_from_slice_eq :
+    @core.slice.index.SliceIndexRangeFromUsizeSlice = @rangeFromSlice := rfl
+
 end Bridge.Refine

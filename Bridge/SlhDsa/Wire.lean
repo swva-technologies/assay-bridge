@@ -95,6 +95,17 @@ theorem messageBytes_pure (b : Std.U8) (ctx m : Slice Std.U8) :
   simp [messageBytes, Array.to_slice, toBytes]
   rfl
 
+/-- A downward-closed bound on message lengths that holds at `m.val.length + 257` holds for the
+encoded message of `verify` and `sign`, whose context is at most 255 bytes. -/
+theorem msgOk_pure {P : ℕ → Prop} (hmono : ∀ a b, a ≤ b → P b → P a) (b : Std.U8)
+    (ctx m : Slice Std.U8) (hc : ctx.val.length ≤ 255) (hm : P (m.val.length + 257)) :
+    P (messageBytes (Array.make 4#usize [(Array.make 1#usize [0#u8]).to_slice,
+        (Array.make 1#usize [b]).to_slice, ctx, m]).to_slice).length := by
+  refine hmono _ _ ?_ hm
+  rw [messageBytes_pure]
+  simp only [List.length_append, length_toBytes, List.length_cons, List.length_nil]
+  omega
+
 /-- The length byte of the context. -/
 theorem context_length_eq (ctx : Slice Std.U8) (h : ctx.val.length ≤ 255) :
     Array.index_usize (core.num.Usize.to_le_bytes (Slice.len ctx)) 0#usize =
@@ -164,7 +175,7 @@ theorem deserialize_verify_eq (R : Refines inst hs B.prims)
       (esig : types.SlhDsaSig A D HP K LEN N),
       decodeSignature vp B.codec (toBytes sig_bytes.val) = .ok sig ∧
       helpers.SlhDsaSig.deserialize A D HP K LEN N sig_bytes.to_slice = ok esig ∧
-      ∀ mp, slh.slh_verify H inst hs mp esig
+      ∀ mp, R.msgOk (messageBytes mp).length → slh.slh_verify H inst hs mp esig
         ⟨encodeBytes S.n_val pk.pkSeed, encodeBytes S.n_val pk.pkRoot⟩ =
         ok (GeneralScheme.verifyInternal vp B.prims (messageBytes mp) sig
           pk) := by
@@ -185,8 +196,8 @@ theorem deserialize_verify_eq (R : Refines inst hs B.prims)
       types.SlhPublicKey N) = encodePk R pk := by rw [encodePk, hnode, hseed]; rfl
   refine ⟨sig, _, (decodeSignature_eq_ok_iff _ _ _ _).mpr hsig,
     deserialize_eq S.n_val S.a_val S.d_val S.hp_val S.k_val S.len_val R.node _ sig hwire
-      (by rw [hlen]; exact hSL') (by omega) (by omega), fun mp => ?_⟩
-  rw [slh.slh_verify, hpk', slh_verify_internal_eq R S]
+      (by rw [hlen]; exact hSL') (by omega) (by omega), fun mp hm => ?_⟩
+  rw [slh.slh_verify, hpk', slh_verify_internal_eq R S _ _ _ hm]
 
 /-- **`verify` on byte strings is the model's verification**, for any parameters within `Sizes`
 and any family of hash functions on byte strings. -/
@@ -196,7 +207,8 @@ theorem verify_eq (R : Refines inst hs B.prims)
     (hSL' : vp.params.signatureBytes < 2 ^ 32) (pkb : List UInt8)
     (pk : PublicKeyCore B.prims.core)
     (hpk : decodePublicKey B.codec pkb = .ok pk)
-    (m ctx : Slice Std.U8) (sig_bytes : Array Std.U8 SL) :
+    (m ctx : Slice Std.U8) (sig_bytes : Array Std.U8 SL)
+    (hm : R.msgOk (m.val.length + 257)) :
     (if Slice.len ctx > 255#usize then ok false else do
       let s ← lift (Array.to_slice sig_bytes)
       let sig ← helpers.SlhDsaSig.deserialize A D HP K LEN N s
@@ -224,7 +236,8 @@ theorem verify_eq (R : Refines inst hs B.prims)
       External.requireContext_eq_error _ (by simpa using h)]
     rfl
   · rw [ite_eq_right (mt hc.mp h), External.encodePureMessage_eq_ok _ _ (by simpa using h)]
-    simp only [lift, bind_ok, hdes, context_length_eq ctx (by omega), hver, messageBytes_pure]
+    simp only [lift, bind_ok, hdes, context_length_eq ctx (by omega),
+      hver _ (msgOk_pure R.msgOk_mono _ ctx m (by omega) hm), messageBytes_pure]
     simp
 
 end Verify
