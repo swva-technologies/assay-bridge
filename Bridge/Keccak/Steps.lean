@@ -40,25 +40,27 @@ theorem and_not_xor_ofUInt64 (a b c : UInt64) :
   simp [U64.Insts.Libcrux_sha3TraitsKeccakItem1.and_not_xor, simd.portable._vbcaxq_u64,
     lift, ofUInt64_xor, ofUInt64_and, ofUInt64_not, UInt64.and_comm]
 
-/-- The code's rotation by a constant `l`, given as an `i32`, is the model's rotation. -/
-theorem rotate_left_i32 (l r : I32) (hl : (IScalar.hcast .U32 l).val < 64) (x : UInt64) :
+/-- The code's rotation by a constant `l`, given as an `i32`, is the model's rotation. The code
+asserts that the constants for the two shifts add up to 64. -/
+theorem rotate_left_i32 (l r : I32) (hl : (IScalar.hcast .U32 l).val < 64)
+    (hr : l.val + r.val = 64) (x : UInt64) :
     simd.portable.rotate_left l r (ofUInt64 x) =
       ok (ofUInt64 (Keccak.rotl64 x (IScalar.hcast .U32 l).val)) := by
   have h : 64 - UInt64.ofNat (IScalar.hcast .U32 l).val =
       UInt64.ofNat (64 - (IScalar.hcast .U32 l).val) := by
     rw [UInt64.ofNat_sub (by omega)]
     rfl
-  simp only [simd.portable.rotate_left, lift, bind_ok]
+  simp only [simd.portable.rotate_left, i32_add_ok (c := 64#i32) hr, massert_of, lift, bind_ok]
   rw [rotate_left_ofUInt64 _ _ hl, h]
   rfl
 
 /-- The code's XOR followed by a rotation. -/
 theorem xor_and_rotate_ofUInt64 (l r : I32) (hl : (IScalar.hcast .U32 l).val < 64)
-    (x y : UInt64) :
+    (hr : l.val + r.val = 64) (x y : UInt64) :
     U64.Insts.Libcrux_sha3TraitsKeccakItem1.xor_and_rotate l r (ofUInt64 x) (ofUInt64 y) =
       ok (ofUInt64 (Keccak.rotl64 (x ^^^ y) (IScalar.hcast .U32 l).val)) := by
   simp [U64.Insts.Libcrux_sha3TraitsKeccakItem1.xor_and_rotate,
-    simd.portable._vxarq_u64, lift, ofUInt64_xor, rotate_left_i32 l r hl]
+    simd.portable._vxarq_u64, lift, ofUInt64_xor, rotate_left_i32 l r hl hr]
 
 /-- The code's `a ^ rotl(b, 1)`. -/
 theorem rotate_left1_and_xor_ofUInt64 (a b : UInt64) :
@@ -73,7 +75,7 @@ theorem theta_encode (A : Keccak.State) :
       ok (Array.make 5#usize [ofUInt64 (mix0 A), ofUInt64 (mix1 A), ofUInt64 (mix2 A),
         ofUInt64 (mix3 A), ofUInt64 (mix4 A)], encode A) := by
   simp [KeccakState.theta, encode, index_mk, index_make, xor5_ofUInt64,
-    rotate_left1_and_xor_ofUInt64, lift, wrapping_add_mod, mix0, mix1, mix2, mix3, mix4,
+    rotate_left1_and_xor_ofUInt64, usize_add_of_lt, wrapping_add_mod, mix0, mix1, mix2, mix3, mix4,
     parity0, parity1, parity2, parity3, parity4]
 
 /-- ρ of the code adds the five words and rotates. -/
@@ -120,7 +122,8 @@ theorem chi_row (A : Keccak.State) (s : RustState) (i : Usize) (hi : i.val < 5) 
     have r3 : 5 * i.val + (j.val + 2) % 5 < 25 := by omega
     have r4 : j.val + 1 < 4294967296 := by omega
     have r5 : j.val + 2 < 4294967296 := by omega
-    simp [KeccakState.chi_loop0_loop0.body, hnext, hA, lift, index_mk, set_mk, wrapping_add_mod,
+    simp [KeccakState.chi_loop0_loop0.body, hnext, hA, lift, index_mk, set_mk, usize_add_of_lt,
+      wrapping_add_mod,
       U64.Insts.Libcrux_sha3TraitsKeccakItem1.and_not_xor, simd.portable._vbcaxq_u64, chiWrite,
       hl', ho', r1, r2, r3, r4, r5]
   · intro j t hj

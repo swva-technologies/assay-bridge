@@ -148,11 +148,12 @@ theorem ht_loop_eq [DecidableEq prims.Y] (R : Refines inst hs prims)
       simp only [hypertree.ht_verify_loop.body]
       rw [next_u32 hj (by omega)]
       simp only [bind_ok, uncurry_apply_pair, lift, h1,
-        u64_shl _ (show vp.params.hp < 64 by omega), Nat.one_mul,
-        u64_sub (Nat.one_le_two_pow (n := vp.params.hp)),
+        u64_shl_ok _ (show vp.params.hp < 64 by omega), Nat.one_mul,
+        u64_sub_ok (show 2 ^ vp.params.hp < 2 ^ 64 by omega)
+          (Nat.one_le_two_pow (n := vp.params.hp)),
         u64_and_mask _ (show vp.params.hp ≤ 64 by omega), try_from_u64 hleaf,
         core.result.Result.is_err, core.result.Result.unwrap, set_layer_address_eq,
-        u64_shr (show pos.tree.val < 2 ^ 64 by omega) (show vp.params.hp < 64 by omega),
+        u64_shr_ok (show pos.tree.val < 2 ^ 64 by omega) (show vp.params.hp < 64 by omega),
         Bool.false_eq_true, ↓reduceIte,
         cast_u32 (show pos.layer.val + 1 < 2 ^ 32 by omega)]
       rw [hsta]

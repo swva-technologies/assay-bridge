@@ -1,8 +1,8 @@
 # Plan
 
 Status: **approved by Adam, 2026-12-22**. Milestones 0 to 8 are done, 8a removes their hash
-assumptions, and 8b adds SHA-256 with the x86 SHA extensions, proved on a model of the
-instructions; milestones 9 and 10 wait for a public model.
+assumptions, 8b adds SHA-256 with the x86 SHA extensions, proved on a model of the instructions,
+and 8c covers builds with overflow checks; milestones 9 and 10 wait for a public model.
 
 ## Summary
 
@@ -37,8 +37,8 @@ and the same for key generation, from its seeds, and for verification, whose res
 model's verdict on *every* byte string, including malformed ones.
 
 - The equation is in Aeneas's result monad. Equality with `.ok` therefore also says that the
-  function terminates and does not panic or index out of bounds. Integer overflow is separate:
-  see the last paragraph of § 8.
+  function terminates and does not panic, overflow or index out of bounds. A build without
+  overflow checks is a second translation, proved to return the same (§ 8).
 - `InputsFit` holds only machine limits, such as a message length that fits in `usize`. It
   must be satisfiable and as weak as the code allows.
 - Randomness is an explicit argument. The wrapper that draws it from an RNG is covered
@@ -211,9 +211,12 @@ Bridge/                 hand-written Lean
   Refine/               machine words, slices, loops (reusable, no scheme content)
   Keccak/  Sha2/        shared primitives
   SlhDsa/  …            one directory per scheme
+  Unchecked/            the release build returns the same
 Translated/<Crate>/     generated Lean; never edited
-  Types.lean  Funs.lean
+  Types.lean  Funs.lean                   the build with overflow checks and debug assertions
+  Unchecked.lean                          the release build
   TypesExternal.lean  FunsExternal.lean   hand-written models of external types and functions
+  UncheckedExternal.lean                  the same for the release build, where it differs
 translation/
   tools.sh              the pinned translator
   <crate>/              pin, functions to translate, patches, external functions asked for
@@ -222,8 +225,8 @@ tests/                  tests that run the translated code
 ```
 
 `Translated` is a second Lake library. Generated files turn off the style linters they cannot
-satisfy themselves, so nothing is relaxed for `Bridge`. Both are roots of every gate. `TypesExternal.lean` and
-`FunsExternal.lean` are the only hand-written files under `Translated/`, because generated code
+satisfy themselves, so nothing is relaxed for `Bridge`. Both are roots of every gate. `TypesExternal.lean`,
+`FunsExternal.lean` and `UncheckedExternal.lean` are the only hand-written files under `Translated/`, because generated code
 imports them; they are part of the trusted base and are reviewed as such.
 
 ### 4.2 Generating and pinning
@@ -233,7 +236,8 @@ The source is the archive published on crates.io, because that is what users bui
 to start from. The archive contains the `Cargo.lock` that pins its dependencies. The Aeneas and
 Charon binaries are pinned by release and SHA-256 in `translation/tools.sh`, and the Rust nightly
 by the toolchain file inside that release. `scripts/translate.sh` does everything from those
-files, with no manual step, and treats any translator error as fatal.
+files, with no manual step, and treats any translator error as fatal. It translates each crate
+twice, as Cargo's `dev` and `release` profiles compile it (milestone 8c).
 
 For `fips205` the source is a pinned commit of [our fork](https://github.com/swva-technologies/fips205),
 whose branch `aeneas-0.5.0` starts at the commit of the published version. The script checks that
@@ -336,6 +340,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8 | SHA-2 and the six SHA-2 sets | 3,000–6,000 | 6 |
 | 8a | `fips205` on the proved hashes, no hash assumption | 2,500 (done) | 8 |
 | 8b | SHA-NI SHA-256 on x86, with a proved model of the instructions | 700 (done) | 8a |
+| 8c | Builds with overflow checks and debug assertions | 2,500 (done) | 8b |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -408,8 +413,8 @@ squeezing at block boundaries, which is where provencrypt spent much of its proo
   sponge works byte by byte and the code word by word.
 - Block boundaries are cheap once both sides are functions of the byte index: a write to the
   output is `Bridge.Refine.overwrite`, and consecutive writes join into one.
-- The proof covers the length arithmetic. The code uses wrapping operations for its indices, and
-  the proof shows that none of them wraps, for 32-bit and 64-bit `usize`.
+- The proof covers the length arithmetic: no index computation overflows, for 32-bit and 64-bit
+  `usize`. Since milestone 8c the theorems state it.
 - Milestones 2 and 3 took about a seventh and a third of their lowest estimates, so the later
   estimates are probably high too. They are revised after milestone 4, which shows what the
   translated `fips205` looks like.
@@ -683,6 +688,38 @@ named in the trusted base and tested against hardware.
   yet measured; a likely cause is HACL\*'s streaming state, which every short hash sets up and pads.
 - The step is about 700 lines of Lean: 140 for the models, 470 for the proofs, and the tests.
 
+### 8c. Builds with overflow checks
+
+Adam approved this on 2026-12-23. Until then the crates were translated as `cargo build --release`
+compiles them, where integers wrap around, so the theorems said nothing about a build in which an
+overflow panics.
+
+**Exit:** every theorem holds for a build with overflow checks and debug assertions, and still for
+the default release build.
+
+**Done, 2026-12-23.** What it found:
+
+- **No integer operation overflows and no debug assertion fails** in any function that the headline
+  theorems cover, on any input that they allow. No hypothesis had to be added or tightened.
+- `scripts/translate.sh` translates each crate twice. With checks, Aeneas writes `a + b` as an
+  operation that can fail, and `debug_assert!` as `massert`. All proofs of milestones 2 to 8b are now
+  about this translation. That took about 600 changed lines and `Bridge/Refine/Checked.lean`; most
+  of the bounds were in the proofs already.
+- The release build is a second translation, in the namespace `<crate>.unchecked`. For each of the
+  780 functions and trait instances that can differ, a theorem `f.agrees` says that whenever `f`
+  returns with the checks, it returns the same without them. The statements and proofs come from a
+  tactic (`Bridge/Refine/AgreeTactic.lean`) that walks through both versions side by side, and the
+  kernel checks each proof. By hand are the relations for seven traits, six recursive functions,
+  and two functions in which a loop returns one variable more with the assertions than without.
+- So a change to a crate needs one proof, about the build with checks, as before.
+- `libcrux-sha3`'s source patch (fork commit `a1fa403`) removes one more debug assertion, that all lanes
+  absorb inputs of equal length, which is trivial for one lane, and simplifies another. Aeneas could
+  not translate them. A release build is not affected.
+- A build with overflow checks but no debug assertions, which `overflow-checks = true` in a release
+  profile gives, is covered by an argument and not by a theorem: it does the operations of the
+  first build without its assertions, and an assertion that passes has no effect.
+- The step is about 1,900 new lines of Lean, 550 of them the tactic, and 600 changed ones.
+
 ### 9. LMS/HSS
 
 **Starts when** a public Assay model of LMS/HSS exists. Repeat the crate survey first: `hbs-lms` is the only crate found with
@@ -724,6 +761,10 @@ anything about it. This finds wrong external models, wrong options and bad patch
    mismatch means the translation, or our model of the Rust library, is wrong.
 3. **Model against translation** on the same inputs, before the equivalence proof.
 
+The tests run the translation of the build with overflow checks. A theorem says that the release
+build's translation returns the same (milestone 8c), so a vector that passes on the first passes on
+the second.
+
 CI runs a bounded sample on each pull request, and all the vectors once a week
 (`.github/workflows/full-vectors.yml`). A full run is recorded in the pull request that changes a
 translation. Tests stay after the proof: they check the trusted parts, which no theorem covers.
@@ -758,12 +799,13 @@ An end-to-end claim relies on all of the following.
 | The hash as a random oracle | The standard heuristic | Stated in every security corollary |
 | Computational assumptions | They may be false | Named in the model's theorems |
 
-**Overflow.** The crates are translated as `cargo build --release` compiles them. There `+`, `-` and
-`*` on integers wrap around, and so they do in the translation. The theorems therefore cover builds
-without overflow checks, which is Cargo's default for release builds. In a build with overflow
-checks, an operation that wraps panics instead, and a theorem about the result does not exclude
-that. The proofs of milestone 3 show for each index computation that it does not wrap, but no
-headline theorem states it.
+**Overflow.** Each crate is translated as `cargo build` compiles it, with overflow checks and debug
+assertions, and as `cargo build --release` does, without them. The theorems are about the first, so
+they exclude an overflow and a failing assertion, and `Bridge/Unchecked/` proves that the second
+returns the same. A profile that turns on only one of the two kinds of check is not translated. It
+runs a part of the checks of the first build, so it is covered as far as one accepts that a check
+that passes has no effect. The debug assertions that `libcrux-sha3`'s source patch removes
+(its header names them) are covered by that patch's argument only.
 
 ## 9. Gates
 

@@ -148,8 +148,7 @@ theorem write_nodes_eq (hN : N.val = n) (L : List (Array Std.U8 N)) (s : ℕ)
       rw [← List.drop_drop, hs, List.drop_append_of_le_length (by omega),
         List.drop_eq_getElem_cons hi, List.cons_append]
     obtain ⟨b, back, hidx, hcopy, hback⟩ := write_node_eq hN L (s + i) _ _ hdrop hL hSL
-    have hadd : Std.Usize.wrapping_add (usz ((s + i) * n)) N = usz ((s + i) * n + n) := by
-      rw [eq_usz hN, usz_add]
+    have hadd := add_node_ok hN (hL.trans_lt hSL) (s + i) _ _ hdrop
     simp only [helpers.SlhDsaSig.serialize_loop0_loop0.body]
     rw [iter_next x i hi]
     simp only [bind_ok, uncurry_apply_pair, lift, hadd, hidx, hcopy, hback,
@@ -201,16 +200,6 @@ theorem drop_signatureNodes_ht (node : prims.Y ≃ Array Std.U8 N)
     List.drop_left, drop_flatMap _ (p.len + p.hp) (fun t => by simp [xmssNodes]) _ j hjl]
   simp [xmssNodes]
 
-/-- The number of nodes of a signature. -/
-theorem length_signatureNodes (node : prims.Y ≃ Array Std.U8 N)
-    (sig : SignatureCore p prims.core) :
-    (signatureNodes node sig).length = 1 + p.k * (1 + p.a) + p.d * (p.len + p.hp) := by
-  rw [signatureNodes, List.length_cons, List.length_append,
-    length_flatMap (forsTreeNodes node) (1 + p.a) (fun t => by simp [forsTreeNodes]; ring),
-    length_flatMap (xmssNodes node) (p.len + p.hp) (fun t => by simp [xmssNodes]),
-    Vector.length_toList, Vector.length_toList]
-  ring
-
 /-- The first loop of `serialize` writes the FORS signature. -/
 theorem serialize_fors_eq (hN : N.val = n) (hA : A.val = p.a) (hK : K.val = p.k)
     (node : prims.Y ≃ Array Std.U8 N) (sig : SignatureCore p prims.core)
@@ -243,9 +232,7 @@ theorem serialize_fors_eq (hN : N.val = n) (hA : A.val = p.a) (hK : K.val = p.k)
       rw [← List.drop_drop, hdrop, List.drop_one, List.tail_cons]
     have hwr := write_nodes_eq hN _ _ _ _ hdrop' hL hSL
       (encodeNodes node hA (sig.fors[k]).auth).to_slice (by simp)
-    have hadd : Std.Usize.wrapping_add (usz ((1 + k * (1 + p.a)) * n)) N =
-        usz ((1 + k * (1 + p.a)) * n + n) := by
-      rw [eq_usz hN, usz_add]
+    have hadd := add_node_ok hN (hL.trans_lt hSL) (1 + k * (1 + p.a)) _ _ hdrop
     have hsk : Array.index_usize (encodeFors node hK hA sig.fors).private_key_value (usz k) =
         ok (node (sig.fors[k]).sk) := by
       rw [index_eq _ _ d (by omega), hv]
@@ -277,7 +264,8 @@ theorem serialize_ht_eq (hN : N.val = n) (hD : D.val = p.d) (hHP : HP.val = p.hp
     helpers.SlhDsaSig.serialize_loop1 ⟨0#usize, D⟩ (encodeHt node hLEN hHP hD sig.hypertree)
         (written SL (signatureNodes node sig) (1 + p.k * (1 + p.a)))
         (usz ((1 + p.k * (1 + p.a)) * n)) =
-      ok (written SL (signatureNodes node sig) (signatureNodes node sig).length) := by
+      ok (written SL (signatureNodes node sig) (signatureNodes node sig).length,
+        usz ((signatureNodes node sig).length * n)) := by
   have h0 : (0#usize : Std.Usize) = usz 0 := eq_usz rfl
   set d : Array Std.U8 N := Array.repeat N 0#u8
   rw [helpers.SlhDsaSig.serialize_loop1, h0, length_signatureNodes]
@@ -322,13 +310,25 @@ theorem serialize_ht_eq (hN : N.val = n) (hD : D.val = p.d) (hHP : HP.val = p.hp
     simp only [bind_ok, uncurry_apply_pair]
 
 /-- **`serialize` writes the wire format**: the nodes of the signature, in order. -/
-theorem serialize_eq (hN : N.val = n) (hA : A.val = p.a) (hD : D.val = p.d)
-    (hHP : HP.val = p.hp) (hK : K.val = p.k) (hLEN : LEN.val = p.len)
+theorem serialize_eq {H M : Std.Usize} (S : Sizes p A D H HP K LEN M N)
     (node : prims.Y ≃ Array Std.U8 N) (sig : SignatureCore p prims.core)
-    (hL : (signatureNodes node sig).length * n = SL.val) (hSL : SL.val < 2 ^ 32)
-    (hk : p.k < 2 ^ 32) (hd : p.d < 2 ^ 32) :
-    ∃ out, helpers.SlhDsaSig.serialize SL (encodeSig node hA hD hHP hK hLEN sig) = ok out ∧
+    (hL : (signatureNodes node sig).length * p.n = SL.val) (hSL : SL.val < 2 ^ 32) :
+    ∃ out, helpers.SlhDsaSig.serialize SL
+        (encodeSig node S.a_val S.d_val S.hp_val S.k_val S.len_val sig) = ok out ∧
       out.val = (signatureNodes node sig).flatMap (·.val) := by
+  have hN := S.n_val
+  have hk : p.k < 2 ^ 32 := by have := S.k_le; omega
+  have hd : p.d < 2 ^ 32 := by have := S.d_le; omega
+  have hlen : ∀ a : Array Std.U8 SL, Slice.len a.to_slice =
+      usz ((signatureNodes node sig).length * p.n) := by
+    intro a
+    refine eq_usz ?_
+    simp [hL]
+  have hlen' : ∀ a : Array Std.U8 SL, Slice.len a.to_slice =
+      usz ((1 + p.k * (1 + p.a) + p.d * (p.len + p.hp)) * p.n) := by
+    intro a
+    rw [hlen, length_signatureNodes]
+  set n := p.n with hn
   refine ⟨written SL (signatureNodes node sig) (signatureNodes node sig).length, ?_,
     written_all hN _ hL⟩
   obtain ⟨b, back, hidx, hcopy, hback⟩ :=
@@ -336,11 +336,17 @@ theorem serialize_eq (hN : N.val = n) (hA : A.val = p.a) (hD : D.val = p.d)
   have h0 : (0#usize : Std.Usize) = usz (0 * n) := by rw [Nat.zero_mul]; exact eq_usz rfl
   have hNe : N = usz (0 * n + n) := by rw [Nat.zero_mul, Nat.zero_add]; exact eq_usz hN
   rw [← h0, ← hNe, written_zero] at hidx
-  simp only [helpers.SlhDsaSig.serialize, lift, bind_ok]
+  simp only [helpers.SlhDsaSig.serialize]
+  refine (bind_ok _ _).trans ((signature_length_ok S _).trans ?_)
+  rw [massert_of (hlen' _)]
+  simp only [bind_ok, lift]
   rw [hidx]
   simp only [bind_ok, uncurry_apply_pair, encodeSig, hcopy, hback]
-  rw [serialize_fors_eq hN hA hK node sig hL.le hSL hk]
+  rw [serialize_fors_eq hN S.a_val S.k_val node sig hL.le hSL hk]
   simp only [bind_ok, uncurry_apply_pair]
-  exact serialize_ht_eq hN hD hHP hLEN node sig hL.le hSL hd
+  rw [serialize_ht_eq hN S.d_val S.hp_val S.len_val node sig hL.le hSL hd]
+  simp only [bind_ok, uncurry_apply_pair]
+  rw [massert_of (hlen _).symm]
+  exact bind_ok _ _
 
 end Bridge.SlhDsa

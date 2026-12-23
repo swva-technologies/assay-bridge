@@ -118,7 +118,7 @@ structure Sizes (p : Params) (A D H HP K LEN M N : Std.Usize) : Prop where
   /-- Nodes have at most 32 bytes. -/
   n_le : p.n ≤ 32
   /-- The bit buffer of `base_2b` holds a FORS index and seven more bits. -/
-  a_le : p.a ≤ 24
+  a_le : p.a ≤ 15
   /-- There are at most 64 FORS trees. -/
   k_le : p.k ≤ 64
   /-- A layer number fits a byte. -/

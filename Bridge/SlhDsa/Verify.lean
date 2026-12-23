@@ -66,15 +66,23 @@ theorem slh_verify_internal_eq [DecidableEq prims.Y] (R : Refines inst hs prims)
     parts.forsAdrs hdom rfl sig.fors md hmdl
   have hht := ht_verify_eq R S pk.pkSeed pk.pkRoot parts
     (forsPkFromSig prims sig.fors parts.md.toList pk.pkSeed parts.forsAdrs) sig.hypertree
+  have hka := S.k_mul_a_le
+  have hdb : vp.params.digestBytes = (vp.params.k * vp.params.a + 7) / 8 := rfl
+  have htb := S.treeIdxBytes_le
+  have hlb := S.leafIdxBytes_le
+  have hadd₁ := usz_add_ok (a := vp.params.digestBytes) (b := vp.params.treeIdxBytes) (by omega)
+  have hadd₂ := usz_add_ok (a := vp.params.digestBytes + vp.params.treeIdxBytes)
+    (b := vp.params.leafIdxBytes) (by omega)
   have hadr : ((Adrs.zero.setTreeAddress parts.idxTree.val).setTypeAndClear
     .forsTree).setKeyPairAddress parts.idxLeaf.val = parts.forsAdrs := rfl
   rw [hmd] at hfors
   simp only [slh.slh_verify_internal, try_from_usize S.d_val (show vp.params.d < 2 ^ 32 by omega),
     try_from_usize S.h_val (show vp.params.h < 2 ^ 32 by omega), bind_ok, core.result.Result.unwrap,
     default_adrs_eq, lift, encodeSig, encodePk, hhash]
-  simp only [bind_ok, S.digestBytes_eq, S.usz_h_div_d, S.treeIdxBytes_eq, S.leafIdxBytes_eq,
-    usz_add, hmdi, htbi, hlbi, S.u32_h_div_d, S.u32_h_sub_hp, S.u32_treeIdxBytes_eq,
-    S.u32_leafIdxBytes_eq, S.tree_mask_eq, S.leaf_mask_eq, ht, hl, htree, hleaf,
+  simp only [bind_ok, S.usz_k_mul_a, S.digestBytes_eq, S.usz_h_div_d, S.usz_h_sub_hp, S.treeIdxBytes_eq, S.usz_eight_mul_d,
+    S.leafIdxBytes_eq, hadd₁, hadd₂, hmdi, htbi, hlbi, S.u32_h_div_d, S.u32_h_sub_hp, S.u32_treeIdxBytes_eq,
+    S.u32_eight_mul_d, S.u32_leafIdxBytes_eq, S.sub_tree_bits_eq, S.tree_mask_eq,
+    S.sub_leaf_bits_eq, S.leaf_mask_eq, ht, hl, htree, hleaf,
     set_tree_address_eq Adrs.zero _ (by norm_num [Adrs.zero]) htlt, fors_tree_eq,
     set_type_and_clear_eq, try_from_u64 hllt, set_key_pair_address_eq, hadr, hfors, hht]
   rw [GeneralScheme.verifyInternal_eq]

@@ -63,7 +63,8 @@ theorem slh_keygen_internal_eq (Q : RefinesSecret R) (S : Sizes vp.params A D H 
     GeneralHypertree.layerAdrs (vp.params.d - 1) 0 := rfl
   simp only [slh.slh_keygen_internal, try_from_usize S.d_val (show vp.params.d < 2 ^ 32 by omega),
     try_from_usize S.hp_val (show vp.params.hp < 2 ^ 32 by omega), bind_ok,
-    core.result.Result.unwrap, default_adrs_eq, lift, h0, h1, u32_sub (show 1 ≤ vp.params.d from hd0),
+    core.result.Result.unwrap, default_adrs_eq, lift, h0, h1,
+    u32_sub_ok (show vp.params.d < 2 ^ 32 by omega) (show 1 ≤ vp.params.d from hd0),
     set_layer_address_eq, hadr,
     xmss_node_eq H HP Q S.len_val hL S.lgw skSeed pkSeed _
       (inDomain_layerAdrs (show vp.params.d - 1 < 256 by omega)) vp.params.hp (by omega) 0 hpow]
@@ -117,6 +118,13 @@ theorem slh_sign_internal_eq (Q : RefinesSecret R) (S : Sizes vp.params A D H HP
   rw [hmd] at hfors
   have hht := ht_sign_eq Q S sk.skSeed sk.pkSeed parts
     (forsPkFromSig prims sig parts.md.toList sk.pkSeed parts.forsAdrs)
+  have hka := S.k_mul_a_le
+  have hdb : vp.params.digestBytes = (vp.params.k * vp.params.a + 7) / 8 := rfl
+  have htb := S.treeIdxBytes_le
+  have hlb := S.leafIdxBytes_le
+  have hadd₁ := usz_add_ok (a := vp.params.digestBytes) (b := vp.params.treeIdxBytes) (by omega)
+  have hadd₂ := usz_add_ok (a := vp.params.digestBytes + vp.params.treeIdxBytes)
+    (b := vp.params.leafIdxBytes) (by omega)
   have hadr : ((Adrs.zero.setTreeAddress parts.idxTree.val).setTypeAndClear
     .forsTree).setKeyPairAddress parts.idxLeaf.val = parts.forsAdrs := rfl
   have hfn₁ : core.array.from_fn K
@@ -130,9 +138,10 @@ theorem slh_sign_internal_eq (Q : RefinesSecret R) (S : Sizes vp.params A D H HP
   simp only [slh.slh_sign_internal, try_from_usize S.d_val (show vp.params.d < 2 ^ 32 by omega),
     try_from_usize S.h_val (show vp.params.h < 2 ^ 32 by omega), bind_ok, core.result.Result.unwrap,
     default_adrs_eq, lift, encodeSk, Q.prf_msg_eq _ _ _ hmsg, ← hr, hfn₁, hfn₂, hhash]
-  simp only [bind_ok, S.digestBytes_eq, S.usz_h_div_d, S.treeIdxBytes_eq, S.leafIdxBytes_eq,
-    usz_add, hmdi, htbi, hlbi, S.u32_h_div_d, S.u32_h_sub_hp, S.u32_treeIdxBytes_eq,
-    S.u32_leafIdxBytes_eq, S.tree_mask_eq, S.leaf_mask_eq, ht, hl, htree, hleaf,
+  simp only [bind_ok, S.usz_k_mul_a, S.digestBytes_eq, S.usz_h_div_d, S.usz_h_sub_hp,
+    S.treeIdxBytes_eq, S.usz_eight_mul_d, S.leafIdxBytes_eq, hadd₁, hadd₂, hmdi, htbi, hlbi, S.u32_h_div_d, S.u32_h_sub_hp, S.u32_treeIdxBytes_eq,
+    S.u32_eight_mul_d, S.u32_leafIdxBytes_eq, S.sub_tree_bits_eq, S.tree_mask_eq,
+    S.sub_leaf_bits_eq, S.leaf_mask_eq, ht, hl, htree, hleaf,
     set_tree_address_eq Adrs.zero _ (by norm_num [Adrs.zero]) htlt, fors_tree_eq,
     set_type_and_clear_eq, cast_u64 hllt, set_key_pair_address_eq, hadr, hsign, hfors, hht,
     core.result.Result.Insts.CoreOpsTry.branch]

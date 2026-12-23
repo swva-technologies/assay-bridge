@@ -1,0 +1,87 @@
+The repairs of output.patch, for the translation of the build without checks. See there for the reasons.
+
+--- a/Translated/Fips205/Funs.lean
++++ b/Translated/Fips205/Funs.lean
+@@ -67,8 +67,6 @@
+   rand_core_1.CryptoRngCore T := {
+   CryptoRngInst := CryptoRngInst1
+   RngCoreInst := RngCoreInst1
+-  as_rngcore := rand_core_1.CryptoRngCore.Blanket.as_rngcore CryptoRngInst1
+-    RngCoreInst1
+ }
+ 
+ /-- Trait implementation: [zeroize::{impl zeroize::Zeroize for Z}]
+@@ -274,7 +272,7 @@
+       core.array.Array.index (core.ops.index.IndexSlice
+         (core.slice.index.SliceIndexRangeFullSlice Std.U8)) a1 ()
+     let node ← hashersHashersInst.f hashers pk_seed adrs3 s
+-    hashers.scrub_hash_stack
++    fips205.unchecked.hashers.scrub_hash_stack
+     ok (core.result.Result.Ok node)
+   else
+     let i1 ← lift (Std.U32.wrapping_mul 2#u32 i)
+@@ -536,7 +534,7 @@
+   := do
+   let (a, _) ←
+     fors.fors_sign.closure.Insts.CoreOpsFunctionFnMutTupleUsizeAuth.call_mut
+-      hashersHashersInst () i
++      hashersHashersInst c i
+   ok a
+ 
+ /-- Trait implementation: [fips205::fors::fors_sign::{impl core::ops::function::FnOnce<(usize,), fips205::types::Auth<A, N>> for fips205::fors::fors_sign::{closure}<'_0, '_1, '_2, '_3, '_4, T5, A, K, LEN, M, N>}]
+@@ -2408,7 +2406,7 @@
+   := do
+   let (xs, _) ←
+     helpers.SlhDsaSig.deserialize.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeXmssSig.call_mut
+-      () i
++      c i
+   ok xs
+ 
+ /-- Trait implementation: [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::deserialize::{impl core::ops::function::FnOnce<(usize,), fips205::types::XmssSig<HP, LEN, N>> for fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::deserialize::{closure#1}<'_0, A, D, HP, K, LEN, N>}]
+@@ -2466,7 +2464,7 @@
+   := do
+   let (a, _) ←
+     helpers.SlhDsaSig.deserialize.closure.Insts.CoreOpsFunctionFnMutTupleUsizeAuth.call_mut
+-      () i
++      c i
+   ok a
+ 
+ /-- Trait implementation: [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::deserialize::{impl core::ops::function::FnOnce<(usize,), fips205::types::Auth<A, N>> for fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::deserialize::{closure}<'_0, A, D, HP, K, LEN, N>}]
+@@ -3546,7 +3544,7 @@
+   := do
+   let (xs, _) ←
+     hypertree.ht_sign.closure.Insts.CoreOpsFunctionFnMutTupleUsizeXmssSig.call_mut
+-      hashersHashersInst () i
++      hashersHashersInst c i
+   ok xs
+ 
+ /-- Trait implementation: [fips205::hypertree::ht_sign::{impl core::ops::function::FnOnce<(usize,), fips205::types::XmssSig<HP, LEN, N>> for fips205::hypertree::ht_sign::{closure}<'_0, '_1, '_2, '_3, T7, D, H, HP, K, LEN, M, N>}]
+@@ -4636,7 +4634,7 @@
+   := do
+   let (xs, _) ←
+     slh.slh_sign_internal.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeXmssSig.call_mut
+-      hashersHashersInst () i
++      hashersHashersInst c i
+   ok xs
+ 
+ /-- Trait implementation: [fips205::slh::slh_sign_internal::{impl core::ops::function::FnOnce<(usize,), fips205::types::XmssSig<HP, LEN, N>> for fips205::slh::slh_sign_internal::{closure#1}<'_0, '_1, '_2, '_3, '_4, T8, A, D, H, HP, K, LEN, M, N>}]
+@@ -4699,7 +4697,7 @@
+   := do
+   let (a, _) ←
+     slh.slh_sign_internal.closure.Insts.CoreOpsFunctionFnMutTupleUsizeAuth.call_mut
+-      hashersHashersInst () i
++      hashersHashersInst c i
+   ok a
+ 
+ /-- Trait implementation: [fips205::slh::slh_sign_internal::{impl core::ops::function::FnOnce<(usize,), fips205::types::Auth<A, N>> for fips205::slh::slh_sign_internal::{closure}<'_0, '_1, '_2, '_3, '_4, T8, A, D, H, HP, K, LEN, M, N>}]
+--- a/Translated/Fips205/Types.lean
++++ b/Translated/Fips205/Types.lean
+@@ -49,8 +49,6 @@
+ structure rand_core_1.CryptoRngCore (Self : Type _) where
+   CryptoRngInst : rand_core_1.CryptoRng Self
+   RngCoreInst : rand_core_1.RngCore Self
+-  as_rngcore : Self → Result ((Dyn (fun _dyn => rand_core_1.RngCore _dyn)) ×
+-    (Dyn (fun _dyn => rand_core_1.RngCore _dyn) → Self))
+ 
+ /-- Trait declaration: [zeroize::Zeroize]
+     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zeroize-1.9.0/src/lib.rs', lines 245:0-245:17

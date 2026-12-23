@@ -180,7 +180,7 @@ theorem keygen_sha2_128s (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
   · have f := fun k hk => dummyRng_fills (Array.make 3#usize [skSeed, skPrf, pkSeed]) k hk
     have h0 : (0#usize : Std.Usize) = usz 0 := eq_usz rfl
     rw [KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed,
-      massert_eq (by rw [N]), h0]
+      massert_of (by rw [N]), h0]
     simp only [bind_ok]
     rw [try_keygen_sha2_128s _ skSeed skPrf pkSeed (f 0 (by decide)) (f 1 (by decide))
       (f 2 (by decide)) hkey]
@@ -407,7 +407,7 @@ theorem keygen_sha2_128f (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
   · have f := fun k hk => dummyRng_fills (Array.make 3#usize [skSeed, skPrf, pkSeed]) k hk
     have h0 : (0#usize : Std.Usize) = usz 0 := eq_usz rfl
     rw [KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed,
-      massert_eq (by rw [N]), h0]
+      massert_of (by rw [N]), h0]
     simp only [bind_ok]
     rw [try_keygen_sha2_128f _ skSeed skPrf pkSeed (f 0 (by decide)) (f 1 (by decide))
       (f 2 (by decide)) hkey]
@@ -634,7 +634,7 @@ theorem keygen_sha2_192s (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
   · have f := fun k hk => dummyRng_fills (Array.make 3#usize [skSeed, skPrf, pkSeed]) k hk
     have h0 : (0#usize : Std.Usize) = usz 0 := eq_usz rfl
     rw [KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed,
-      massert_eq (by rw [N]), h0]
+      massert_of (by rw [N]), h0]
     simp only [bind_ok]
     rw [try_keygen_sha2_192s _ skSeed skPrf pkSeed (f 0 (by decide)) (f 1 (by decide))
       (f 2 (by decide)) hkey]
@@ -861,7 +861,7 @@ theorem keygen_sha2_192f (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
   · have f := fun k hk => dummyRng_fills (Array.make 3#usize [skSeed, skPrf, pkSeed]) k hk
     have h0 : (0#usize : Std.Usize) = usz 0 := eq_usz rfl
     rw [KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed,
-      massert_eq (by rw [N]), h0]
+      massert_of (by rw [N]), h0]
     simp only [bind_ok]
     rw [try_keygen_sha2_192f _ skSeed skPrf pkSeed (f 0 (by decide)) (f 1 (by decide))
       (f 2 (by decide)) hkey]
@@ -1088,7 +1088,7 @@ theorem keygen_sha2_256s (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
   · have f := fun k hk => dummyRng_fills (Array.make 3#usize [skSeed, skPrf, pkSeed]) k hk
     have h0 : (0#usize : Std.Usize) = usz 0 := eq_usz rfl
     rw [KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed,
-      massert_eq (by rw [N]), h0]
+      massert_of (by rw [N]), h0]
     simp only [bind_ok]
     rw [try_keygen_sha2_256s _ skSeed skPrf pkSeed (f 0 (by decide)) (f 1 (by decide))
       (f 2 (by decide)) hkey]
@@ -1315,7 +1315,7 @@ theorem keygen_sha2_256f (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
   · have f := fun k hk => dummyRng_fills (Array.make 3#usize [skSeed, skPrf, pkSeed]) k hk
     have h0 : (0#usize : Std.Usize) = usz 0 := eq_usz rfl
     rw [KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed,
-      massert_eq (by rw [N]), h0]
+      massert_of (by rw [N]), h0]
     simp only [bind_ok]
     rw [try_keygen_sha2_256f _ skSeed skPrf pkSeed (f 0 (by decide)) (f 1 (by decide))
       (f 2 (by decide)) hkey]

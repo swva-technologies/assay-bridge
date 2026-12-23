@@ -10,8 +10,12 @@ public import Bridge.Keccak.Squeeze
 public import Bridge.Keccak.State
 public import Bridge.Keccak.Steps
 public import Bridge.Keccak.Xof
+public import Bridge.Refine.Agree
+public import Bridge.Refine.AgreeLibrary
+public meta import Bridge.Refine.AgreeTactic
 public import Bridge.Refine.Array
 public import Bridge.Refine.Byte
+public import Bridge.Refine.Checked
 public import Bridge.Refine.Compile
 public import Bridge.Refine.Loop
 public import Bridge.Refine.Nat
@@ -64,6 +68,10 @@ public import Bridge.SlhDsa.Wots
 public import Bridge.SlhDsa.WotsSign
 public import Bridge.SlhDsa.Xmss
 public import Bridge.SlhDsa.XmssSign
+public import Bridge.Unchecked.Fips205
+public import Bridge.Unchecked.Security
+public import Bridge.Unchecked.Sha2
+public import Bridge.Unchecked.Sha3
 public import Bridge.X86.Intrinsics
 
 /-!

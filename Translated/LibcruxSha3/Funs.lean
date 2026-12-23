@@ -71,8 +71,8 @@ def traits.get_ij
   (arr : Array T 25#usize) (i : Std.Usize) (j : Std.Usize) :
   Result T
   := do
-  let i1 ← lift (Std.Usize.wrapping_mul 5#usize i)
-  let i2 ← lift (Std.Usize.wrapping_add i1 j)
+  let i1 ← 5#usize * i
+  let i2 ← i1 + j
   Array.index_usize arr i2
 
 /-- [libcrux_sha3::simd::portable::{impl libcrux_sha3::traits::KeccakItem<1usize> for u64}::xor]:
@@ -111,8 +111,10 @@ def U64.Insts.Libcrux_sha3TraitsKeccakItem1.and_not_xor
     Source: 'src/simd/portable.rs', lines 16:0-20:1 -/
 def simd.portable.rotate_left
   (LEFT : Std.I32) (RIGHT : Std.I32) (x : Std.U64) : Result Std.U64 := do
-  let i ← lift (IScalar.hcast .U32 LEFT)
-  ok (core.num.U64.rotate_left x i)
+  let i ← LEFT + RIGHT
+  massert (i = 64#i32)
+  let i1 ← lift (IScalar.hcast .U32 LEFT)
+  ok (core.num.U64.rotate_left x i1)
 
 /-- [libcrux_sha3::simd::portable::_vxarq_u64]:
     Source: 'src/simd/portable.rs', lines 37:0-39:1 -/
@@ -206,9 +208,9 @@ def simd.portable.store_block_loop.body
     let i2 ← i % 5#usize
     let i3 ← traits.get_ij U64.Insts.Libcrux_sha3TraitsKeccakItem1 s i1 i2
     let bytes ← lift (core.num.U64.to_le_bytes i3)
-    let i4 ← lift (Std.Usize.wrapping_mul 8#usize i)
-    let out_pos ← lift (Std.Usize.wrapping_add start i4)
-    let i5 ← lift (Std.Usize.wrapping_add out_pos 8#usize)
+    let i4 ← 8#usize * i
+    let out_pos ← start + i4
+    let i5 ← out_pos + 8#usize
     let (s1, index_mut_back) ←
       core.slice.index.Slice.index_mut
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
@@ -249,9 +251,9 @@ def simd.portable.store_block
     let i1 ← octets % 5#usize
     let i2 ← traits.get_ij U64.Insts.Libcrux_sha3TraitsKeccakItem1 s i i1
     let bytes ← lift (core.num.U64.to_le_bytes i2)
-    let i3 ← lift (Std.Usize.wrapping_add start len)
-    let out_pos ← lift (Std.Usize.wrapping_sub i3 remaining)
-    let i4 ← lift (Std.Usize.wrapping_add out_pos remaining)
+    let i3 ← start + len
+    let out_pos ← i3 - remaining
+    let i4 ← out_pos + remaining
     let (s1, index_mut_back) ←
       core.slice.index.Slice.index_mut
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
@@ -280,8 +282,8 @@ def traits.set_ij
   (arr : Array T 25#usize) (i : Std.Usize) (j : Std.Usize) (value : T) :
   Result (Array T 25#usize)
   := do
-  let i1 ← lift (Std.Usize.wrapping_mul 5#usize i)
-  let i2 ← lift (Std.Usize.wrapping_add i1 j)
+  let i1 ← 5#usize * i
+  let i2 ← i1 + j
   Array.update arr i2 value
 
 /-- [libcrux_sha3::simd::portable::load_block]: loop body 0:
@@ -299,9 +301,9 @@ def simd.portable.load_block_loop0.body
   match o with
   | none => ok (done state_flat)
   | some i =>
-    let i1 ← lift (Std.Usize.wrapping_mul 8#usize i)
-    let offset ← lift (Std.Usize.wrapping_add start i1)
-    let i2 ← lift (Std.Usize.wrapping_add offset 8#usize)
+    let i1 ← 8#usize * i
+    let offset ← start + i1
+    let i2 ← offset + 8#usize
     let s ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) blocks { start := offset, «end» := i2 }
@@ -369,12 +371,17 @@ def simd.portable.load_block
   (start : Std.Usize) :
   Result (Array Std.U64 25#usize)
   := do
+  let i ← start + RATE
+  let i1 := Slice.len blocks
+  massert (i <= i1)
+  let i2 ← RATE % 8#usize
+  massert (i2 = 0#usize)
   let state_flat := Array.repeat 25#usize 0#u64
-  let i ← RATE / 8#usize
+  let i3 ← RATE / 8#usize
   let state_flat1 ←
-    simd.portable.load_block_loop0 { start := 0#usize, «end» := i } blocks
+    simd.portable.load_block_loop0 { start := 0#usize, «end» := i3 } blocks
       start state_flat
-  simd.portable.load_block_loop1 { start := 0#usize, «end» := i } state
+  simd.portable.load_block_loop1 { start := 0#usize, «end» := i3 } state
     state_flat1
 
 /-- [libcrux_sha3::simd::portable::load_last]:
@@ -384,22 +391,24 @@ def simd.portable.load_last
   (blocks : Slice Std.U8) (start : Std.Usize) (len : Std.Usize) :
   Result (Array Std.U64 25#usize)
   := do
+  let i ← start + len
+  let i1 := Slice.len blocks
+  massert (i <= i1)
   let buffer := Array.repeat RATE 0#u8
   let (s, index_mut_back) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) buffer
       { start := 0#usize, «end» := len }
-  let i ← lift (Std.Usize.wrapping_add start len)
   let s1 ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) blocks { start, «end» := i }
   let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
   let buffer1 := index_mut_back s2
   let buffer2 ← Array.update buffer1 len DELIMITER
-  let i1 ← lift (Std.Usize.wrapping_sub RATE 1#usize)
-  let i2 ← Array.index_usize buffer2 i1
-  let i3 ← lift (i2 ||| 128#u8)
-  let buffer3 ← Array.update buffer2 i1 i3
+  let i2 ← RATE - 1#usize
+  let i3 ← Array.index_usize buffer2 i2
+  let i4 ← lift (i3 ||| 128#u8)
+  let buffer3 ← Array.update buffer2 i2 i4
   let s3 ← lift (Array.to_slice buffer3)
   let state1 ← simd.portable.load_block RATE state s3 0#usize
   let _ ←
@@ -499,12 +508,12 @@ def generic_keccak.KeccakState.chi_loop0_loop0.body
     let t ←
       generic_keccak.KeccakState.Insts.CoreOpsIndexIndexPairUsizeUsizeT.index
         traitsKeccakItemInst self (i, j)
-    let i1 ← lift (Std.Usize.wrapping_add j 2#usize)
+    let i1 ← j + 2#usize
     let i2 ← i1 % 5#usize
     let t1 ←
       generic_keccak.KeccakState.Insts.CoreOpsIndexIndexPairUsizeUsizeT.index
         traitsKeccakItemInst old (i, i2)
-    let i3 ← lift (Std.Usize.wrapping_add j 1#usize)
+    let i3 ← j + 1#usize
     let i4 ← i3 % 5#usize
     let t2 ←
       generic_keccak.KeccakState.Insts.CoreOpsIndexIndexPairUsizeUsizeT.index
@@ -1068,47 +1077,47 @@ def generic_keccak.KeccakState.theta
     generic_keccak.KeccakState.Insts.CoreOpsIndexIndexPairUsizeUsizeT.index
       traitsKeccakItemInst self (4#usize, 4#usize)
   let t29 ← traitsKeccakItemInst.xor5 t24 t25 t26 t27 t28
-  let i ← lift (Std.Usize.wrapping_add 0#usize 4#usize)
+  let i ← 0#usize + 4#usize
   let i1 ← i % 5#usize
   let t30 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i1
-  let i2 ← lift (Std.Usize.wrapping_add 0#usize 1#usize)
+  let i2 ← 0#usize + 1#usize
   let i3 ← i2 % 5#usize
   let t31 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i3
   let t32 ← traitsKeccakItemInst.rotate_left1_and_xor t30 t31
-  let i4 ← lift (Std.Usize.wrapping_add 1#usize 4#usize)
+  let i4 ← 1#usize + 4#usize
   let i5 ← i4 % 5#usize
   let t33 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i5
-  let i6 ← lift (Std.Usize.wrapping_add 1#usize 1#usize)
+  let i6 ← 1#usize + 1#usize
   let i7 ← i6 % 5#usize
   let t34 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i7
   let t35 ← traitsKeccakItemInst.rotate_left1_and_xor t33 t34
-  let i8 ← lift (Std.Usize.wrapping_add 2#usize 4#usize)
+  let i8 ← 2#usize + 4#usize
   let i9 ← i8 % 5#usize
   let t36 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i9
-  let i10 ← lift (Std.Usize.wrapping_add 2#usize 1#usize)
+  let i10 ← 2#usize + 1#usize
   let i11 ← i10 % 5#usize
   let t37 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i11
   let t38 ← traitsKeccakItemInst.rotate_left1_and_xor t36 t37
-  let i12 ← lift (Std.Usize.wrapping_add 3#usize 4#usize)
+  let i12 ← 3#usize + 4#usize
   let i13 ← i12 % 5#usize
   let t39 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i13
-  let i14 ← lift (Std.Usize.wrapping_add 3#usize 1#usize)
+  let i14 ← 3#usize + 1#usize
   let i15 ← i14 % 5#usize
   let t40 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i15
   let t41 ← traitsKeccakItemInst.rotate_left1_and_xor t39 t40
-  let i16 ← lift (Std.Usize.wrapping_add 4#usize 4#usize)
+  let i16 ← 4#usize + 4#usize
   let i17 ← i16 % 5#usize
   let t42 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i17
-  let i18 ← lift (Std.Usize.wrapping_add 4#usize 1#usize)
+  let i18 ← 4#usize + 1#usize
   let i19 ← i18 % 5#usize
   let t43 ←
     Array.index_usize (Array.make 5#usize [ t5, t11, t17, t23, t29 ]) i19
@@ -1173,6 +1182,8 @@ def generic_keccak.KeccakState.absorb_final
   (start : Std.Usize) (len : Std.Usize) :
   Result (generic_keccak.KeccakState T N)
   := do
+  massert (N > 0#usize)
+  massert (len < RATE)
   let self1 ←
     traitsAbsorbKeccakStateNInst.load_last RATE DELIM self input start len
   generic_keccak.KeccakState.keccakf1600 traitsKeccakItemInst self1
@@ -1228,7 +1239,7 @@ def generic_keccak.portable.keccak1_loop0.body
   match o with
   | none => ok (done s)
   | some i =>
-    let i1 ← lift (Std.Usize.wrapping_mul i RATE)
+    let i1 ← i * RATE
     let s1 ←
       generic_keccak.KeccakState.absorb_block RATE
         U64.Insts.Libcrux_sha3TraitsKeccakItem1
@@ -1267,7 +1278,7 @@ def generic_keccak.portable.keccak1_loop1.body
     let s1 ←
       generic_keccak.KeccakState.keccakf1600
         U64.Insts.Libcrux_sha3TraitsKeccakItem1 s
-    let i1 ← lift (Std.Usize.wrapping_mul i RATE)
+    let i1 ← i * RATE
     let output1 ←
       generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
         RATE s1 output i1 RATE
@@ -1301,7 +1312,7 @@ def generic_keccak.portable.keccak1
   let s1 ←
     generic_keccak.portable.keccak1_loop0 RATE
       { start := 0#usize, «end» := input_blocks } input s
-  let i ← lift (Std.Usize.wrapping_sub input_len input_rem)
+  let i ← input_len - input_rem
   let s2 ←
     generic_keccak.KeccakState.absorb_final RATE DELIM
       U64.Insts.Libcrux_sha3TraitsKeccakItem1
@@ -1333,7 +1344,7 @@ def generic_keccak.portable.keccak1
         let s5 ←
           generic_keccak.KeccakState.keccakf1600
             U64.Insts.Libcrux_sha3TraitsKeccakItem1 s3
-        let i1 ← lift (Std.Usize.wrapping_sub output_len output_rem)
+        let i1 ← output_len - output_rem
         let output4 ←
           generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
             RATE s5 output2 i1 output_rem
@@ -1488,10 +1499,9 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.fill_buffer
   let input_len := Slice.len s
   if self.buf_len != 0#usize
   then
-    let i ← lift (Std.Usize.wrapping_sub RATE self.buf_len)
+    let i ← RATE - self.buf_len
     if input_len >= i
     then
-      let consumed ← lift (Std.Usize.wrapping_sub RATE self.buf_len)
       let (a, index_mut_back) ← Array.index_mut_usize self.buf 0#usize
       let (s1, index_mut_back1) ←
         core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -1500,11 +1510,11 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.fill_buffer
       let s2 ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
-          { «end» := consumed }
+          { «end» := i }
       let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
       let a1 := index_mut_back1 s3
       let a2 := index_mut_back a1
-      ok (consumed, { self with buf := a2, buf_len := RATE })
+      ok (i, { self with buf := a2, buf_len := RATE })
     else ok (0#usize, self)
   else ok (0#usize, self)
 
@@ -1527,8 +1537,8 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_blocks_loop.body
   match o with
   | none => ok (done self)
   | some i =>
-    let i1 ← lift (Std.Usize.wrapping_mul i RATE)
-    let start ← lift (Std.Usize.wrapping_add i1 consumed)
+    let i1 ← i * RATE
+    let start ← i1 + consumed
     let ks ←
       traitsAbsorbKeccakStateSTATE11Inst.load_block RATE self.inner
         (Array.make 1#usize [ input ]) start
@@ -1590,7 +1600,7 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_buffer
   else ok self
 
 /-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb_full]:
-    Source: 'src/generic_keccak/xof.rs', lines 237:4-265:5 -/
+    Source: 'src/generic_keccak/xof.rs', lines 237:4-259:5 -/
 def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_full
   {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
   traits.KeccakItem STATE 1#usize) (traitsAbsorbKeccakStateSTATE11Inst :
@@ -1599,6 +1609,7 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_full
   (inputs : Array (Slice Std.U8) 1#usize) :
   Result (Std.Usize × (generic_keccak.xof.KeccakXofState STATE 1#usize RATE))
   := do
+  massert (self.buf_len <= RATE)
   let (consumed, self1) ←
     generic_keccak.xof.KeccakXofStateSTATE1RATE.fill_buffer
       traitsKeccakItemSTATE1Inst self inputs
@@ -1607,7 +1618,7 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_full
       traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst self1
   let s ← Array.index_usize inputs 0#usize
   let i := Slice.len s
-  let input_to_consume ← lift (Std.Usize.wrapping_sub i consumed)
+  let input_to_consume ← i - consumed
   let num_blocks ← input_to_consume / RATE
   let remainder ← input_to_consume % RATE
   let self3 ←
@@ -1617,7 +1628,7 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_full
   ok (remainder, self3)
 
 /-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb]:
-    Source: 'src/generic_keccak/xof.rs', lines 281:4-306:5 -/
+    Source: 'src/generic_keccak/xof.rs', lines 275:4-297:5 -/
 def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb
   {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
   traits.KeccakItem STATE 1#usize) (traitsAbsorbKeccakStateSTATE11Inst :
@@ -1631,27 +1642,27 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb
       traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst self inputs
   if remainder > 0#usize
   then
+    let i ← self1.buf_len + remainder
+    massert (i <= RATE)
     let s ← Array.index_usize inputs 0#usize
     let input_len := Slice.len s
     let (a, index_mut_back) ← Array.index_mut_usize self1.buf 0#usize
-    let i ← lift (Std.Usize.wrapping_add self1.buf_len remainder)
     let (s1, index_mut_back1) ←
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) a
         { start := self1.buf_len, «end» := i }
-    let i1 ← lift (Std.Usize.wrapping_sub input_len remainder)
+    let i1 ← input_len - remainder
     let s2 ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) s { start := i1, «end» := input_len }
     let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
-    let i2 ← lift (Std.Usize.wrapping_add self1.buf_len remainder)
     let a1 := index_mut_back1 s3
     let a2 := index_mut_back a1
-    ok { self1 with buf := a2, buf_len := i2 }
+    ok { self1 with buf := a2, buf_len := i }
   else ok self1
 
 /-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::absorb_final]:
-    Source: 'src/generic_keccak/xof.rs', lines 317:4-328:5 -/
+    Source: 'src/generic_keccak/xof.rs', lines 308:4-319:5 -/
 def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_final
   {STATE : Type _} {RATE : Std.Usize} (DELIMITER : Std.U8)
   (traitsKeccakItemSTATE1Inst : traits.KeccakItem STATE 1#usize)
@@ -1673,7 +1684,7 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.absorb_final
   ok { self1 with inner := ks1 }
 
 /-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::squeeze]: loop body 0:
-    Source: 'src/generic_keccak/xof.rs', lines 410:12-422:13 -/
+    Source: 'src/generic_keccak/xof.rs', lines 401:12-413:13 -/
 @[rust_loop_body]
 def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze_loop.body
   {STATE : Type _} (RATE : Std.Usize) (traitsKeccakItemSTATE1Inst :
@@ -1692,14 +1703,14 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze_loop.body
   | some i =>
     let ks1 ←
       generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
-    let i1 ← lift (Std.Usize.wrapping_mul i RATE)
-    let i2 ← lift (Std.Usize.wrapping_add out_offset i1)
+    let i1 ← i * RATE
+    let i2 ← out_offset + i1
     let out1 ←
       traitsSqueezeKeccakStateSTATE1STATEInst.squeeze RATE ks1 out i2 RATE
     ok (cont (iter1, ks1, out1))
 
 /-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::squeeze]: loop 0:
-    Source: 'src/generic_keccak/xof.rs', lines 410:12-422:13 -/
+    Source: 'src/generic_keccak/xof.rs', lines 401:12-413:13 -/
 @[rust_loop]
 def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze_loop
   {STATE : Type _} (RATE : Std.Usize) (traitsKeccakItemSTATE1Inst :
@@ -1718,7 +1729,7 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze_loop
     (iter, ks, out)
 
 /-- [libcrux_sha3::generic_keccak::xof::{libcrux_sha3::generic_keccak::xof::KeccakXofState<STATE, 1usize, RATE>}::squeeze]:
-    Source: 'src/generic_keccak/xof.rs', lines 347:4-436:5 -/
+    Source: 'src/generic_keccak/xof.rs', lines 338:4-427:5 -/
 def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze
   {STATE : Type _} {RATE : Std.Usize} (traitsKeccakItemSTATE1Inst :
   traits.KeccakItem STATE 1#usize) (traitsSqueezeKeccakStateSTATE1STATEInst :
@@ -1736,7 +1747,7 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze
       if self.squeeze_pos < RATE
       then
         do
-        let avail ← lift (Std.Usize.wrapping_sub RATE self.squeeze_pos)
+        let avail ← RATE - self.squeeze_pos
         let take ← if avail < out_len
                      then ok avail
                      else ok out_len
@@ -1744,15 +1755,14 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze
           core.slice.index.Slice.index_mut
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
             { «end» := take }
-        let i1 ← lift (Std.Usize.wrapping_add self.squeeze_pos take)
+        let i1 ← self.squeeze_pos + take
         let s1 ←
           core.array.Array.index (core.ops.index.IndexSlice
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8))
             self.squeeze_buf { start := self.squeeze_pos, «end» := i1 }
         let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-        let i2 ← lift (Std.Usize.wrapping_add self.squeeze_pos take)
         let out2 := index_mut_back s2
-        ok (i2, out2, take)
+        ok (i1, out2, take)
       else ok (self.squeeze_pos, out, 0#usize)
     if out_offset = out_len
     then ok ({ self with squeeze_pos := i }, out1)
@@ -1763,10 +1773,10 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze
           generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst
             self.inner
         else ok self.inner
-      let remaining ← lift (Std.Usize.wrapping_sub out_len out_offset)
+      let remaining ← out_len - out_offset
       let blocks ← remaining / RATE
-      let i1 ← lift (Std.Usize.wrapping_mul blocks RATE)
-      let last_full ← lift (Std.Usize.wrapping_add out_offset i1)
+      let i1 ← blocks * RATE
+      let last_full ← out_offset + i1
       if blocks = 0#usize
       then
         let (s, to_slice_mut_back) ←
@@ -1802,7 +1812,7 @@ def generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze
           generic_keccak.xof.KeccakXofStateSTATE1RATE.squeeze_loop RATE
             traitsKeccakItemSTATE1Inst traitsSqueezeKeccakStateSTATE1STATEInst
             { start := 1#usize, «end» := blocks } ks out2 out_offset
-        let trailing ← lift (Std.Usize.wrapping_sub out_len last_full)
+        let trailing ← out_len - last_full
         if trailing > 0#usize
         then
           let ks2 ←

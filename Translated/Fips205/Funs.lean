@@ -275,18 +275,16 @@ def fors.fors_node
     fips205.hashers.scrub_hash_stack
     ok (core.result.Result.Ok node)
   else
-    let i1 ← lift (Std.U32.wrapping_mul 2#u32 i)
-    let i2 ← lift (Std.U32.wrapping_sub z 1#u32)
+    let i1 ← 2#u32 * i
+    let i2 ← z - 1#u32
     let r ←
       fors.fors_node A hashersHashersInst hashers sk_seed i1 i2 pk_seed adrs1
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let i3 ← lift (Std.U32.wrapping_mul 2#u32 i)
-      let i4 ← lift (Std.U32.wrapping_add i3 1#u32)
-      let i5 ← lift (Std.U32.wrapping_sub z 1#u32)
+      let i3 ← i1 + 1#u32
       let r1 ←
-        fors.fors_node A hashersHashersInst hashers sk_seed i4 i5 pk_seed adrs1
+        fors.fors_node A hashersHashersInst hashers sk_seed i3 i2 pk_seed adrs1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -321,11 +319,11 @@ def fors.fors_auth_path_loop.body
   match o with
   | none => ok (done (core.result.Result.Ok (), auth))
   | some j =>
-    let i1 ← lift (Std.U32.wrapping_shr idx j)
+    let i1 ← idx >>> j
     let s ← lift (i1 ^^^ 1#u32)
-    let i2 ← lift (Std.U32.wrapping_sub a32 j)
-    let i3 ← lift (Std.U32.wrapping_shl i i2)
-    let i4 ← lift (Std.U32.wrapping_add i3 s)
+    let i2 ← a32 - j
+    let i3 ← i <<< i2
+    let i4 ← i3 + s
     let r ←
       fors.fors_node A hashersHashersInst hashers sk_seed i4 j pk_seed adrs
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -437,12 +435,12 @@ def helpers.base_2b_loop0_loop0.body
   := do
   if bits < b
   then
-    let i ← lift (Std.U32.wrapping_shl total 8#u32)
+    let i ← total <<< 8#u32
     let i1 ← Slice.index_usize x inn
     let i2 ← lift (core.convert.num.FromU32U8.from i1)
-    let total1 ← lift (Std.U32.wrapping_add i i2)
-    let inn1 ← lift (Std.Usize.wrapping_add inn 1#usize)
-    let bits1 ← lift (Std.U32.wrapping_add bits 8#u32)
+    let total1 ← i + i2
+    let inn1 ← inn + 1#usize
+    let bits1 ← bits + 8#u32
     ok (cont (inn1, bits1, total1))
   else ok (done (inn, bits, total))
 
@@ -477,10 +475,10 @@ def helpers.base_2b_loop0.body
   | some _ =>
     let (inn1, bits1, total1) ←
       helpers.base_2b_loop0_loop0 x b inn bits total
-    let bits2 ← lift (Std.U32.wrapping_sub bits1 b)
-    let i ← lift (Std.U32.wrapping_shr total1 bits2)
-    let i1 ← lift (Std.U32.wrapping_sub 32#u32 b)
-    let i2 ← lift (Std.U32.wrapping_shr core.num.U32.MAX i1)
+    let bits2 ← bits1 - b
+    let i ← total1 >>> bits2
+    let i1 ← 32#u32 - b
+    let i2 ← core.num.U32.MAX >>> i1
     let item ← lift (i &&& i2)
     ok (cont (iter1, fun im => let im1 := next_back im (some item)
                                back im1, inn1, bits2, total1))
@@ -507,6 +505,15 @@ def helpers.base_2b
   :
   Result (Slice Std.U32)
   := do
+  let i := Slice.len x
+  let i1 ← out_len * b
+  let i2 ← core.num.U32.div_ceil i1 8#u32
+  let i3 ← lift (UScalar.cast .Usize i2)
+  massert (i >= i3)
+  massert (b < 16#u32)
+  let left_val ← lift (UScalar.cast .Usize out_len)
+  let right_val := Slice.len baseb
+  massert (left_val = right_val)
   let (iter, iter_mut_back) ← core.slice.Slice.iter_mut baseb
   let back ←
     helpers.base_2b_loop0 iter (fun im => im) x b 0#usize 0#u32 0#u32
@@ -586,10 +593,10 @@ def fors.fors_sign_loop.body
   | none =>
     ok (done (core.result.Result.Ok { private_key_value := a, auth := a1 }))
   | some i =>
-    let i1 ← lift (Std.U32.wrapping_shl i a32)
+    let i1 ← i <<< a32
     let i2 ← lift (UScalar.cast .Usize i)
     let i3 ← Array.index_usize indices i2
-    let i4 ← lift (Std.U32.wrapping_add i1 i3)
+    let i4 ← i1 + i3
     let a2 ←
       fors.fors_sk_gen hashersHashersInst hashers sk_seed pk_seed adrs i4
     let i5 ← lift (UScalar.cast .Usize i)
@@ -698,11 +705,11 @@ def fors.fors_pk_from_sig_loop0_loop0.body
   match o with
   | none => ok (done (adrs, node_0))
   | some j =>
-    let i1 ← lift (Std.U32.wrapping_add j 1#u32)
+    let i1 ← j + 1#u32
     let adrs1 ← helpers.Adrs.set_tree_height adrs i1
     let i2 ← lift (UScalar.cast .Usize i)
     let i3 ← Array.index_usize indices i2
-    let i4 ← lift (Std.U32.wrapping_shr i3 j)
+    let i4 ← i3 >>> j
     let i5 ← lift (i4 &&& 1#u32)
     if i5 = 0#u32
     then
@@ -717,7 +724,7 @@ def fors.fors_pk_from_sig_loop0_loop0.body
       ok (cont (iter1, adrs2, node_1))
     else
       let i6 ← helpers.Adrs.get_tree_index adrs1
-      let i7 ← lift (Std.U32.wrapping_sub i6 1#u32)
+      let i7 ← i6 - 1#u32
       let tmp ← i7 / 2#u32
       let adrs2 ← helpers.Adrs.set_tree_index adrs1 tmp
       let i8 ← lift (UScalar.cast .Usize j)
@@ -764,10 +771,10 @@ def fors.fors_pk_from_sig_loop0.body
     let i1 ← lift (UScalar.cast .Usize i)
     let sk ← Array.index_usize sig_fors.private_key_value i1
     let adrs1 ← helpers.Adrs.set_tree_height adrs 0#u32
-    let i2 ← lift (Std.U32.wrapping_shl i a32)
+    let i2 ← i <<< a32
     let i3 ← lift (UScalar.cast .Usize i)
     let i4 ← Array.index_usize indices i3
-    let i5 ← lift (Std.U32.wrapping_add i2 i4)
+    let i5 ← i2 + i4
     let adrs2 ← helpers.Adrs.set_tree_index adrs1 i5
     let s ← lift (Array.to_slice sk)
     let node_0 ← hashersHashersInst.f hashers pk_seed adrs2 s
@@ -909,16 +916,15 @@ def helpers.Adrs.to_32_bytes_loop.body
   match o with
   | none => ok (done ret)
   | some sl =>
-    let i ← lift (Std.Usize.wrapping_add start 4#usize)
+    let i ← start + 4#usize
     let (s, index_mut_back) ←
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ret
         { start, «end» := i }
     let s1 ← lift (Array.to_slice sl)
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start 4#usize)
     let ret1 := index_mut_back s2
-    ok (cont (iter1, ret1, start1))
+    ok (cont (iter1, ret1, i))
 
 /-- [fips205::helpers::{fips205::types::Adrs}::to_32_bytes]: loop 0:
     Source: 'src/helpers.rs', lines 251:8-254:9 -/
@@ -1158,9 +1164,9 @@ def hashers.sha2_cat_1.mgf1_loop.body
   if start < M
   then
     let tmp ← hashers.sha2_cat_1.mgf1_block r pk_seed digest counter
-    let i ← lift (Std.Usize.wrapping_sub M start)
+    let i ← M - start
     let len ← core.cmp.min core.cmp.OrdUsize i 32#usize
-    let i1 ← lift (Std.Usize.wrapping_add start len)
+    let i1 ← start + len
     let (s, index_mut_back) ←
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) result
@@ -1170,8 +1176,8 @@ def hashers.sha2_cat_1.mgf1_loop.body
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) tmp
         { start := 0#usize, «end» := len }
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start 32#usize)
-    let counter1 ← lift (Std.U32.wrapping_add counter 1#u32)
+    let start1 ← start + 32#usize
+    let counter1 ← counter + 1#u32
     let result1 := index_mut_back s2
     ok (cont (result1, start1, counter1))
   else ok (done result)
@@ -1270,7 +1276,7 @@ def hashers.sha2_cat_1.prf
   := do
   let digest := Array.repeat N 0#u8
   let zeros := Array.repeat 48#usize 0#u8
-  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let i ← 64#usize - N
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
@@ -1382,7 +1388,7 @@ def hashers.sha2_cat_1.f
   := do
   let digest := Array.repeat N 0#u8
   let zeros := Array.repeat 48#usize 0#u8
-  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let i ← 64#usize - N
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
@@ -1406,7 +1412,7 @@ def hashers.sha2_cat_1.h
   := do
   let digest := Array.repeat N 0#u8
   let zeros := Array.repeat 48#usize 0#u8
-  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let i ← 64#usize - N
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
@@ -1430,7 +1436,7 @@ def hashers.sha2_cat_1.t_l
   := do
   let digest := Array.repeat N 0#u8
   let zeros := Array.repeat 48#usize 0#u8
-  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let i ← 64#usize - N
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
@@ -1660,9 +1666,9 @@ def hashers.sha2_cat_3_5.mgf1_loop.body
   if start < M
   then
     let tmp ← hashers.sha2_cat_3_5.mgf1_block r pk_seed digest counter
-    let i ← lift (Std.Usize.wrapping_sub M start)
+    let i ← M - start
     let len ← core.cmp.min core.cmp.OrdUsize i 64#usize
-    let i1 ← lift (Std.Usize.wrapping_add start len)
+    let i1 ← start + len
     let (s, index_mut_back) ←
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) result
@@ -1672,8 +1678,8 @@ def hashers.sha2_cat_3_5.mgf1_loop.body
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) tmp
         { start := 0#usize, «end» := len }
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start 64#usize)
-    let counter1 ← lift (Std.U32.wrapping_add counter 1#u32)
+    let start1 ← start + 64#usize
+    let counter1 ← counter + 1#u32
     let result1 := index_mut_back s2
     ok (cont (result1, start1, counter1))
   else ok (done result)
@@ -1727,7 +1733,7 @@ def hashers.sha2_cat_3_5.prf
   := do
   let digest := Array.repeat N 0#u8
   let zeros := Array.repeat 40#usize 0#u8
-  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let i ← 64#usize - N
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
@@ -1839,7 +1845,7 @@ def hashers.sha2_cat_3_5.f
   := do
   let digest := Array.repeat N 0#u8
   let zeros := Array.repeat 40#usize 0#u8
-  let i ← lift (Std.Usize.wrapping_sub 64#usize N)
+  let i ← 64#usize - N
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
@@ -1863,7 +1869,7 @@ def hashers.sha2_cat_3_5.h
   := do
   let digest := Array.repeat N 0#u8
   let zeros := Array.repeat 104#usize 0#u8
-  let i ← lift (Std.Usize.wrapping_sub 128#usize N)
+  let i ← 128#usize - N
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
@@ -1887,7 +1893,7 @@ def hashers.sha2_cat_3_5.t_l
   := do
   let digest := Array.repeat N 0#u8
   let zeros := Array.repeat 104#usize 0#u8
-  let i ← lift (Std.Usize.wrapping_sub 128#usize N)
+  let i ← 128#usize - N
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) zeros
@@ -1917,9 +1923,9 @@ def helpers.to_int_loop.body
   match o with
   | none => ok (done total)
   | some item =>
-    let i ← lift (Std.U64.wrapping_shl total 8#u32)
+    let i ← total <<< 8#u32
     let i1 ← lift (core.convert.num.FromU64U8.from item)
-    let total1 ← lift (Std.U64.wrapping_add i i1)
+    let total1 ← i + i1
     ok (cont (iter1, total1))
 
 /-- [fips205::helpers::to_int]: loop 0:
@@ -1937,6 +1943,10 @@ def helpers.to_int_loop
 /-- [fips205::helpers::to_int]:
     Source: 'src/helpers.rs', lines 22:0-40:1 -/
 def helpers.to_int (x : Slice Std.U8) (n : Std.U32) : Result Std.U64 := do
+  let left_val := Slice.len x
+  let right_val ← lift (UScalar.cast .Usize n)
+  massert (left_val = right_val)
+  massert (n <= 8#u32)
   let i ← core.slice.Slice.iter x
   let i1 ← lift (UScalar.cast .Usize n)
   let iter ←
@@ -1968,11 +1978,11 @@ def helpers.to_byte_loop.body
   | some i =>
     let a ← lift (core.num.U32.to_le_bytes total)
     let i1 ← Array.index_usize a 0#usize
-    let i2 ← lift (Std.U32.wrapping_sub n 1#u32)
-    let i3 ← lift (Std.U32.wrapping_sub i2 i)
+    let i2 ← n - 1#u32
+    let i3 ← i2 - i
     let i4 ← lift (UScalar.cast .Usize i3)
     let a1 ← Array.update s i4 i1
-    let total1 ← lift (Std.U32.wrapping_shr total 8#u32)
+    let total1 ← total >>> 8#u32
     ok (cont (iter1, a1, total1))
 
 /-- [fips205::helpers::to_byte]: loop 0:
@@ -1992,6 +2002,10 @@ def helpers.to_byte_loop
 def helpers.to_byte
   (x : Std.U32) (n : Std.U32) : Result (Array Std.U8 2#usize) := do
   let s := Array.repeat 2#usize 0#u8
+  let i ← LEN2 * LGW
+  let right_val ← core.num.U32.div_ceil i 8#u32
+  massert (n = right_val)
+  massert (n = 2#u32)
   helpers.to_byte_loop { start := 0#u32, «end» := n } n s x
 
 /-- [fips205::types::{impl zeroize::Zeroize for fips205::types::WotsSig<LEN, N>}::zeroize]:
@@ -2122,16 +2136,15 @@ def helpers.SlhDsaSig.serialize_loop0_loop0.body
   match o with
   | none => ok (done (out, start))
   | some node =>
-    let i ← lift (Std.Usize.wrapping_add start N)
+    let i ← start + N
     let (s, index_mut_back) ←
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
         { start, «end» := i }
     let s1 ← lift (Array.to_slice node)
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start N)
     let out1 := index_mut_back s2
-    ok (cont (iter1, out1, start1))
+    ok (cont (iter1, out1, i))
 
 /-- [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::serialize]: loop 1:
     Source: 'src/helpers.rs', lines 145:12-148:13 -/
@@ -2162,7 +2175,7 @@ def helpers.SlhDsaSig.serialize_loop0.body
   match o with
   | none => ok (done (out, start))
   | some k =>
-    let i ← lift (Std.Usize.wrapping_add start N)
+    let i ← start + N
     let (s, index_mut_back) ←
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
@@ -2170,15 +2183,13 @@ def helpers.SlhDsaSig.serialize_loop0.body
     let a ← Array.index_usize fs.private_key_value k
     let s1 ← lift (Array.to_slice a)
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start N)
     let a1 ← Array.index_usize fs.auth k
     let iter2 ←
       SharedArray.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
         a1.tree
     let out1 := index_mut_back s2
-    let (out2, start2) ←
-      helpers.SlhDsaSig.serialize_loop0_loop0 iter2 out1 start1
-    ok (cont (iter1, out2, start2))
+    let (out2, start1) ← helpers.SlhDsaSig.serialize_loop0_loop0 iter2 out1 i
+    ok (cont (iter1, out2, start1))
 
 /-- [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::serialize]: loop 0:
     Source: 'src/helpers.rs', lines 142:8-149:9 -/
@@ -2208,16 +2219,15 @@ def helpers.SlhDsaSig.serialize_loop1_loop0.body
   match o with
   | none => ok (done (out, start))
   | some block =>
-    let i ← lift (Std.Usize.wrapping_add start N)
+    let i ← start + N
     let (s, index_mut_back) ←
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
         { start, «end» := i }
     let s1 ← lift (Array.to_slice block)
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start N)
     let out1 := index_mut_back s2
-    ok (cont (iter1, out1, start1))
+    ok (cont (iter1, out1, i))
 
 /-- [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::serialize]: loop 3:
     Source: 'src/helpers.rs', lines 151:12-154:13 -/
@@ -2247,16 +2257,15 @@ def helpers.SlhDsaSig.serialize_loop1_loop1.body
   match o with
   | none => ok (done (out, start))
   | some node =>
-    let i ← lift (Std.Usize.wrapping_add start N)
+    let i ← start + N
     let (s, index_mut_back) ←
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
         { start, «end» := i }
     let s1 ← lift (Array.to_slice node)
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start N)
     let out1 := index_mut_back s2
-    ok (cont (iter1, out1, start1))
+    ok (cont (iter1, out1, i))
 
 /-- [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::serialize]: loop 4:
     Source: 'src/helpers.rs', lines 155:12-158:13 -/
@@ -2281,12 +2290,12 @@ def helpers.SlhDsaSig.serialize_loop1.body
   (iter : core.ops.range.Range Std.Usize) (out : Array Std.U8 SIG_LEN)
   (start : Std.Usize) :
   Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U8
-    SIG_LEN) × Std.Usize) (Array Std.U8 SIG_LEN))
+    SIG_LEN) × Std.Usize) ((Array Std.U8 SIG_LEN) × Std.Usize))
   := do
   let (o, iter1) ←
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
-  | none => ok (done out)
+  | none => ok (done (out, start))
   | some d =>
     let xs ← Array.index_usize hs.xmss_sigs d
     let iter2 ←
@@ -2310,7 +2319,7 @@ def helpers.SlhDsaSig.serialize_loop1
   Std.Usize} (iter : core.ops.range.Range Std.Usize)
   (hs : types.HtSig D HP LEN N) (out : Array Std.U8 SIG_LEN)
   (start : Std.Usize) :
-  Result (Array Std.U8 SIG_LEN)
+  Result ((Array Std.U8 SIG_LEN) × Std.Usize)
   := do
   loop
     (fun (iter1, out1, start1) => helpers.SlhDsaSig.serialize_loop1.body hs
@@ -2326,18 +2335,46 @@ def helpers.SlhDsaSig.serialize
   Result (Array Std.U8 SIG_LEN)
   := do
   let out := Array.repeat SIG_LEN 0#u8
-  let (s, index_mut_back) ←
+  let s ← lift (Array.to_slice out)
+  let left_val := Slice.len s
+  let i ← N * K
+  let i1 ← N + i
+  let i2 ← K * A
+  let i3 ← i2 * N
+  let i4 ← i1 + i3
+  let i5 ← HP * N
+  let i6 ← LEN * N
+  let i7 ← i5 + i6
+  let i8 ← D * i7
+  let _ ← i4 + i8
+  let i9 ← lift (Std.Usize.wrapping_mul N K)
+  let i10 ← lift (Std.Usize.wrapping_add N i9)
+  let i11 ← lift (Std.Usize.wrapping_mul K A)
+  let i12 ← lift (Std.Usize.wrapping_mul i11 N)
+  let i13 ← lift (Std.Usize.wrapping_add i10 i12)
+  let i14 ← lift (Std.Usize.wrapping_mul HP N)
+  let i15 ← lift (Std.Usize.wrapping_mul LEN N)
+  let i16 ← lift (Std.Usize.wrapping_add i14 i15)
+  let i17 ← lift (Std.Usize.wrapping_mul D i16)
+  let i18 ← lift (Std.Usize.wrapping_add i13 i17)
+  massert (left_val = i18)
+  let (s1, index_mut_back) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
       { start := 0#usize, «end» := N }
-  let s1 ← lift (Array.to_slice self.randomness)
-  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  let out1 := index_mut_back s2
+  let s2 ← lift (Array.to_slice self.randomness)
+  let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
+  let out1 := index_mut_back s3
   let (out2, start) ←
     helpers.SlhDsaSig.serialize_loop0 { start := 0#usize, «end» := K }
       self.fors_sig out1 N
-  helpers.SlhDsaSig.serialize_loop1 { start := 0#usize, «end» := D }
-    self.ht_sig out2 start
+  let (out3, start1) ←
+    helpers.SlhDsaSig.serialize_loop1 { start := 0#usize, «end» := D }
+      self.ht_sig out2 start
+  let s4 ← lift (Array.to_slice out3)
+  let right_val := Slice.len s4
+  massert (start1 = right_val)
+  ok out3
 
 /-- Trait implementation: [fips205::types::{impl zeroize::Zeroize for fips205::types::WotsSig<LEN, N>}]
     Source: 'src/types.rs', lines 150:23-150:30 -/
@@ -2517,15 +2554,14 @@ def helpers.SlhDsaSig.deserialize_loop0_loop0.body
                                       back im1))
   | some node =>
     let (s, to_slice_mut_back) ← lift (Array.to_slice_mut node)
-    let i ← lift (Std.Usize.wrapping_add start N)
+    let i ← start + N
     let s1 ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) bytes { start, «end» := i }
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start N)
     let node1 := to_slice_mut_back s2
     ok (cont (iter1, fun im => let im1 := next_back im (some node1)
-                               back im1, start1))
+                               back im1, i))
 
 /-- [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::deserialize]: loop 1:
     Source: 'src/helpers.rs', lines 189:12-192:13 -/
@@ -2561,25 +2597,23 @@ def helpers.SlhDsaSig.deserialize_loop0.body
   | some k =>
     let (a2, index_mut_back) ← Array.index_mut_usize a k
     let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a2)
-    let i ← lift (Std.Usize.wrapping_add start N)
+    let i ← start + N
     let s1 ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) bytes { start, «end» := i }
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start N)
     let (a3, index_mut_back1) ← Array.index_mut_usize a1 k
     let (iter2, into_iter_back) ←
       MutAArray.Insts.CoreIterTraitsCollectIntoIteratorMutATIterMut.into_iter
         a3.tree
     let a4 := to_slice_mut_back s2
-    let (start2, im, back) ←
-      helpers.SlhDsaSig.deserialize_loop0_loop0 iter2 (fun im1 => im1) bytes
-        start1
+    let (start1, im, back) ←
+      helpers.SlhDsaSig.deserialize_loop0_loop0 iter2 (fun im1 => im1) bytes i
     let im1 := back im
     let a5 := into_iter_back im1
     let a6 := index_mut_back1 { tree := a5 }
     let a7 := index_mut_back a4
-    ok (cont (iter1, a7, a6, start2))
+    ok (cont (iter1, a7, a6, start1))
 
 /-- [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::deserialize]: loop 0:
     Source: 'src/helpers.rs', lines 186:8-193:9 -/
@@ -2618,15 +2652,14 @@ def helpers.SlhDsaSig.deserialize_loop1_loop0.body
                                       back im1))
   | some block =>
     let (s, to_slice_mut_back) ← lift (Array.to_slice_mut block)
-    let i ← lift (Std.Usize.wrapping_add start N)
+    let i ← start + N
     let s1 ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) bytes { start, «end» := i }
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start N)
     let block1 := to_slice_mut_back s2
     ok (cont (iter1, fun im => let im1 := next_back im (some block1)
-                               back im1, start1))
+                               back im1, i))
 
 /-- [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::deserialize]: loop 3:
     Source: 'src/helpers.rs', lines 195:12-198:13 -/
@@ -2665,15 +2698,14 @@ def helpers.SlhDsaSig.deserialize_loop1_loop1.body
                                       back im1))
   | some node =>
     let (s, to_slice_mut_back) ← lift (Array.to_slice_mut node)
-    let i ← lift (Std.Usize.wrapping_add start N)
+    let i ← start + N
     let s1 ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) bytes { start, «end» := i }
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let start1 ← lift (Std.Usize.wrapping_add start N)
     let node1 := to_slice_mut_back s2
     ok (cont (iter1, fun im => let im1 := next_back im (some node1)
-                               back im1, start1))
+                               back im1, i))
 
 /-- [fips205::helpers::{fips205::types::SlhDsaSig<A, D, HP, K, LEN, N>}::deserialize]: loop 4:
     Source: 'src/helpers.rs', lines 199:12-202:13 -/
@@ -2699,13 +2731,13 @@ def helpers.SlhDsaSig.deserialize_loop1.body
   (bytes : Slice Std.U8) (iter : core.ops.range.Range Std.Usize)
   (a : Array (types.XmssSig HP LEN N) D) (start : Std.Usize) :
   Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array
-    (types.XmssSig HP LEN N) D) × Std.Usize) (Array (types.XmssSig HP LEN N)
-    D))
+    (types.XmssSig HP LEN N) D) × Std.Usize) ((Array (types.XmssSig HP LEN N)
+    D) × Std.Usize))
   := do
   let (o, iter1) ←
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
-  | none => ok (done a)
+  | none => ok (done (a, start))
   | some d =>
     let (xs, index_mut_back) ← Array.index_mut_usize a d
     let (iter2, into_iter_back) ←
@@ -2736,7 +2768,7 @@ def helpers.SlhDsaSig.deserialize_loop1
   {D : Std.Usize} {HP : Std.Usize} {LEN : Std.Usize} {N : Std.Usize}
   (iter : core.ops.range.Range Std.Usize) (bytes : Slice Std.U8)
   (a : Array (types.XmssSig HP LEN N) D) (start : Std.Usize) :
-  Result (Array (types.XmssSig HP LEN N) D)
+  Result ((Array (types.XmssSig HP LEN N) D) × Std.Usize)
   := do
   loop
     (fun (iter1, a1, start1) => helpers.SlhDsaSig.deserialize_loop1.body bytes
@@ -2750,6 +2782,28 @@ def helpers.SlhDsaSig.deserialize
   Std.Usize) (N : Std.Usize) (bytes : Slice Std.U8) :
   Result (types.SlhDsaSig A D HP K LEN N)
   := do
+  let left_val := Slice.len bytes
+  let i ← N * K
+  let i1 ← N + i
+  let i2 ← K * A
+  let i3 ← i2 * N
+  let i4 ← i1 + i3
+  let i5 ← HP * N
+  let i6 ← LEN * N
+  let i7 ← i5 + i6
+  let i8 ← D * i7
+  let _ ← i4 + i8
+  let i9 ← lift (Std.Usize.wrapping_mul N K)
+  let i10 ← lift (Std.Usize.wrapping_add N i9)
+  let i11 ← lift (Std.Usize.wrapping_mul K A)
+  let i12 ← lift (Std.Usize.wrapping_mul i11 N)
+  let i13 ← lift (Std.Usize.wrapping_add i10 i12)
+  let i14 ← lift (Std.Usize.wrapping_mul HP N)
+  let i15 ← lift (Std.Usize.wrapping_mul LEN N)
+  let i16 ← lift (Std.Usize.wrapping_add i14 i15)
+  let i17 ← lift (Std.Usize.wrapping_mul D i16)
+  let i18 ← lift (Std.Usize.wrapping_add i13 i17)
+  massert (left_val = i18)
   let a := Array.repeat N 0#u8
   let a1 := Array.repeat N 0#u8
   let a2 := Array.repeat K a1
@@ -2770,9 +2824,11 @@ def helpers.SlhDsaSig.deserialize
   let (a6, a7, start) ←
     helpers.SlhDsaSig.deserialize_loop0 { start := 0#usize, «end» := K }
       bytes a2 a3 N
-  let a8 ←
+  let (a8, start1) ←
     helpers.SlhDsaSig.deserialize_loop1 { start := 0#usize, «end» := D }
       bytes a4 start
+  let right_val := Slice.len bytes
+  massert (start1 = right_val)
   ok
     {
       randomness := a5,
@@ -2867,8 +2923,9 @@ def wots.chain
   (adrs : types.Adrs) :
   Result (Array Std.U8 N)
   := do
+  let i1 ← i + s
+  massert (i1 < core.num.U32.MAX)
   let adrs1 ← types.Adrs.Insts.CoreCloneClone.clone adrs
-  let i1 ← lift (Std.U32.wrapping_add i s)
   wots.chain_loop hashersHashersInst { start := i, «end» := i1 } hashers
     pk_seed adrs1 cap_x
 
@@ -2895,9 +2952,9 @@ def wots.wots_pk_from_sig_loop0.body
   match o with
   | none => ok (done csum)
   | some item =>
-    let i ← lift (Std.U32.wrapping_sub W 1#u32)
+    let i ← W - 1#u32
     let i1 ← U32.Insts.CoreOpsArithSubShared0U32U32.sub i item
-    let csum1 ← lift (Std.U32.wrapping_add csum i1)
+    let csum1 ← csum + i1
     ok (cont (iter1, csum1))
 
 /-- [fips205::wots::wots_pk_from_sig]: loop 0:
@@ -2933,8 +2990,8 @@ def wots.wots_pk_from_sig_loop1.body
     let adrs1 ← helpers.Adrs.set_chain_address adrs i1
     let a ← Array.index_usize sig.data i
     let i2 ← Array.index_usize msg i
-    let i3 ← lift (Std.U32.wrapping_sub W 1#u32)
-    let i4 ← lift (Std.U32.wrapping_sub i3 i2)
+    let i3 ← W - 1#u32
+    let i4 ← i3 - i2
     let a1 ← wots.chain hashersHashersInst hashers a i2 i4 pk_seed adrs1
     let a2 ← Array.update tmp i a1
     ok (cont (iter1, adrs1, a2))
@@ -2972,8 +3029,8 @@ def wots.wots_pk_from_sig
   let a := Array.repeat N 0#u8
   let tmp := Array.repeat LEN a
   let msg := Array.repeat LEN 0#u32
-  let i ← lift (Std.U32.wrapping_mul 2#u32 n32)
-  let i1 ← lift (Std.Usize.wrapping_mul 2#usize N)
+  let i ← 2#u32 * n32
+  let i1 ← 2#usize * N
   let (s, index_mut_back) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U32)) msg
@@ -2982,25 +3039,22 @@ def wots.wots_pk_from_sig
   let msg1 := index_mut_back s1
   let s2 ← lift (Array.to_slice msg1)
   let i2 ← core.slice.Slice.iter s2
-  let i3 ← lift (Std.Usize.wrapping_mul 2#usize N)
   let iter ←
     core.iter.traits.iterator.Iterator.take.trait_default
-      (core.iter.traits.iterator.IteratorSliceIter Std.U32) i2 i3
+      (core.iter.traits.iterator.IteratorSliceIter Std.U32) i2 i1
   let csum ← wots.wots_pk_from_sig_loop0 iter 0#u32
-  let i4 ← lift (Std.U32.wrapping_mul LEN2 LGW)
-  let i5 ← lift (i4 &&& 7#u32)
-  let i6 ← lift (Std.U32.wrapping_sub 8#u32 i5)
-  let i7 ← lift (i6 &&& 7#u32)
-  let csum1 ← lift (Std.U32.wrapping_shl csum i7)
-  let i8 ← lift (Std.U32.wrapping_mul LEN2 LGW)
-  let i9 ← core.num.U32.div_ceil i8 8#u32
-  let a1 ← helpers.to_byte csum1 i9
+  let i3 ← LEN2 * LGW
+  let i4 ← lift (i3 &&& 7#u32)
+  let i5 ← 8#u32 - i4
+  let i6 ← lift (i5 &&& 7#u32)
+  let csum1 ← csum <<< i6
+  let i7 ← core.num.U32.div_ceil i3 8#u32
+  let a1 ← helpers.to_byte csum1 i7
   let s3 ← lift (Array.to_slice a1)
-  let i10 ← lift (Std.Usize.wrapping_mul 2#usize N)
   let (s4, index_mut_back1) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U32)) msg1
-      { start := i10 }
+      { start := i1 }
   let s5 ← helpers.base_2b s3 LGW LEN2 s4
   let msg2 := index_mut_back1 s5
   let (adrs2, tmp1) ←
@@ -3009,8 +3063,8 @@ def wots.wots_pk_from_sig
   let wotspk_adrs ← types.Adrs.Insts.CoreCloneClone.clone adrs2
   let wotspk_adrs1 ←
     helpers.Adrs.set_type_and_clear wotspk_adrs types.WOTS_PK
-  let i11 ← helpers.Adrs.get_key_pair_address adrs2
-  let wotspk_adrs2 ← helpers.Adrs.set_key_pair_address wotspk_adrs1 i11
+  let i8 ← helpers.Adrs.get_key_pair_address adrs2
+  let wotspk_adrs2 ← helpers.Adrs.set_key_pair_address wotspk_adrs1 i8
   let pk ← hashersHashersInst.t_l hashers pk_seed wotspk_adrs2 tmp1
   ok pk
 
@@ -3068,9 +3122,9 @@ def xmss.xmss_pk_from_sig_loop.body
   match o with
   | none => ok (done node_0)
   | some k =>
-    let i ← lift (Std.U32.wrapping_add k 1#u32)
+    let i ← k + 1#u32
     let adrs1 ← helpers.Adrs.set_tree_height adrs i
-    let i1 ← lift (Std.U32.wrapping_shr idx k)
+    let i1 ← idx >>> k
     let i2 ← lift (i1 &&& 1#u32)
     if i2 = 0#u32
     then
@@ -3085,7 +3139,7 @@ def xmss.xmss_pk_from_sig_loop.body
       ok (cont (iter1, adrs2, node_1))
     else
       let i3 ← helpers.Adrs.get_tree_index adrs1
-      let i4 ← lift (Std.U32.wrapping_sub i3 1#u32)
+      let i4 ← i3 - 1#u32
       let tmp ← i4 / 2#u32
       let adrs2 ← helpers.Adrs.set_tree_index adrs1 tmp
       let i5 ← lift (UScalar.cast .Usize k)
@@ -3161,7 +3215,7 @@ def wots.wots_pkgen_loop.body
     let sk_adrs1 ← helpers.Adrs.set_chain_address sk_adrs i
     let sk ← hashersHashersInst.prf hashers pk_seed sk_seed sk_adrs1
     let adrs1 ← helpers.Adrs.set_chain_address adrs i
-    let i1 ← lift (Std.U32.wrapping_sub W 1#u32)
+    let i1 ← W - 1#u32
     let a ← wots.chain hashersHashersInst hashers sk 0#u32 i1 pk_seed adrs1
     let i2 ← lift (UScalar.cast .Usize i)
     let a1 ← Array.update tmp i2 a
@@ -3230,16 +3284,14 @@ def xmss.xmss_node
     let adrs3 ← helpers.Adrs.set_key_pair_address adrs2 i
     wots.wots_pkgen hashersHashersInst hashers sk_seed pk_seed adrs3
   else
-    let i1 ← lift (Std.U32.wrapping_mul 2#u32 i)
-    let i2 ← lift (Std.U32.wrapping_sub z 1#u32)
+    let i1 ← 2#u32 * i
+    let i2 ← z - 1#u32
     let lnode ←
       xmss.xmss_node H HP hashersHashersInst hashers sk_seed i1 i2 pk_seed
         adrs1
-    let i3 ← lift (Std.U32.wrapping_mul 2#u32 i)
-    let i4 ← lift (Std.U32.wrapping_add i3 1#u32)
-    let i5 ← lift (Std.U32.wrapping_sub z 1#u32)
+    let i3 ← i1 + 1#u32
     let rnode ←
-      xmss.xmss_node H HP hashersHashersInst hashers sk_seed i4 i5 pk_seed
+      xmss.xmss_node H HP hashersHashersInst hashers sk_seed i3 i2 pk_seed
         adrs1
     let adrs2 ← helpers.Adrs.set_type_and_clear adrs1 types.TREE
     let adrs3 ← helpers.Adrs.set_tree_height adrs2 z
@@ -3264,9 +3316,9 @@ def wots.wots_sign_loop0.body
   match o with
   | none => ok (done csum)
   | some item =>
-    let i ← lift (Std.U32.wrapping_sub W 1#u32)
-    let i1 ← lift (Std.U32.wrapping_sub i item)
-    let csum1 ← lift (Std.U32.wrapping_add csum i1)
+    let i ← W - 1#u32
+    let i1 ← i - item
+    let csum1 ← csum + i1
     ok (cont (iter1, csum1))
 
 /-- [fips205::wots::wots_sign]: loop 0:
@@ -3341,8 +3393,8 @@ def wots.wots_sign
   let a := Array.repeat N 0#u8
   let a1 := Array.repeat LEN a
   let msg := Array.repeat LEN 0#u32
-  let i ← lift (Std.U32.wrapping_mul 2#u32 n32)
-  let i1 ← lift (Std.Usize.wrapping_mul 2#usize N)
+  let i ← 2#u32 * n32
+  let i1 ← 2#usize * N
   let (s, index_mut_back) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U32)) msg
@@ -3351,30 +3403,27 @@ def wots.wots_sign
   let msg1 := index_mut_back s1
   let s2 ← lift (Array.to_slice msg1)
   let i2 ← core.slice.Slice.iter s2
-  let i3 ← lift (Std.Usize.wrapping_mul 2#usize N)
   let iter ←
     core.iter.traits.iterator.Iterator.take.trait_default
-      (core.iter.traits.iterator.IteratorSliceIter Std.U32) i2 i3
+      (core.iter.traits.iterator.IteratorSliceIter Std.U32) i2 i1
   let csum ← wots.wots_sign_loop0 iter 0#u32
-  let i4 ← lift (Std.U32.wrapping_mul LEN2 LGW)
-  let i5 ← lift (i4 &&& 7#u32)
-  let i6 ← lift (Std.U32.wrapping_sub 8#u32 i5)
-  let i7 ← lift (i6 &&& 7#u32)
-  let csum1 ← lift (Std.U32.wrapping_shl csum i7)
-  let i8 ← lift (Std.U32.wrapping_mul LEN2 LGW)
-  let i9 ← core.num.U32.div_ceil i8 8#u32
-  let a2 ← helpers.to_byte csum1 i9
+  let i3 ← LEN2 * LGW
+  let i4 ← lift (i3 &&& 7#u32)
+  let i5 ← 8#u32 - i4
+  let i6 ← lift (i5 &&& 7#u32)
+  let csum1 ← csum <<< i6
+  let i7 ← core.num.U32.div_ceil i3 8#u32
+  let a2 ← helpers.to_byte csum1 i7
   let s3 ← lift (Array.to_slice a2)
-  let i10 ← lift (Std.Usize.wrapping_mul 2#usize N)
   let (s4, index_mut_back1) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U32)) msg1
-      { start := i10 }
+      { start := i1 }
   let s5 ← helpers.base_2b s3 LGW LEN2 s4
   let sk_addrs ← types.Adrs.Insts.CoreCloneClone.clone adrs1
   let sk_addrs1 ← helpers.Adrs.set_type_and_clear sk_addrs types.WOTS_PRF
-  let i11 ← helpers.Adrs.get_key_pair_address adrs1
-  let sk_addrs2 ← helpers.Adrs.set_key_pair_address sk_addrs1 i11
+  let i8 ← helpers.Adrs.get_key_pair_address adrs1
+  let sk_addrs2 ← helpers.Adrs.set_key_pair_address sk_addrs1 i8
   let r1 ← core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from LEN
   let len32 ←
     core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
@@ -3403,7 +3452,7 @@ def xmss.xmss_sign_loop.body
   match o with
   | none => ok (done a)
   | some j =>
-    let i ← lift (Std.U32.wrapping_shr idx j)
+    let i ← idx >>> j
     let k ← lift (i ^^^ 1#u32)
     let a1 ←
       xmss.xmss_node H HP hashersHashersInst hashers sk_seed k j pk_seed adrs
@@ -3600,8 +3649,8 @@ def hypertree.ht_sign_loop.body
     let _ ← core.hint.black_box root
     ok (done (core.result.Result.Ok { xmss_sigs := a }))
   | some j =>
-    let i ← lift (Std.U64.wrapping_shl 1#u64 hp32)
-    let i1 ← lift (Std.U64.wrapping_sub i 1#u64)
+    let i ← 1#u64 <<< hp32
+    let i1 ← i - 1#u64
     let i2 ← lift (idx_tree &&& i1)
     let r ← U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from i2
     let r1 ←
@@ -3611,7 +3660,7 @@ def hypertree.ht_sign_loop.body
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let idx_tree1 ← lift (Std.U64.wrapping_shr idx_tree hp32)
+      let idx_tree1 ← idx_tree >>> hp32
       let adrs1 ← helpers.Adrs.set_layer_address adrs j
       let adrs2 ← helpers.Adrs.set_tree_address adrs1 idx_tree1
       let s ← lift (Array.to_slice root)
@@ -3715,8 +3764,8 @@ def hypertree.ht_verify_loop.body
       core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 node pk_root
     ok (done b)
   | some j =>
-    let i ← lift (Std.U64.wrapping_shl 1#u64 hp32)
-    let i1 ← lift (Std.U64.wrapping_sub i 1#u64)
+    let i ← 1#u64 <<< hp32
+    let i1 ← i - 1#u64
     let i2 ← lift (idx_tree &&& i1)
     let idx_leaf ← U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from i2
     let b ← core.result.Result.is_err idx_leaf
@@ -3726,7 +3775,7 @@ def hypertree.ht_verify_loop.body
       let idx_leaf1 ←
         core.result.Result.unwrap
           core.num.error.TryFromIntError.Insts.CoreFmtDebug idx_leaf
-      let idx_tree1 ← lift (Std.U64.wrapping_shr idx_tree hp32)
+      let idx_tree1 ← idx_tree >>> hp32
       let adrs1 ← helpers.Adrs.set_layer_address adrs j
       let adrs2 ← helpers.Adrs.set_tree_address adrs1 idx_tree1
       let i3 ← lift (UScalar.cast .Usize j)
@@ -3976,7 +4025,7 @@ def check_pre_hash
         then
           let i3 ← lift (core.convert.num.FromUsizeU8.from i2)
           let i4 := Slice.len hash_oid
-          let i5 ← lift (Std.Usize.wrapping_sub i4 2#usize)
+          let i5 ← i4 - 2#usize
           if i3 = i5
           then
             let i6 := Slice.len hash
@@ -4250,7 +4299,7 @@ def slh.slh_keygen_internal
     core.result.Result.unwrap core.num.error.TryFromIntError.Insts.CoreFmtDebug
       r1
   let adrs ← types.Adrs.Insts.CoreDefaultDefault.default
-  let i ← lift (Std.U32.wrapping_sub d32 1#u32)
+  let i ← d32 - 1#u32
   let adrs1 ← helpers.Adrs.set_layer_address adrs i
   let s ← lift (Array.to_slice sk_seed)
   let s1 ← lift (Array.to_slice pk_seed)
@@ -4514,7 +4563,7 @@ def traits.DummyRng.Insts.Rand_core_1RngCore.try_fill_bytes
   let a ← Array.index_usize self.data self.i
   let s ← lift (Array.to_slice a)
   let out1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 out s
-  let i ← lift (Std.Usize.wrapping_add self.i 1#usize)
+  let i ← self.i + 1#usize
   ok (core.result.Result.Ok (), { self with i }, out1)
 
 /-- [fips205::traits::{impl rand_core#1::RngCore for fips205::traits::DummyRng<N>}::fill_bytes]:
@@ -4765,40 +4814,40 @@ def slh.slh_sign_internal
   let s3 ← lift (Array.to_slice sk.pk_seed)
   let s4 ← lift (Array.to_slice sk.pk_root)
   let digest ← hashersHashersInst.h_msg hashers s2 s3 s4 m
-  let i ← lift (Std.Usize.wrapping_mul K A)
+  let i ← K * A
   let index1 ← core.num.Usize.div_ceil i 8#usize
   let md ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
       { start := 0#usize, «end» := index1 }
   let i1 ← H / D
-  let i2 ← lift (Std.Usize.wrapping_sub H i1)
+  let i2 ← H - i1
   let i3 ← core.num.Usize.div_ceil i2 8#usize
-  let index2 ← lift (Std.Usize.wrapping_add index1 i3)
+  let index2 ← index1 + i3
   let tmp_idx_tree ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
       { start := index1, «end» := index2 }
-  let i4 ← lift (Std.Usize.wrapping_mul 8#usize D)
+  let i4 ← 8#usize * D
   let i5 ← core.num.Usize.div_ceil H i4
-  let index3 ← lift (Std.Usize.wrapping_add index2 i5)
+  let index3 ← index2 + i5
   let tmp_idx_leaf ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
       { start := index2, «end» := index3 }
   let i6 ← h32 / d32
-  let i7 ← lift (Std.U32.wrapping_sub h32 i6)
+  let i7 ← h32 - i6
   let i8 ← core.num.U32.div_ceil i7 8#u32
   let i9 ← helpers.to_int tmp_idx_tree i8
-  let i10 ← lift (Std.U32.wrapping_sub h32 i6)
-  let i11 ← lift (Std.U32.wrapping_sub 64#u32 i10)
-  let i12 ← lift (Std.U64.wrapping_shr core.num.U64.MAX i11)
+  let i10 ← h32 - i6
+  let i11 ← 64#u32 - i10
+  let i12 ← core.num.U64.MAX >>> i11
   let idx_tree ← lift (i9 &&& i12)
-  let i13 ← lift (Std.U32.wrapping_mul 8#u32 d32)
+  let i13 ← 8#u32 * d32
   let i14 ← core.num.U32.div_ceil h32 i13
   let i15 ← helpers.to_int tmp_idx_leaf i14
-  let i16 ← lift (Std.U32.wrapping_sub 64#u32 i6)
-  let i17 ← lift (Std.U64.wrapping_shr core.num.U64.MAX i16)
+  let i16 ← 64#u32 - i6
+  let i17 ← core.num.U64.MAX >>> i16
   let idx_leaf ← lift (i15 &&& i17)
   let adrs1 ← helpers.Adrs.set_tree_address adrs idx_tree
   let adrs2 ← helpers.Adrs.set_type_and_clear adrs1 types.FORS_TREE
@@ -5080,40 +5129,40 @@ def slh.slh_verify_internal
   let s1 ← lift (Array.to_slice pk.pk_seed)
   let s2 ← lift (Array.to_slice pk.pk_root)
   let digest ← hashersHashersInst.h_msg hashers s s1 s2 m
-  let i ← lift (Std.Usize.wrapping_mul K A)
+  let i ← K * A
   let index1 ← core.num.Usize.div_ceil i 8#usize
   let md ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
       { start := 0#usize, «end» := index1 }
   let i1 ← H / D
-  let i2 ← lift (Std.Usize.wrapping_sub H i1)
+  let i2 ← H - i1
   let i3 ← core.num.Usize.div_ceil i2 8#usize
-  let index2 ← lift (Std.Usize.wrapping_add index1 i3)
+  let index2 ← index1 + i3
   let tmp_idx_tree ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
       { start := index1, «end» := index2 }
-  let i4 ← lift (Std.Usize.wrapping_mul 8#usize D)
+  let i4 ← 8#usize * D
   let i5 ← core.num.Usize.div_ceil H i4
-  let index3 ← lift (Std.Usize.wrapping_add index2 i5)
+  let index3 ← index2 + i5
   let tmp_idx_leaf ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) digest
       { start := index2, «end» := index3 }
   let i6 ← h32 / d32
-  let i7 ← lift (Std.U32.wrapping_sub h32 i6)
+  let i7 ← h32 - i6
   let i8 ← core.num.U32.div_ceil i7 8#u32
   let i9 ← helpers.to_int tmp_idx_tree i8
-  let i10 ← lift (Std.U32.wrapping_sub h32 i6)
-  let i11 ← lift (Std.U32.wrapping_sub 64#u32 i10)
-  let i12 ← lift (Std.U64.wrapping_shr core.num.U64.MAX i11)
+  let i10 ← h32 - i6
+  let i11 ← 64#u32 - i10
+  let i12 ← core.num.U64.MAX >>> i11
   let idx_tree ← lift (i9 &&& i12)
-  let i13 ← lift (Std.U32.wrapping_mul 8#u32 d32)
+  let i13 ← 8#u32 * d32
   let i14 ← core.num.U32.div_ceil h32 i13
   let i15 ← helpers.to_int tmp_idx_leaf i14
-  let i16 ← lift (Std.U32.wrapping_sub 64#u32 i6)
-  let i17 ← lift (Std.U64.wrapping_shr core.num.U64.MAX i16)
+  let i16 ← 64#u32 - i6
+  let i17 ← core.num.U64.MAX >>> i16
   let idx_leaf ← lift (i15 &&& i17)
   let adrs1 ← helpers.Adrs.set_tree_address adrs idx_tree
   let adrs2 ← helpers.Adrs.set_type_and_clear adrs1 types.FORS_TREE
@@ -5277,7 +5326,7 @@ def slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -5286,7 +5335,7 @@ def slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -5326,7 +5375,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -5334,7 +5383,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -5835,7 +5884,7 @@ def slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -5844,7 +5893,7 @@ def slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -5884,7 +5933,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -5892,7 +5941,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -6392,7 +6441,7 @@ def slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -6401,7 +6450,7 @@ def slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -6441,7 +6490,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -6449,7 +6498,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -6950,7 +6999,7 @@ def slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -6959,7 +7008,7 @@ def slh_dsa_shake_128f.PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -6999,7 +7048,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -7007,7 +7056,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -7507,7 +7556,7 @@ def slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -7516,7 +7565,7 @@ def slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -7556,7 +7605,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -7564,7 +7613,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -8065,7 +8114,7 @@ def slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -8074,7 +8123,7 @@ def slh_dsa_shake_192s.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -8114,7 +8163,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -8122,7 +8171,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -8622,7 +8671,7 @@ def slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -8631,7 +8680,7 @@ def slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -8671,7 +8720,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -8679,7 +8728,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -9180,7 +9229,7 @@ def slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -9189,7 +9238,7 @@ def slh_dsa_shake_192f.PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -9229,7 +9278,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -9237,7 +9286,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -9737,7 +9786,7 @@ def slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -9746,7 +9795,7 @@ def slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -9786,7 +9835,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -9794,7 +9843,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -10298,7 +10347,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -10307,7 +10356,7 @@ def
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -10347,7 +10396,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -10355,7 +10404,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -10855,7 +10904,7 @@ def slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -10864,7 +10913,7 @@ def slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -10904,7 +10953,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -10912,7 +10961,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -11416,7 +11465,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let bytes2 := index_mut_back1 s5
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let (s6, index_mut_back2) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -11425,7 +11474,7 @@ def
   let s7 ← lift (Array.to_slice self.pk_seed)
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let bytes3 := index_mut_back2 s8
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let (s9, index_mut_back3) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -11465,7 +11514,7 @@ def
   let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
   let (s6, to_slice_mut_back2) ← lift (Array.to_slice_mut a2)
   let i4 ← i / 2#usize
-  let i5 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i5 ← 3#usize * i
   let i6 ← i5 / 4#usize
   let s7 ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -11473,7 +11522,7 @@ def
       { start := i4, «end» := i6 }
   let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
   let (s9, to_slice_mut_back3) ← lift (Array.to_slice_mut a3)
-  let i7 ← lift (Std.Usize.wrapping_mul 3#usize i)
+  let i7 ← 3#usize * i
   let i8 ← i7 / 4#usize
   let s10 ←
     core.array.Array.index (core.ops.index.IndexSlice

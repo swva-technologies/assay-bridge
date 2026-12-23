@@ -20,10 +20,6 @@ namespace Bridge.SlhDsa
 variable {T : Type} {K LEN M N HP D A H : Std.Usize} {inst : hashers.Hashers T K LEN M N} {hs : T}
   {vp : ValidatedParams} {prims : Primitives vp.params} {R : Refines inst hs prims}
 
-/-- An assertion that holds. -/
-theorem massert_eq {P : Prop} [Decidable P] (h : P) : massert P = ok () := by
-  simp [massert, h]
-
 /-- Inserting at the front of a vector. -/
 theorem toList_insertIdx_zero {α : Type} {n : ℕ} (v : Vector α n) (x : α) :
     (v.insertIdx 0 x).toList = x :: v.toList := by
@@ -128,16 +124,17 @@ theorem ht_sign_loop_eq (Q : RefinesSecret R) (S : Sizes vp.params A D H HP K LE
       simp only [hypertree.ht_sign_loop.body]
       rw [next_u32 hj (by omega)]
       simp only [bind_ok, uncurry_apply_pair, lift, h1,
-        u64_shl _ (show vp.params.hp < 64 by omega), Nat.one_mul,
-        u64_sub (Nat.one_le_two_pow (n := vp.params.hp)),
+        u64_shl_ok _ (show vp.params.hp < 64 by omega), Nat.one_mul,
+        u64_sub_ok (show 2 ^ vp.params.hp < 2 ^ 64 by omega)
+          (Nat.one_le_two_pow (n := vp.params.hp)),
         u64_and_mask _ (show vp.params.hp ≤ 64 by omega), try_from_u64 hleaf,
         core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
         set_layer_address_eq,
-        u64_shr (show pos.tree.val < 2 ^ 64 by omega) (show vp.params.hp < 64 by omega),
+        u64_shr_ok (show pos.tree.val < 2 ^ 64 by omega) (show vp.params.hp < 64 by omega),
         cast_u32 (show pos.layer.val + 1 < 2 ^ 32 by omega)]
       rw [hsta]
       simp only [bind_ok, hx, clone_xmss]
-      rw [massert_eq (show usz (pos.layer.val + 1) < D by
+      rw [massert_of (show usz (pos.layer.val + 1) < D by
         change (usz (pos.layer.val + 1)).val < D.val
         rw [hv, S.d_val]; exact hj)]
       simp only [bind_ok]
@@ -219,7 +216,7 @@ theorem ht_sign_eq (Q : RefinesSecret R) (S : Sizes vp.params A D H HP K LEN M N
     try_from_usize S.hp_val (show vp.params.hp < 2 ^ 32 by omega), bind_ok,
     core.result.Result.unwrap, default_adrs_eq,
     set_tree_address_eq Adrs.zero _ (by norm_num [Adrs.zero]) htree, hadr, hx, hfn, clone_xmss]
-  rw [massert_eq (show (0#usize : Std.Usize) < D from h0D)]
+  rw [massert_of (show (0#usize : Std.Usize) < D from h0D)]
   simp only [bind_ok]
   rw [hmut]
   simp only [bind_ok, uncurry_apply_pair]

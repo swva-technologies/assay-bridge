@@ -4,6 +4,7 @@ public import Bridge.Sha2.Blocks256
 public import Bridge.Refine.Loop
 public import Bridge.Refine.Array
 public import Bridge.Refine.Byte
+public import Bridge.Refine.Checked
 public import Bridge.Refine.Slice
 public import Translated.LibcruxSha2.Funs
 import Mathlib.Tactic.IntervalCases

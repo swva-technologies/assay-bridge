@@ -95,7 +95,8 @@ theorem fors_node_eq (A : Std.Usize) (Q : RefinesSecret R) (sk : prims.SkSeed) (
     have hle : (2 * t + 1 + 1) * 2 ^ z ≤ 2 ^ 32 := by
       rw [pow_succ] at ht; nlinarith
     have hle' : (2 * t + 1) * 2 ^ z ≤ 2 ^ 32 := by nlinarith
-    have ht32 : t < 2 ^ 32 := by nlinarith
+    have ht2 : 2 * t + 1 + 1 ≤ 2 ^ 32 := (Nat.le_mul_of_pos_right _ hpos).trans hle
+    have ht32 : t < 2 ^ 32 := by omega
     have h1 : (1#u32 : Std.U32) = u32 1 := eq_u32 rfl
     have h2 : (2#u32 : Std.U32) = u32 2 := eq_u32 rfl
     rw [fors.fors_node]
@@ -103,7 +104,9 @@ theorem fors_node_eq (A : Std.Usize) (Q : RefinesSecret R) (sk : prims.SkSeed) (
     rw [ite_eq_right (fun h => by
       have := (u32_eq_zero (show z + 1 < 2 ^ 32 by omega)).1 h
       omega)]
-    simp only [lift, bind_ok, h1, h2, u32_mul, u32_add, u32_sub (show 1 ≤ z + 1 by omega),
+    simp only [lift, bind_ok, h1, h2, u32_mul_ok (show 2 < 2 ^ 32 by norm_num) ht32
+        (show 2 * t < 2 ^ 32 by omega), u32_add_ok (show 2 * t + 1 < 2 ^ 32 by omega),
+      u32_sub_ok (show z + 1 < 2 ^ 32 by omega) (show 1 ≤ z + 1 by omega),
       Nat.add_sub_cancel, ih (by omega) (2 * t) hle', ih (by omega) (2 * t + 1) hle,
       core.result.Result.Insts.CoreOpsTry.branch,
       set_tree_height_eq, set_tree_index_eq, hadr,
@@ -113,14 +116,14 @@ theorem fors_node_eq (A : Std.Usize) (Q : RefinesSecret R) (sk : prims.SkSeed) (
 /-! ## Signatures -/
 
 /-- The bounds that a leaf of the forest satisfies. -/
-theorem fors_leaf_lt {i f a : ℕ} (ha : a ≤ 24) (hi : i < 64) (hf : f < 2 ^ a) :
+theorem fors_leaf_lt {i f a : ℕ} (ha : a ≤ 15) (hi : i < 64) (hf : f < 2 ^ a) :
     (i * 2 ^ a + f) < 2 ^ 31 := by
-  have hpow : 2 ^ a ≤ 2 ^ 24 := Nat.pow_le_pow_right (by norm_num) ha
-  have : i * 2 ^ a ≤ 63 * 2 ^ 24 := Nat.mul_le_mul (by omega) hpow
+  have hpow : 2 ^ a ≤ 2 ^ 15 := Nat.pow_le_pow_right (by norm_num) ha
+  have : i * 2 ^ a ≤ 63 * 2 ^ 15 := Nat.mul_le_mul (by omega) hpow
   omega
 
 /-- **`fors_auth_path` computes the authentication path** of leaf `f` of tree `i`. -/
-theorem fors_auth_path_eq (Q : RefinesSecret R) (hA : A.val = p.a) (ha' : p.a ≤ 24)
+theorem fors_auth_path_eq (Q : RefinesSecret R) (hA : A.val = p.a) (ha' : p.a ≤ 15)
     (sk : prims.SkSeed) (sd : prims.PkSeed) (a : SLHDSA.Adrs) (ha : InDomain a)
     (hat : (a.setTypeAndClear .forsTree).setKeyPairAddress a.getKeyPairAddress = a)
     (i f : ℕ) (hi : i < 64) (hf : f < 2 ^ p.a) :
@@ -163,6 +166,8 @@ theorem fors_auth_path_eq (Q : RefinesSecret R) (hA : A.val = p.a) (ha' : p.a �
       refine (Nat.mul_le_mul_right _ h2).trans ?_
       rw [Nat.mul_assoc, ← pow_add, show p.a - j + j = p.a by omega]
       exact (Nat.mul_le_mul_left 64 (Nat.pow_le_pow_right (by norm_num) ha')).trans (by norm_num)
+    have hsum : i * 2 ^ (p.a - j) + PerfectMerkleTree.sibling (f / 2 ^ j) < 2 ^ 32 :=
+      Nat.lt_of_succ_le ((Nat.le_mul_of_pos_right _ (by positivity)).trans hbound)
     have htop : (auth.toList.map R.node).getD j d = R.node (forsNode prims sk sd a j
         (i * 2 ^ (p.a - j) + PerfectMerkleTree.sibling (f / 2 ^ j))) := by
       rw [hnode, forsNode, ← intrinsicAuthPath_getElem _ _ _ p.a _ hj, ← hauth]
@@ -173,8 +178,9 @@ theorem fors_auth_path_eq (Q : RefinesSecret R) (hA : A.val = p.a) (ha' : p.a �
     simp only [fors.fors_auth_path_loop.body]
     rw [next_u32 hj (by omega)]
     simp only [bind_ok, uncurry_apply_pair, lift, cast_u32 (show j < 2 ^ 32 by omega),
-      u32_shr hf32 (show j < 32 by omega), u32_xor_one_eq_sibling, u32_sub hj.le,
-      u32_shl _ (show p.a - j < 32 by omega), u32_add,
+      u32_shr_ok hf32 (show j < 32 by omega), u32_xor_one_eq_sibling,
+      u32_sub_ok (show p.a < 2 ^ 32 by omega) hj.le, u32_shl_ok _ (show p.a - j < 32 by omega),
+      u32_add_ok hsum,
       fors_node_eq A Q sk sd a ha hat j (by omega) _ hbound,
       core.result.Result.Insts.CoreOpsTry.branch]
     refine (congrArg (· >>= _) hup).trans ((bind_ok _ _).trans ?_)
@@ -186,7 +192,7 @@ theorem fors_auth_path_eq (Q : RefinesSecret R) (hA : A.val = p.a) (ha' : p.a �
 /-- **`fors_sign` is FIPS 205's Algorithm 16**, for an address of type `FORS_TREE` whose last two
 words are zero. -/
 theorem fors_sign_eq (Q : RefinesSecret R) (hA : A.val = p.a) (hK : K.val = p.k)
-    (ha0 : 0 < p.a) (ha' : p.a ≤ 24) (hk : p.k ≤ 64) (sk : prims.SkSeed) (sd : prims.PkSeed)
+    (ha0 : 0 < p.a) (ha' : p.a ≤ 15) (hk : p.k ≤ 64) (sk : prims.SkSeed) (sd : prims.PkSeed)
     (a : SLHDSA.Adrs) (ha : InDomain a)
     (hat : (a.setTypeAndClear .forsTree).setKeyPairAddress a.getKeyPairAddress = a)
     (md : Slice Std.U8) (hmd : md.val.length = p.digestBytes) :
@@ -198,12 +204,12 @@ theorem fors_sign_eq (Q : RefinesSecret R) (hA : A.val = p.a) (hK : K.val = p.k)
   set sks := sig.toList.map fun t => R.node t.sk with hsks
   set auths := sig.toList.map fun t => (⟨encodeNodes R.node hA t.auth⟩ : types.Auth A N)
     with hauths
-  have hbits : p.k * p.a ≤ 64 * 24 := Nat.mul_le_mul hk ha'
+  have hbits : p.k * p.a ≤ 64 * 15 := Nat.mul_le_mul hk ha'
   have hdb : p.digestBytes = (p.k * p.a + 7) / 8 := rfl
   have h0 : (0#u32 : Std.U32) = u32 0 := eq_u32 rfl
   -- The indices.
-  obtain ⟨o, ho, hb⟩ := base_2b_eq md (by omega) p.a p.k ha0 ha' (u32 p.k)
-    (Array.repeat K 0#u32).to_slice (by simp [hK]) (by omega)
+  obtain ⟨o, ho, hb⟩ := base_2b_eq md (by omega) p.a p.k ha0 (by omega)
+    (Array.repeat K 0#u32).to_slice (by simp [hK]) (by omega) (by omega)
   have hol : o.val.length = K.val := by rw [ho]; simp [hK]
   have hfn : core.array.from_fn K
       (fors.fors_sign.closure.Insts.CoreOpsFunctionFnMutTupleUsizeAuth A inst) () =
@@ -250,7 +256,8 @@ theorem fors_sign_eq (Q : RefinesSecret R) (hA : A.val = p.a) (hK : K.val = p.k)
       simp only [fors.fors_sign_loop.body]
       rw [next_u32 hi (by omega)]
       simp only [bind_ok, uncurry_apply_pair, lift, cast_u32 (show i < 2 ^ 32 by omega),
-        u32_shl _ (show p.a < 32 by omega), hgi, u32_add,
+        u32_shl_ok _ (show p.a < 32 by omega), hgi,
+        u32_add_ok (show i * 2 ^ p.a + f < 2 ^ 32 by omega),
         fors_sk_gen_eq Q sk sd a ha _ (show i * 2 ^ p.a + f < 2 ^ 32 by omega)]
       rw [hm₁]
       simp only [bind_ok, uncurry_apply_pair]

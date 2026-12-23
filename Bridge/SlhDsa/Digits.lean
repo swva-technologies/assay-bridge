@@ -38,7 +38,7 @@ theorem from_u8_u32 (x : Std.U8) : core.convert.num.FromU32U8.from x = u32 (toUI
 /-! ## `to_int` -/
 
 /-- **`to_int` is FIPS 205's `toInt`**, modulo `2^64`, on the first `n` bytes. -/
-theorem to_int_eq (x : Slice Std.U8) (n : ℕ) (hn : n ≤ x.val.length) (h32 : n < 2 ^ 32) :
+theorem to_int_eq (x : Slice Std.U8) (n : ℕ) (hn : x.val.length = n) (hn8 : n ≤ 8) :
     helpers.to_int x (u32 n) = ok (u64 (toInt ((toBytes x.val).take n))) := by
   have hstep : ∀ i < n, toInt ((toBytes x.val).take (i + 1)) =
       toInt ((toBytes x.val).take i) * 2 ^ 8 + (toUInt8 (x.val.getD i 0#u8)).toNat := by
@@ -46,7 +46,24 @@ theorem to_int_eq (x : Slice Std.U8) (n : ℕ) (hn : n ≤ x.val.length) (h32 : 
     have hi' : i < (toBytes x.val).length := by simp; omega
     rw [List.take_succ_eq_append_getElem hi', toInt_append_byte]
     simp [toBytes, List.getD_eq_getElem?_getD, show i < x.val.length by omega]
-  simp only [helpers.to_int, core.slice.Slice.iter, lift, bind_ok, cast_u32 h32,
+  have h32 : n < 2 ^ 32 := by omega
+  have hbyte : ∀ i, (toUInt8 (x.val.getD i 0#u8)).toNat < 2 ^ 8 := fun i => UInt8.toNat_lt _
+  have hp : ∀ i < n, (256 : ℕ) ^ ((toBytes x.val).take i).length ≤ 256 ^ 7 := fun i hi =>
+    Nat.pow_le_pow_right (by norm_num) (by simp; omega)
+  have hsum : ∀ i < n, toInt ((toBytes x.val).take i) * 2 ^ 8 +
+      (toUInt8 (x.val.getD i 0#u8)).toNat < 2 ^ 64 := by
+    intro i hi
+    have h1 : toInt ((toBytes x.val).take i) + 1 ≤ 256 ^ 7 :=
+      (toInt_lt_pow ((toBytes x.val).take i)).trans_le (hp i hi)
+    calc _ < toInt ((toBytes x.val).take i) * 2 ^ 8 + 2 ^ 8 := Nat.add_lt_add_left (hbyte i) _
+      _ = (toInt ((toBytes x.val).take i) + 1) * 2 ^ 8 := by ring
+      _ ≤ 256 ^ 7 * 2 ^ 8 := Nat.mul_le_mul_right _ h1
+      _ = 2 ^ 64 := by norm_num
+  have a1 : Slice.len x = usz n := eq_usz (by simp [hn])
+  have a2 : u32 n ≤ 8#u32 := by
+    change (u32 n).val ≤ 8
+    rwa [u32_val h32]
+  simp only [helpers.to_int, massert_of a1, massert_of a2, core.slice.Slice.iter, lift, bind_ok, cast_u32 h32,
     core.iter.traits.iterator.Iterator.take.trait_default, helpers.to_int_loop]
   refine (bind_ok _ _).trans ?_
   refine loop_of_states _ (fun i => ((⟨⟨x, i⟩, usz (n - i)⟩, u64 (toInt ((toBytes x.val).take i))) :
@@ -56,8 +73,8 @@ theorem to_int_eq (x : Slice Std.U8) (n : ℕ) (hn : n ≤ x.val.length) (h32 : 
     have h8 : (8#u32 : Std.U32) = u32 8 := eq_u32 rfl
     simp only [helpers.to_int_loop.body]
     rw [h1, take_next x i _ 0#u8 (by omega) (by omega)]
-    simp only [bind_ok, uncurry_apply_pair, lift, h8, u64_shl _ (show 8 < 64 by norm_num),
-      from_u8_u64, u64_add, hstep i hi]
+    simp only [bind_ok, uncurry_apply_pair, lift, h8, u64_shl_ok _ (show 8 < 64 by norm_num),
+      from_u8_u64, u64_add_ok (hsum i hi), hstep i hi]
   · simp only [helpers.to_int_loop.body, Nat.sub_self]
     rw [take_next_done]
     simp only [bind_ok, uncurry_apply_pair]
@@ -82,7 +99,14 @@ theorem to_byte_two_eq (x : ℕ) (hx : x < 2 ^ 32) :
     have h0 : (0#u32 : Std.U32) = u32 0 := eq_u32 rfl
     have h8 : (8#u32 : Std.U32) = u32 8 := eq_u32 rfl
     have h1 : (1#u32 : Std.U32) = u32 1 := eq_u32 rfl
-    rw [helpers.to_byte, hr, helpers.to_byte_loop, h0]
+    have hn : ((LEN2 * LGW) : Result Std.U32) = ok (u32 12) := by
+      rw [show LEN2 = u32 3 by simp only [global_simps]; exact eq_u32 rfl,
+        show LGW = u32 4 by simp only [global_simps]; exact eq_u32 rfl]
+      exact u32_mul_ok (by norm_num) (by norm_num) (by norm_num)
+    have h2 : (2#u32 : Std.U32) = u32 2 := eq_u32 rfl
+    simp only [helpers.to_byte, hr, hn, h8, h2, bind_ok, massert_of,
+      u32_div_ceil (show 12 < 2 ^ 32 by norm_num) (show 8 < 2 ^ 32 by norm_num) (by norm_num)]
+    rw [helpers.to_byte_loop, h0]
     have hx0 : u32 x = u32 (x / 2 ^ (8 * 0)) := by simp
     rw [hx0]
     refine loop_of_states _ (fun i => ((⟨u32 i, u32 2⟩, r i, u32 (x / 2 ^ (8 * i))) :
@@ -90,9 +114,10 @@ theorem to_byte_two_eq (x : ℕ) (hx : x < 2 ^ 32) :
     · intro i hi
       simp only [helpers.to_byte_loop.body]
       rw [next_u32 hi (by norm_num)]
-      simp only [bind_ok, uncurry_apply_pair, lift, h1, h8, u32_sub (show 1 ≤ 2 by norm_num),
-        u32_sub (show i ≤ 2 - 1 by omega), cast_u32 (show 2 - 1 - i < 2 ^ 32 by omega),
-        u32_shr ((Nat.div_le_self _ _).trans_lt hx) (show 8 < 32 by norm_num),
+      simp only [bind_ok, uncurry_apply_pair, lift, h1, h8,
+        u32_sub_ok (show 2 < 2 ^ 32 by norm_num) (show 1 ≤ 2 by norm_num),
+        u32_sub_ok (show 2 - 1 < 2 ^ 32 by norm_num) (show i ≤ 2 - 1 by omega), cast_u32 (show 2 - 1 - i < 2 ^ 32 by omega),
+        u32_shr_ok ((Nat.div_le_self _ _).trans_lt hx) (show 8 < 32 by norm_num),
         Nat.div_div_eq_div_mul, ← pow_add]
       have hv : (usz (2 - 1 - i)).val = 2 - 1 - i := usz_val (by omega)
       rw [index_eq _ _ 0#u8 (by simp)]
@@ -169,7 +194,9 @@ theorem base_2b_fill_eq (x : Slice Std.U8) (hx : x.val.length < 2 ^ 32) (b : ℕ
       have h1' : (1#usize : Std.Usize) = usz 1 := eq_usz rfl
       simp only [helpers.base_2b_loop0_loop0.body, hlt bits hbits,
         show bits < b by omega, ite_true, bind_ok, lift, h8, h1', hidx, from_u8_u32,
-        u32_shl _ (show 8 < 32 by norm_num), u32_add, usz_add]
+        u32_shl_ok _ (show 8 < 32 by norm_num), u32_shl_add_ok _ (UInt8.toNat_lt _),
+        u32_add_ok (show bits + 8 < 2 ^ 32 by omega),
+        usz_add_ok (show inn + 1 < 2 ^ 32 by omega)]
       rw [helpers.base_2b_loop0_loop0] at h6
       simpa only [helpers.base_2b_loop0_loop0.body, lift, bind_ok, h8, h1', from_u8_u32,
         show (256 : ℕ) = 2 ^ 8 by norm_num] using h6
@@ -203,10 +230,10 @@ theorem base2b_eq_map (x : List UInt8) (b n : ℕ) :
 
 /-- **`base_2b` is FIPS 205's `base_2^b`**: it fills the slice with the digits of the model. -/
 theorem base_2b_eq (x : Slice Std.U8) (hx : x.val.length < 2 ^ 32) (b n : ℕ) (h0 : 0 < b)
-    (hb : b ≤ 24) (m : Std.U32) (s : Slice Std.U32) (hs : s.val.length = n)
+    (hb : b < 16) (s : Slice Std.U32) (hs : s.val.length = n) (hn32 : n < 2 ^ 27)
     (hn : n * b ≤ 8 * x.val.length) :
     ∃ o : Slice Std.U32, o.val = (base2b (toBytes x.val) b n).map u32 ∧
-      helpers.base_2b x (u32 b) m s = ok o := by
+      helpers.base_2b x (u32 b) (u32 n) s = ok o := by
   set X := toBytes x.val with hX
   let g : ℕ → Std.U32 := fun i => u32 (digitAt X b i)
   -- What is known of the state before digit `i`.
@@ -221,7 +248,7 @@ theorem base_2b_eq (x : Slice Std.U8) (hx : x.val.length < 2 ^ 32) (b n : ℕ) (
       obtain ⟨inn, h1, h2, h3, h4⟩ := ih (by omega)
       have hle : (i + 1) * b ≤ n * b := Nat.mul_le_mul_right b hi
       rw [Nat.add_mul, Nat.one_mul] at hle ⊢
-      obtain ⟨inn', total', bits', k1, k2, k3, k4, k5, _⟩ := base_2b_fill_eq x hx b hb _ inn
+      obtain ⟨inn', total', bits', k1, k2, k3, k4, k5, _⟩ := base_2b_fill_eq x hx b (by omega) _ inn
         (digitState X b i).2.1 (digitState X b i).2.2 le_rfl h2 (by omega) (by omega)
       have hst : digitState X b (i + 1) = (X.drop inn', total', bits' - b) := by
         rw [digitState, h1, k5]
@@ -258,7 +285,7 @@ theorem base_2b_eq (x : Slice Std.U8) (hx : x.val.length < 2 ^ 32) (b n : ℕ) (
       obtain ⟨h1', h2', h3', h4'⟩ := hinn (i + 1) (by omega)
       have hle : (i + 1) * b ≤ n * b := Nat.mul_le_mul_right b hi
       rw [Nat.add_mul, Nat.one_mul] at hle h3'
-      obtain ⟨inn', total', bits', k1, k2, k3, k4, k5, k6⟩ := base_2b_fill_eq x hx b hb _ (inn i)
+      obtain ⟨inn', total', bits', k1, k2, k3, k4, k5, k6⟩ := base_2b_fill_eq x hx b (by omega) _ (inn i)
         (digitState X b i).2.1 (digitState X b i).2.2 le_rfl h2 (by omega) (by omega)
       have hst : digitState X b (i + 1) = (X.drop inn', total', bits' - b) := by
         rw [digitState, h1, k5]
@@ -279,9 +306,13 @@ theorem base_2b_eq (x : Slice Std.U8) (hx : x.val.length < 2 ^ 32) (b n : ℕ) (
       have h32 : (32#u32 : Std.U32) = u32 32 := eq_u32 rfl
       simp only [helpers.base_2b_loop0.body]
       rw [iterMut_next s i 0#u32 (by omega)]
-      simp only [bind_ok, uncurry_apply_pair, k6, lift, h32, u32_sub k1,
-        u32_sub (show b ≤ 32 by omega), u32_max_shr h0 (show b ≤ 32 by omega)]
-      rw [hmod, u32_shr (Nat.mod_lt _ (by norm_num)) (by omega), u32_and_mask _ (by omega), hdiv,
+      simp only [bind_ok, uncurry_apply_pair, k6, lift, h32,
+        u32_sub_ok (show bits' < 2 ^ 32 by omega) k1,
+        u32_sub_ok (show 32 < 2 ^ 32 by norm_num) (show b ≤ 32 by omega),
+        u32_max_shr_ok h0 (show b ≤ 32 by omega)]
+      rw [hmod, u32_shr_ok (Nat.mod_lt _ (by norm_num)) (by omega)]
+      simp only [bind_ok]
+      rw [u32_and_mask _ (by omega), hdiv,
         ← hdig, ← hmod, hst, hii]
       rfl
     · simp only [helpers.base_2b_loop0.body]
@@ -289,7 +320,22 @@ theorem base_2b_eq (x : Slice Std.U8) (hx : x.val.length < 2 ^ 32) (b n : ℕ) (
       rw [hs] at hd
       rw [hd]
       simp only [bind_ok, uncurry_apply_pair]
-  simp only [helpers.base_2b, core.slice.Slice.iter_mut, bind_ok, uncurry_apply_pair]
+  have hnb : n * b < 2 ^ 31 := by nlinarith
+  have h8 : (8#u32 : Std.U32) = u32 8 := eq_u32 rfl
+  have a1 : Slice.len x ≥ usz ((n * b + 8 - 1) / 8) := by
+    change (usz _).val ≤ (Slice.len x).val
+    rw [usz_val (by omega)]
+    simp
+    omega
+  have a2 : u32 b < 16#u32 := by
+    change (u32 b).val < 16
+    rwa [u32_val (by omega)]
+  have a3 : usz n = Slice.len s := (eq_usz (by simp [hs])).symm
+  simp only [helpers.base_2b, h8, u32_mul_ok (show n < 2 ^ 32 by omega) (show b < 2 ^ 32 by omega)
+    (show n * b < 2 ^ 32 by omega),
+    u32_div_ceil (show n * b < 2 ^ 32 by omega) (show 8 < 2 ^ 32 by norm_num) (by norm_num), lift,
+    cast_u32 (show (n * b + 8 - 1) / 8 < 2 ^ 32 by omega), cast_u32 (show n < 2 ^ 32 by omega),
+    massert_of a1, massert_of a2, massert_of a3, core.slice.Slice.iter_mut, bind_ok, uncurry_apply_pair]
   rw [hloop]
   simp only [bind_ok]
 
