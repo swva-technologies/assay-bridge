@@ -25,15 +25,22 @@ in [`PLAN.md` § 8](PLAN.md#8-trusted-base-and-assumptions).
 "Every message" means every slice, so at most `usize::MAX` bytes. The theorems hold for 32-bit and
 64-bit `usize`. The caller's old buffer contents do not affect the result.
 
-## `libcrux-sha2` 0.0.11 with our changes, portable
+## `libcrux-sha2` 0.0.11 with our changes
 
-The changes write HACL\*'s unrolled loops as loops (`translation/libcrux-sha2/source.patch`).
+The changes write HACL\*'s unrolled loops as loops and, on x86_64, add SHA-256 compression with the
+SHA extensions (`translation/libcrux-sha2/source.patch`). The intrinsics it calls are the models of
+`Bridge/X86/Intrinsics.lean`, transcribed from Intel's pseudocode and tested against the processor
+(`scripts/check_intrinsics.sh`). Whether the processor has the extensions (`shani::available`) is
+an opaque constant in Lean, so the statements below hold on both branches.
 
 | Rust function | Lean statement | Status |
 |---|---|---|
 | `sha256` | `Bridge.Sha2.sha256_eq` (`Bridge/Sha2/Sha256.lean`): on every message of fewer than `2^32` bytes, the call returns a digest whose bytes are `VCVio.Algorithms.Sha2.sha256` of the message | Proved |
 | `sha512` | `Bridge.Sha2.sha512_eq` (`Bridge/Sha2/Sha512.lean`): the same with `VCVio.Algorithms.Sha2.sha512` | Proved |
-| `hacl::sha256_update`, `sha512_update` (the compression functions) | `Bridge.Sha2.update_eq`, `update_eq64` (`Bridge/Sha2/Compress256.lean`, `Compress512.lean`): one block, VCVio's compression function | Proved |
+| `hacl::sha256_update`, `sha512_update` (the compression functions) | `Bridge.Sha2.update_eq` (`Bridge/Sha2/ShaNi.lean`), `update_eq64` (`Bridge/Sha2/Compress512.lean`): one block, VCVio's compression function, whichever compression `sha256_update` runs | Proved |
+| `hacl::sha256_update_portable` | `Bridge.Sha2.update_portable_eq` (`Bridge/Sha2/Compress256.lean`): one block, VCVio's compression function | Proved |
+| `shani::sha256_update` (SHA-NI, x86_64) | `Bridge.Sha2.ShaNi.shani_update_eq` (`Bridge/Sha2/ShaNi.lean`): one block, VCVio's compression function, with the models of the eight intrinsics | Proved |
+| `_mm_sha256rnds2_epu32`, `_mm_sha256msg1_epu32`, `_mm_sha256msg2_epu32` | `Bridge.Sha2.ShaNi.rnds2_eq`, `msg1_eq`, `msg2_eq`, `schedule_eq` (`Bridge/Sha2/ShaNiRounds.lean`): on the models, two rounds of FIPS 180-4 and the next four words of the message schedule | Proved |
 | `impl_hacl::Sha256` and `Sha512`: `new`, `update`, `finish` (HACL\*'s streaming API) | `Bridge.Sha2.new256_eq`, `update256_eq`, `finish256_eq` (`Bridge/Sha2/Stream256.lean`) and `new512_eq`, `update512_eq`, `finish512_eq` (`Bridge/Sha2/Stream512.lean`): `new` has absorbed nothing, each `update` with fewer than `2^32` bytes appends them, and `finish` returns VCVio's SHA-256 or SHA-512 of everything absorbed, as long as the total stays below `2^61` bytes | Proved |
 
 The crate stores the message length in 32 bits and panics on a message of `2^32` bytes or more.
@@ -44,7 +51,7 @@ SHA-512; one bound serves both).
 
 ## `fips205` 0.5.0, SHAKE parameter sets
 
-Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...65846f4585f1043c35553ce474354ceba929b343).
+Version 0.5.0 with the changes in [our fork](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...2c0e0be0f2ef748b450ef7d61b8a26d3b1cf2556).
 "Each set" is SLH-DSA-SHAKE-128s, 128f, 192s, 192f, 256s and
 256f. The crate hashes through `libcrux-sha3`'s `Shake256Xof`, which is translated and proved with
 it, so no hash function is assumed. The tests run NIST's ACVP vectors for FIPS 205 on the

@@ -23,6 +23,8 @@ public import Bridge.Sha2.Compress256
 public import Bridge.Sha2.Compress512
 public import Bridge.Sha2.Sha256
 public import Bridge.Sha2.Sha512
+public import Bridge.Sha2.ShaNi
+public import Bridge.Sha2.ShaNiRounds
 public import Bridge.Sha2.Stream256
 public import Bridge.Sha2.Stream512
 public import Bridge.SlhDsa.Address
@@ -62,6 +64,7 @@ public import Bridge.SlhDsa.Wots
 public import Bridge.SlhDsa.WotsSign
 public import Bridge.SlhDsa.Xmss
 public import Bridge.SlhDsa.XmssSign
+public import Bridge.X86.Intrinsics
 
 /-!
 # Bridge

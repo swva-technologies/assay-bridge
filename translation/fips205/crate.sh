@@ -6,7 +6,7 @@ CRATE_SHA256="4a5a5dcc490a93ad15deabf0534af8b2b6e9d20e01e8066f6fcba4da7e316100"
 # The source is a branch of a fork: version 0.5.0 with the changes that Aeneas needs, and a
 # Cargo.lock. The script checks that the branch starts from the published source.
 CRATE_REPOSITORY="https://github.com/swva-technologies/fips205"
-CRATE_COMMIT="65846f4585f1043c35553ce474354ceba929b343"
+CRATE_COMMIT="2c0e0be0f2ef748b450ef7d61b8a26d3b1cf2556"
 CRATE_BASE="9199add82e2b647c908e416c4c7ece2c92112ae2"
 
 LEAN_MODULE="Fips205"

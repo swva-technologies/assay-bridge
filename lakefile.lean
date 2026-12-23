@@ -40,6 +40,11 @@ lean_exe translation_tests where
   root := `TranslationTests
   srcDir := "tests"
 
+/-- The models of the x86 intrinsics against the processor's results (`tests/intrinsics`). -/
+lean_exe intrinsic_tests where
+  root := `IntrinsicTests
+  srcDir := "tests"
+
 /-- NIST's ACVP vectors for SLH-DSA on the translated code. -/
 lean_exe acvp_tests where
   root := `AcvpTests
