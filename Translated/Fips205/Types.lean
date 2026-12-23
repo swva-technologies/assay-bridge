@@ -21,34 +21,34 @@ set_option maxRecDepth 2048
 
 namespace fips205
 
-/-- Trait declaration: [rand_core::RngCore]
+/-- Trait declaration: [rand_core#1::RngCore]
     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.6.4/src/lib.rs', lines 142:0-142:17
-    Name pattern: [rand_core::RngCore]
+    Name pattern: [rand_core#1::RngCore]
     Visibility: public -/
-@[rust_trait "rand_core::RngCore"]
-structure rand_core.RngCore (Self : Type _) where
+@[rust_trait "rand_core#1::RngCore"]
+structure rand_core_1.RngCore (Self : Type _) where
   next_u32 : Self → Result (Std.U32 × Self)
   next_u64 : Self → Result (Std.U64 × Self)
   fill_bytes : Self → Slice Std.U8 → Result (Self × (Slice Std.U8))
   try_fill_bytes : Self → Slice Std.U8 → Result ((core.result.Result Unit
-    rand_core.error.Error) × Self × (Slice Std.U8))
+    rand_core_1.error.Error) × Self × (Slice Std.U8))
 
-/-- Trait declaration: [rand_core::CryptoRng]
+/-- Trait declaration: [rand_core#1::CryptoRng]
     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.6.4/src/lib.rs', lines 209:0-209:19
-    Name pattern: [rand_core::CryptoRng]
+    Name pattern: [rand_core#1::CryptoRng]
     Visibility: public -/
-@[rust_trait "rand_core::CryptoRng"]
-structure rand_core.CryptoRng (Self : Type _) where
+@[rust_trait "rand_core#1::CryptoRng"]
+structure rand_core_1.CryptoRng (Self : Type _) where
 
-/-- Trait declaration: [rand_core::CryptoRngCore]
+/-- Trait declaration: [rand_core#1::CryptoRngCore]
     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.6.4/src/lib.rs', lines 229:0-229:44
-    Name pattern: [rand_core::CryptoRngCore]
+    Name pattern: [rand_core#1::CryptoRngCore]
     Visibility: public -/
-@[rust_trait "rand_core::CryptoRngCore"
+@[rust_trait "rand_core#1::CryptoRngCore"
   (parentClauses := ["CryptoRngInst", "RngCoreInst"])]
-structure rand_core.CryptoRngCore (Self : Type _) where
-  CryptoRngInst : rand_core.CryptoRng Self
-  RngCoreInst : rand_core.RngCore Self
+structure rand_core_1.CryptoRngCore (Self : Type _) where
+  CryptoRngInst : rand_core_1.CryptoRng Self
+  RngCoreInst : rand_core_1.RngCore Self
 
 /-- Trait declaration: [zeroize::Zeroize]
     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zeroize-1.9.0/src/lib.rs', lines 245:0-245:17

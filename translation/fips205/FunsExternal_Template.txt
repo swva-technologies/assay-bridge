@@ -121,16 +121,128 @@ axiom core.panicking.panic_bounds_check
 axiom core.result.Result.is_err
   {T : Type _} {E : Type _} : core.result.Result T E → Result Bool
 
-/-- [rand_core::{impl rand_core::CryptoRngCore for T}::as_rngcore]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.6.4/src/lib.rs', lines 235:4-235:48
-    Name pattern: [rand_core::{rand_core::CryptoRngCore<@T>}::as_rngcore]
+/-- [core::slice::{[T]}::split_first]:
+    Source: '/rustc/library/core/src/slice/mod.rs', lines 202:4-202:57
+    Name pattern: [core::slice::{[@T]}::split_first]
     Visibility: public -/
-@[rust_fun "rand_core::{rand_core::CryptoRngCore<@T>}::as_rngcore"]
-axiom rand_core.CryptoRngCore.Blanket.as_rngcore
-  {T : Type _} (CryptoRngInst : rand_core.CryptoRng T) (RngCoreInst :
-  rand_core.RngCore T) :
-  T → Result ((Dyn (fun _dyn => rand_core.RngCore _dyn)) × (Dyn (fun _dyn =>
-    rand_core.RngCore _dyn) → T))
+@[rust_fun "core::slice::{[@T]}::split_first"]
+axiom core.slice.Slice.split_first
+  {T : Type _} : Slice T → Result (Option (T × (Slice T)))
+
+/-- [libcrux_sha2::impl_hacl::{libcrux_sha2::impl_hacl::Sha256}::new]:
+    Source: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 90:12-90:33; this code is generated from a macro invocation at: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 157:0-167:1
+    Name pattern: [libcrux_sha2::impl_hacl::{libcrux_sha2::impl_hacl::Sha256}::new]
+    Visibility: public -/
+@[rust_fun "libcrux_sha2::impl_hacl::{libcrux_sha2::impl_hacl::Sha256}::new"]
+axiom libcrux_sha2.impl_hacl.Sha256.new : Result libcrux_sha2.impl_hacl.Sha256
+
+/-- [libcrux_sha2::impl_hacl::{impl libcrux_traits::Digest<32usize> for libcrux_sha2::impl_hacl::Sha256}::update]:
+    Source: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 110:12-110:48; this code is generated from a macro invocation at: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 157:0-167:1
+    Name pattern: [libcrux_sha2::impl_hacl::{libcrux_traits::Digest<libcrux_sha2::impl_hacl::Sha256, 32>}::update]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_sha2::impl_hacl::{libcrux_traits::Digest<libcrux_sha2::impl_hacl::Sha256, 32>}::update"]
+axiom libcrux_sha2.impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.update
+  :
+  libcrux_sha2.impl_hacl.Sha256 → Slice Std.U8 → Result
+    libcrux_sha2.impl_hacl.Sha256
+
+/-- [libcrux_sha2::impl_hacl::{impl libcrux_traits::Digest<32usize> for libcrux_sha2::impl_hacl::Sha256}::finish]:
+    Source: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 120:12-120:61; this code is generated from a macro invocation at: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 157:0-167:1
+    Name pattern: [libcrux_sha2::impl_hacl::{libcrux_traits::Digest<libcrux_sha2::impl_hacl::Sha256, 32>}::finish]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_sha2::impl_hacl::{libcrux_traits::Digest<libcrux_sha2::impl_hacl::Sha256, 32>}::finish"]
+axiom libcrux_sha2.impl_hacl.Sha256.Insts.Libcrux_traitsDigest32.finish
+  :
+  libcrux_sha2.impl_hacl.Sha256 → Array Std.U8 32#usize → Result (Array
+    Std.U8 32#usize)
+
+/-- [libcrux_sha2::impl_hacl::{libcrux_sha2::impl_hacl::Sha512}::new]:
+    Source: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 90:12-90:33; this code is generated from a macro invocation at: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 180:0-190:1
+    Name pattern: [libcrux_sha2::impl_hacl::{libcrux_sha2::impl_hacl::Sha512}::new]
+    Visibility: public -/
+@[rust_fun "libcrux_sha2::impl_hacl::{libcrux_sha2::impl_hacl::Sha512}::new"]
+axiom libcrux_sha2.impl_hacl.Sha512.new : Result libcrux_sha2.impl_hacl.Sha512
+
+/-- [libcrux_sha2::impl_hacl::{impl libcrux_traits::Digest<64usize> for libcrux_sha2::impl_hacl::Sha512}::update]:
+    Source: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 110:12-110:48; this code is generated from a macro invocation at: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 180:0-190:1
+    Name pattern: [libcrux_sha2::impl_hacl::{libcrux_traits::Digest<libcrux_sha2::impl_hacl::Sha512, 64>}::update]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_sha2::impl_hacl::{libcrux_traits::Digest<libcrux_sha2::impl_hacl::Sha512, 64>}::update"]
+axiom libcrux_sha2.impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.update
+  :
+  libcrux_sha2.impl_hacl.Sha512 → Slice Std.U8 → Result
+    libcrux_sha2.impl_hacl.Sha512
+
+/-- [libcrux_sha2::impl_hacl::{impl libcrux_traits::Digest<64usize> for libcrux_sha2::impl_hacl::Sha512}::finish]:
+    Source: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 120:12-120:61; this code is generated from a macro invocation at: 'vendor/libcrux-sha2/src/impl_hacl.rs', lines 180:0-190:1
+    Name pattern: [libcrux_sha2::impl_hacl::{libcrux_traits::Digest<libcrux_sha2::impl_hacl::Sha512, 64>}::finish]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_sha2::impl_hacl::{libcrux_traits::Digest<libcrux_sha2::impl_hacl::Sha512, 64>}::finish"]
+axiom libcrux_sha2.impl_hacl.Sha512.Insts.Libcrux_traitsDigest64.finish
+  :
+  libcrux_sha2.impl_hacl.Sha512 → Array Std.U8 64#usize → Result (Array
+    Std.U8 64#usize)
+
+/-- [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::Xof<136usize> for libcrux_sha3::portable::incremental::Shake256Xof}::new]:
+    Source: 'vendor/libcrux-sha3/src/portable/incremental.rs', lines 174:4-174:20
+    Name pattern: [libcrux_sha3::portable::incremental::{libcrux_sha3::portable::incremental::Xof<libcrux_sha3::portable::incremental::Shake256Xof, 136>}::new]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_sha3::portable::incremental::{libcrux_sha3::portable::incremental::Xof<libcrux_sha3::portable::incremental::Shake256Xof, 136>}::new"]
+axiom
+  libcrux_sha3.portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.new
+  : Result libcrux_sha3.portable.incremental.Shake256Xof
+
+/-- [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::Xof<136usize> for libcrux_sha3::portable::incremental::Shake256Xof}::absorb]:
+    Source: 'vendor/libcrux-sha3/src/portable/incremental.rs', lines 183:4-183:38
+    Name pattern: [libcrux_sha3::portable::incremental::{libcrux_sha3::portable::incremental::Xof<libcrux_sha3::portable::incremental::Shake256Xof, 136>}::absorb]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_sha3::portable::incremental::{libcrux_sha3::portable::incremental::Xof<libcrux_sha3::portable::incremental::Shake256Xof, 136>}::absorb"]
+axiom
+  libcrux_sha3.portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb
+  :
+  libcrux_sha3.portable.incremental.Shake256Xof → Slice Std.U8 → Result
+    libcrux_sha3.portable.incremental.Shake256Xof
+
+/-- [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::Xof<136usize> for libcrux_sha3::portable::incremental::Shake256Xof}::absorb_final]:
+    Source: 'vendor/libcrux-sha3/src/portable/incremental.rs', lines 190:4-190:44
+    Name pattern: [libcrux_sha3::portable::incremental::{libcrux_sha3::portable::incremental::Xof<libcrux_sha3::portable::incremental::Shake256Xof, 136>}::absorb_final]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_sha3::portable::incremental::{libcrux_sha3::portable::incremental::Xof<libcrux_sha3::portable::incremental::Shake256Xof, 136>}::absorb_final"]
+axiom
+  libcrux_sha3.portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb_final
+  :
+  libcrux_sha3.portable.incremental.Shake256Xof → Slice Std.U8 → Result
+    libcrux_sha3.portable.incremental.Shake256Xof
+
+/-- [libcrux_sha3::portable::incremental::{impl libcrux_sha3::portable::incremental::Xof<136usize> for libcrux_sha3::portable::incremental::Shake256Xof}::squeeze]:
+    Source: 'vendor/libcrux-sha3/src/portable/incremental.rs', lines 202:4-202:41
+    Name pattern: [libcrux_sha3::portable::incremental::{libcrux_sha3::portable::incremental::Xof<libcrux_sha3::portable::incremental::Shake256Xof, 136>}::squeeze]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_sha3::portable::incremental::{libcrux_sha3::portable::incremental::Xof<libcrux_sha3::portable::incremental::Shake256Xof, 136>}::squeeze"]
+axiom
+  libcrux_sha3.portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.squeeze
+  :
+  libcrux_sha3.portable.incremental.Shake256Xof → Slice Std.U8 → Result
+    (libcrux_sha3.portable.incremental.Shake256Xof × (Slice Std.U8))
+
+/-- [rand_core#1::{impl rand_core#1::CryptoRngCore for T}::as_rngcore]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.6.4/src/lib.rs', lines 235:4-235:48
+    Name pattern: [rand_core#1::{rand_core#1::CryptoRngCore<@T>}::as_rngcore]
+    Visibility: public -/
+@[rust_fun "rand_core#1::{rand_core#1::CryptoRngCore<@T>}::as_rngcore"]
+axiom rand_core_1.CryptoRngCore.Blanket.as_rngcore
+  {T : Type _} (CryptoRngInst : rand_core_1.CryptoRng T) (RngCoreInst :
+  rand_core_1.RngCore T) :
+  T → Result ((Dyn (fun _dyn => rand_core_1.RngCore _dyn)) × (Dyn (fun _dyn
+    => rand_core_1.RngCore _dyn) → T))
 
 /-- [zeroize::{impl zeroize::Zeroize for Z}::zeroize]:
     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zeroize-1.9.0/src/lib.rs', lines 274:4-274:25
@@ -187,32 +299,4 @@ axiom zeroize.Zeroizing.Insts.CoreOpsDerefDerefMut.deref_mut
   "zeroize::__internal::{zeroize::__internal::AssertZeroize<@T>}::zeroize_or_on_drop"]
 axiom zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop
   {T : Type _} (ZeroizeInst : zeroize.Zeroize T) : T → Result T
-
-/-- [fips205::hashers::shake::shake256]:
-    Source: 'src/hashers.rs', lines 45:4-55:5 -/
-axiom hashers.shake.shake256
-  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
-  Std.U8)) :
-  Slice (Slice Std.U8) → Slice T → Slice Std.U8 → Result (Slice Std.U8)
-
-/-- [fips205::hashers::sha2_cat_1::sha2_256]:
-    Source: 'src/hashers.rs', lines 116:4-126:5 -/
-axiom hashers.sha2_cat_1.sha2_256
-  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
-  Std.U8)) :
-  Slice (Slice Std.U8) → Slice T → Slice Std.U8 → Result (Slice Std.U8)
-
-/-- [fips205::hashers::sha2_cat_3_5::sha2_256]:
-    Source: 'src/hashers.rs', lines 244:4-254:5 -/
-axiom hashers.sha2_cat_3_5.sha2_256
-  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
-  Std.U8)) :
-  Slice (Slice Std.U8) → Slice T → Slice Std.U8 → Result (Slice Std.U8)
-
-/-- [fips205::hashers::sha2_cat_3_5::sha2_512]:
-    Source: 'src/hashers.rs', lines 259:4-269:5 -/
-axiom hashers.sha2_cat_3_5.sha2_512
-  {T : Type _} (coreconvertAsRefTSliceU8Inst : core.convert.AsRef T (Slice
-  Std.U8)) :
-  Slice (Slice Std.U8) → Slice T → Slice Std.U8 → Result (Slice Std.U8)
 

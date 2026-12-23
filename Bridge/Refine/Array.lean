@@ -100,6 +100,14 @@ theorem exists_ok_of_spec {β : Type u} {r : Result β} {post : β → Prop} (h 
   | vis e k => exact ((WP.spec_vis e k).1 (hr ▸ h)).elim
   | div => exact (WP.spec_div.1 (hr ▸ h)).elim
 
+/-- A bind that returns a value runs its first computation to a value. -/
+theorem exists_of_bind_eq_ok {β γ : Type u} {x : Result β} {f : β → Result γ} {c : γ}
+    (h : x >>= f = ok c) : ∃ b, x = ok b ∧ f b = ok c := by
+  cases hx : x with
+  | ret b => exact ⟨b, rfl, by rw [hx] at h; simpa using h⟩
+  | vis e k => rw [hx] at h; simp at h
+  | div => rw [hx] at h; simp at h
+
 /-- `core::array::from_fn` with a closure that always returns `v`. -/
 theorem from_fn_const {F : Type u} (inst : core.ops.function.FnMut F Usize α) (f : F) (v : α)
     (h : ∀ i, inst.call_mut f i = ok (v, f)) :

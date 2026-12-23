@@ -18,7 +18,7 @@ open Aeneas Aeneas.Std Result SLHDSA Bridge.Refine fips205
 
 namespace Bridge.SlhDsa
 
-variable {G : Type} (rngInst : rand_core.CryptoRngCore G)
+variable {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
 
 /-- `rng.try_fill_bytes` fills every buffer of `bytes.length` bytes with `bytes`, and leaves the
 generator in the state `rng'`. -/
@@ -40,7 +40,7 @@ def streamFill (stream : ℕ → UInt8) (s : Slice Std.U8) : Slice Std.U8 :=
 
 /-- The generator that returns the bytes of an infinite sequence, in order. Its state is the
 sequence that is left. -/
-def streamRng : rand_core.CryptoRngCore (ℕ → UInt8) where
+def streamRng : rand_core_1.CryptoRngCore (ℕ → UInt8) where
   CryptoRngInst := {}
   RngCoreInst := {
     next_u32 := fun _ => fail .panic
@@ -61,8 +61,8 @@ theorem streamRng_fills (stream : ℕ → UInt8) (n : ℕ) :
 /-- The generator of `keygen_from_seed` returns its next seed. -/
 theorem dummyRng_fills {N : Std.Usize} (seeds : Array (Array Std.U8 N) 3#usize) (k : ℕ)
     (hk : k < 3) :
-    Fills (rand_core.CryptoRngCore.Blanket (traits.DummyRng.Insts.Rand_coreCryptoRng N)
-      (traits.DummyRng.Insts.Rand_coreRngCore N)) ⟨seeds, usz k⟩
+    Fills (rand_core_1.CryptoRngCore.Blanket (traits.DummyRng.Insts.Rand_core_1CryptoRng N)
+      (traits.DummyRng.Insts.Rand_core_1RngCore N)) ⟨seeds, usz k⟩
       (toBytes (seeds.val[k]'(by simpa using hk)).val) ⟨seeds, usz (k + 1)⟩ := by
   intro s hs
   have hv : (usz k).val = k := usz_val (by omega)
@@ -70,7 +70,7 @@ theorem dummyRng_fills {N : Std.Usize} (seeds : Array (Array Std.U8 N) 3#usize) 
     simp [Array.index_usize, hv, hk]
   rw [length_toBytes] at hs
   refine ⟨(seeds.val[k]'(by simpa using hk)).to_slice, by simp, ?_⟩
-  simp only [traits.DummyRng.Insts.Rand_coreRngCore.try_fill_bytes, hidx, bind_ok, lift]
+  simp only [traits.DummyRng.Insts.Rand_core_1RngCore.try_fill_bytes, hidx, bind_ok, lift]
   rw [copy_from_slice_eq _ _ _ (by simp [hs])]
   simp only [bind_ok, show (1#usize : Std.Usize) = usz 1 from eq_usz rfl, usz_add]
 

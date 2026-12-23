@@ -77,8 +77,16 @@ structure Refines {T : Type} {K LEN M N : Std.Usize} (inst : hashers.Hashers T K
   t_len_eq : ∀ s a (h : K.val = p.k) (ys : Vector prims.Y p.k), InDomain a →
     inst.t_len hs (seed s).to_slice (encodeAdrs a) (encodeNodes node h ys) =
       ok (node (prims.Tl s a ys.toList))
+  /-- The message lengths, in bytes, on which `H_msg` and `PRF_msg` compute the model's: every
+  length for SHAKE, and fewer than `2^59` bytes for SHA-2, whose streaming code drops input past
+  `2^61 - 1` bytes in all. -/
+  msgOk : ℕ → Prop
+  /-- A shorter message is accepted too. -/
+  msgOk_mono : ∀ a b, a ≤ b → msgOk b → msgOk a
+  /-- The messages that `hash_sign` and `hash_verify` build, of at most 2048 bytes, are accepted. -/
+  msgOk_small : msgOk 2048
   /-- `H_msg`. -/
-  h_msg_eq : ∀ r s root m, ∃ d : Array Std.U8 M,
+  h_msg_eq : ∀ r s root m, msgOk (messageBytes m).length → ∃ d : Array Std.U8 M,
     d.val = ofBytes (prims.Hmsg r s root (messageBytes m)).toList ∧
       inst.h_msg hs (node r).to_slice (seed s).to_slice (node root).to_slice m = ok d
 

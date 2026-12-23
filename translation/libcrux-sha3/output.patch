@@ -2,12 +2,12 @@ Make the const generic RATE an explicit argument of the methods of traits::Absor
 
 Aeneas declares RATE implicit in the trait's structure, but writes the instance as if it were
 explicit and calls the methods without it. RATE occurs in no argument type, so Lean cannot
-infer it. This adds the argument at the two calls and changes nothing else.
+infer it. This adds the argument at the calls and changes nothing else.
 
 diff -ru a/Translated/LibcruxSha3/Funs.lean b/Translated/LibcruxSha3/Funs.lean
 --- a/Translated/LibcruxSha3/Funs.lean
 +++ b/Translated/LibcruxSha3/Funs.lean
-@@ -1164,7 +1164,7 @@
+@@ -1174,7 +1174,7 @@
    Result (generic_keccak.KeccakState T N)
    := do
    let self1 ←
@@ -16,7 +16,7 @@ diff -ru a/Translated/LibcruxSha3/Funs.lean b/Translated/LibcruxSha3/Funs.lean
    generic_keccak.KeccakState.keccakf1600 traitsKeccakItemInst self1
  
  /-- [libcrux_sha3::generic_keccak::{libcrux_sha3::generic_keccak::KeccakState<T, N>}::absorb_block]:
-@@ -1176,7 +1176,7 @@
+@@ -1186,7 +1186,7 @@
    (input : Array (Slice Std.U8) N) (start : Std.Usize) :
    Result (generic_keccak.KeccakState T N)
    := do
@@ -25,6 +25,33 @@ diff -ru a/Translated/LibcruxSha3/Funs.lean b/Translated/LibcruxSha3/Funs.lean
    generic_keccak.KeccakState.keccakf1600 traitsKeccakItemInst self1
  
  /-- [libcrux_sha3::generic_keccak::{libcrux_sha3::generic_keccak::KeccakState<T, N>}::new]:
+@@ -1530,7 +1530,7 @@
+     let i1 ← lift (Std.Usize.wrapping_mul i RATE)
+     let start ← lift (Std.Usize.wrapping_add i1 consumed)
+     let ks ←
+-      traitsAbsorbKeccakStateSTATE11Inst.load_block self.inner
++      traitsAbsorbKeccakStateSTATE11Inst.load_block RATE self.inner
+         (Array.make 1#usize [ input ]) start
+     let ks1 ←
+       generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
+@@ -1583,7 +1583,7 @@
+   then
+     let borrowed ← generic_keccak.xof.buf_to_slices self.buf
+     let ks ←
+-      traitsAbsorbKeccakStateSTATE11Inst.load_block self.inner borrowed 0#usize
++      traitsAbsorbKeccakStateSTATE11Inst.load_block RATE self.inner borrowed 0#usize
+     let ks1 ←
+       generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
+     ok { self with inner := ks1, buf_len := 0#usize }
+@@ -1666,7 +1666,7 @@
+       traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst self inputs
+   let borrowed ← generic_keccak.xof.buf_to_slices self1.buf
+   let ks ←
+-    traitsAbsorbKeccakStateSTATE11Inst.load_last DELIMITER self1.inner borrowed
++    traitsAbsorbKeccakStateSTATE11Inst.load_last RATE DELIMITER self1.inner borrowed
+       0#usize self1.buf_len
+   let ks1 ←
+     generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
 diff -ru a/Translated/LibcruxSha3/Types.lean b/Translated/LibcruxSha3/Types.lean
 --- a/Translated/LibcruxSha3/Types.lean
 +++ b/Translated/LibcruxSha3/Types.lean

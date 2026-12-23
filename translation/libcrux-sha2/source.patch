@@ -8,11 +8,19 @@ order. Aeneas does not translate a loop inside a loop, so in `sha256_update` and
 the inner loops, sixteen rounds and the message schedule's update, become the functions
 `sha*_rounds` and `sha*_schedule`, with the same bodies. A release build may inline and unroll all
 of it again. The one-shot functions name a local `len·`, which Lean reads as two tokens; it becomes
-`len_`.
+`len_`. The macros are then unused, so their import goes too.
 
 --- a/src/hacl.rs
 +++ b/src/hacl.rs
-@@ -206,11 +206,74 @@
+@@ -8,7 +8,6 @@
+ //! This module contains generated hacl code.
+ 
+ use libcrux_hacl_rs::prelude::*;
+-use libcrux_macros as krml;
+ use libcrux_secrets::Zeroize;
+ 
+ pub const h224: [u32; 8] = [
+@@ -206,11 +205,74 @@
  ];
  
  pub fn sha256_init(hash: &mut [u32]) {
@@ -89,7 +97,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
  }
  
  #[inline]
-@@ -251,70 +314,17 @@
+@@ -251,70 +313,17 @@
      (&mut ws)[14usize] = u13;
      let u14: u32 = lowstar::endianness::load32_be(&b1[60usize..]);
      (&mut ws)[15usize] = u14;
@@ -166,7 +174,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
      hash_old.zeroize();
      ws.zeroize();
  }
-@@ -361,27 +371,21 @@
+@@ -361,27 +370,21 @@
  
  pub fn sha256_finish(st: &[u32], h: &mut [u8]) {
      let mut hbuf: [u8; 32] = [0u8; 32usize];
@@ -198,7 +206,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
  }
  
  #[inline]
-@@ -396,26 +400,82 @@
+@@ -396,26 +399,82 @@
  #[inline]
  fn sha224_finish(st: &[u32], h: &mut [u8]) {
      let mut hbuf: [u8; 32] = [0u8; 32usize];
@@ -291,7 +299,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
  }
  
  #[inline]
-@@ -456,69 +516,17 @@
+@@ -456,69 +515,17 @@
      (&mut ws)[14usize] = u13;
      let u14: u64 = lowstar::endianness::load64_be(&b1[120usize..]);
      (&mut ws)[15usize] = u14;
@@ -367,7 +375,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
      hash_old.zeroize();
      ws.zeroize();
  }
-@@ -565,26 +573,20 @@
+@@ -565,26 +572,20 @@
  
  pub fn sha512_finish(st: &[u64], h: &mut [u8]) {
      let mut hbuf: [u8; 64] = [0u8; 64usize];
@@ -398,7 +406,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
  }
  
  pub fn sha384_update_nblocks(len: u32, b: &[u8], st: &mut [u64]) {
-@@ -597,16 +599,10 @@
+@@ -597,16 +598,10 @@
  
  pub fn sha384_finish(st: &[u64], h: &mut [u8]) {
      let mut hbuf: [u8; 64] = [0u8; 64usize];
@@ -417,7 +425,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
      (h[0usize..48usize]).copy_from_slice(&(&(&hbuf)[0usize..])[0usize..48usize]);
      hbuf.zeroize();
  }
-@@ -845,12 +841,12 @@
+@@ -845,12 +840,12 @@
      let mut st: [u32; 8] = [0u32; 8usize];
      crate::hacl::sha256_init(&mut st);
      let rem: u32 = input_len.wrapping_rem(64u32);
@@ -432,7 +440,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
      crate::hacl::sha256_finish(&st, rb);
      st.zeroize();
  }
-@@ -927,12 +923,12 @@
+@@ -927,12 +922,12 @@
      let mut st: [u32; 8] = [0u32; 8usize];
      crate::hacl::sha224_init(&mut st);
      let rem: u32 = input_len.wrapping_rem(64u32);
@@ -447,7 +455,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
      crate::hacl::sha224_finish(&st, rb);
      st.zeroize();
  }
-@@ -1159,12 +1155,12 @@
+@@ -1159,12 +1154,12 @@
      let mut st: [u64; 8] = [0u64; 8usize];
      crate::hacl::sha512_init(&mut st);
      let rem: u32 = input_len.wrapping_rem(128u32);
@@ -462,7 +470,7 @@ of it again. The one-shot functions name a local `len·`, which Lean reads as tw
      crate::hacl::sha512_finish(&st, rb);
      st.zeroize();
  }
-@@ -1244,12 +1240,12 @@
+@@ -1244,12 +1239,12 @@
      let mut st: [u64; 8] = [0u64; 8usize];
      crate::hacl::sha384_init(&mut st);
      let rem: u32 = input_len.wrapping_rem(128u32);

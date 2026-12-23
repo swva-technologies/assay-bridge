@@ -24,10 +24,33 @@ theorem messageBytes_hash (b : Std.U8) (ctx oid hash : Slice Std.U8) :
   simp [messageBytes, Array.to_slice, toBytes]
   rfl
 
+/-- An accepted object identifier has at most 129 bytes and an accepted digest at most 1024. -/
+theorem preHashAccepts_length {oid hash : List UInt8} (h : preHashAccepts oid hash = true) :
+    oid.length ≤ 129 ∧ hash.length ≤ 1024 := by
+  simp only [preHashAccepts, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨-, -⟩, h1⟩, h2⟩, h3⟩, -⟩ := h
+  have : (oid.getD 1 0).toNat < 128 := by
+    rw [UInt8.lt_iff_toNat_lt] at h1
+    simpa using h1
+  omega
+
+/-- A downward-closed bound on message lengths that holds at 2048 holds for the encoded message of
+`hash_verify` and `hash_sign`, on an accepted digest and a context of at most 255 bytes. -/
+theorem msgOk_hash {P : ℕ → Prop} (hmono : ∀ a b, a ≤ b → P b → P a) (hP : P 2048)
+    (b : Std.U8) (ctx oid hash : Slice Std.U8) (hc : ctx.val.length ≤ 255)
+    (hp : preHashAccepts (toBytes oid.val) (toBytes hash.val) = true) :
+    P (messageBytes (Array.make 5#usize [(Array.make 1#usize [1#u8]).to_slice,
+        (Array.make 1#usize [b]).to_slice, ctx, oid, hash]).to_slice).length := by
+  refine hmono _ _ ?_ hP
+  have := preHashAccepts_length hp
+  rw [messageBytes_hash]
+  simp only [List.length_append, length_toBytes, List.length_cons, List.length_nil] at this ⊢
+  omega
+
 section Interface
 
 variable {T G : Type} {A D H HP K LEN M N SL : Std.Usize} {vp : ValidatedParams}
-  {inst : hashers.Hashers T K LEN M N} {hs : T} {rngInst : rand_core.CryptoRngCore G}
+  {inst : hashers.Hashers T K LEN M N} {hs : T} {rngInst : rand_core_1.CryptoRngCore G}
   {B : ByteHashes vp.params}
 
 /-! ## Key generation -/
@@ -68,7 +91,7 @@ theorem keygen_bytes_eq (R : Refines inst hs B.prims) (Q : RefinesSecret R)
 
 /-- The randomizer that signing uses: none if the caller asks for the deterministic variant, and
 otherwise `rnd`, drawn from the generator, which is then in the state `rng'`. -/
-def Randomizer (rngInst : rand_core.CryptoRngCore G) (n : ℕ) (rng : G) (hedged : Bool)
+def Randomizer (rngInst : rand_core_1.CryptoRngCore G) (n : ℕ) (rng : G) (hedged : Bool)
     (rnd : Option (List UInt8)) (rng' : G) : Prop :=
   match rnd with
   | none => hedged = false ∧ rng' = rng
@@ -85,7 +108,7 @@ theorem sign_serialize_eq (R : Refines inst hs B.prims) (Q : RefinesSecret R)
     (S : Sizes vp.params A D H HP K LEN M N) (hnode : R.node = encodeBytes S.n_val)
     (hSL : SL.val = vp.params.signatureBytes) (hSL' : vp.params.signatureBytes < 2 ^ 32)
     (mp : Slice (Slice Std.U8)) (sk : SecretKeyCore B.prims.core)
-    (y : B.prims.Y) :
+    (y : B.prims.Y) (hmsg : R.msgOk (messageBytes mp).length) :
     ∃ (sig : types.SlhDsaSig A D HP K LEN N) (out : Array Std.U8 SL),
       slh.slh_sign_internal A D H HP inst hs mp (encodeSk Q sk) (R.node y) = ok (.Ok sig) ∧
       helpers.SlhDsaSig.serialize SL sig = ok out ∧
@@ -102,7 +125,8 @@ theorem sign_serialize_eq (R : Refines inst hs B.prims) (Q : RefinesSecret R)
       (fun x => by simp [S.n_val]), hwire, length_ofBytes, encodeSignature_length, hSL]
   obtain ⟨out, hout, hval⟩ := serialize_eq S.n_val S.a_val S.d_val S.hp_val S.k_val S.len_val
     R.node sig hlen (by omega) (by omega) (by omega)
-  exact ⟨_, out, slh_sign_internal_eq Q S mp sk y, hout, by rw [hval, hwire, toBytes_ofBytes]⟩
+  exact ⟨_, out, slh_sign_internal_eq Q S mp sk y hmsg, hout,
+    by rw [hval, hwire, toBytes_ofBytes]⟩
 
 /-- Signing with a generator and writing the signature, for any encoded message. -/
 theorem sign_with_rng_serialize_eq (R : Refines inst hs B.prims)
@@ -111,7 +135,8 @@ theorem sign_with_rng_serialize_eq (R : Refines inst hs B.prims)
     (hSL : SL.val = vp.params.signatureBytes) (hSL' : vp.params.signatureBytes < 2 ^ 32)
     (mp : Slice (Slice Std.U8)) (sk : SecretKeyCore B.prims.core)
     {rng rng' : G} {hedged : Bool} {rnd : Option (List UInt8)}
-    (hrnd : Randomizer rngInst vp.params.n rng hedged rnd rng') :
+    (hrnd : Randomizer rngInst vp.params.n rng hedged rnd rng')
+    (hmsg : R.msgOk (messageBytes mp).length) :
     ∃ (y : B.prims.Y) (sig : types.SlhDsaSig A D HP K LEN N)
       (out : Array Std.U8 SL),
       slh.slh_sign_with_rng A D H HP rngInst inst rng hs mp (encodeSk Q sk) hedged =
@@ -125,7 +150,7 @@ theorem sign_with_rng_serialize_eq (R : Refines inst hs B.prims)
   | none =>
     obtain ⟨rfl, rfl⟩ := hrnd
     obtain ⟨sig, out, h₁, h₂, h₃⟩ := sign_serialize_eq (SL := SL) R Q S hnode hSL hSL' mp sk
-      (B.randomizer sk.pkSeed)
+      (B.randomizer sk.pkSeed) hmsg
     refine ⟨_, sig, out, ?_, h₂, h₃, .inl ⟨rfl, rfl⟩⟩
     have he : (encodeSk Q sk).pk_seed = R.node (B.randomizer sk.pkSeed) := by
       rw [encodeSk, hnode, hseed]; rfl
@@ -133,7 +158,8 @@ theorem sign_with_rng_serialize_eq (R : Refines inst hs B.prims)
   | some r =>
     obtain ⟨rfl, hr, hfill⟩ := hrnd
     obtain ⟨y, hy⟩ : ∃ y : Bytes vp.params.n, y.toList = r := ⟨⟨r.toArray, by simpa using hr⟩, rfl⟩
-    obtain ⟨sig, out, h₁, h₂, h₃⟩ := sign_serialize_eq (SL := SL) R Q S hnode hSL hSL' mp sk y
+    obtain ⟨sig, out, h₁, h₂, h₃⟩ :=
+      sign_serialize_eq (SL := SL) R Q S hnode hSL hSL' mp sk y hmsg
     refine ⟨y, sig, out, ?_, h₂, h₃, .inr ⟨r, rfl, ?_⟩⟩
     · rw [slh_sign_with_rng_true (rng' := rng') mp (encodeSk Q sk) (R.node y)
         (by rw [hnode]; exact (congrArg (fun l => Fills rngInst rng l rng')
@@ -152,7 +178,8 @@ theorem try_sign_eq (R : Refines inst hs B.prims)
     (skb : List UInt8) (sk : SecretKeyCore B.prims.core)
     (hsk : decodeSecretKey B.codec skb = .ok sk) (m ctx : Slice Std.U8)
     {rng rng' : G} {hedged : Bool} {rnd : Option (List UInt8)}
-    (hrnd : Randomizer rngInst vp.params.n rng hedged rnd rng') :
+    (hrnd : Randomizer rngInst vp.params.n rng hedged rnd rng')
+    (hm : R.msgOk (m.val.length + 257)) :
     ∃ r : core.result.Result (Array Std.U8 SL) Str,
       (if Slice.len ctx < 256#usize then do
         let s ← lift (Array.to_slice (Array.make 1#usize [0#u8]))
@@ -179,7 +206,7 @@ theorem try_sign_eq (R : Refines inst hs B.prims)
       (Array.make 1#usize [ofUInt8 (UInt8.ofNat ctx.val.length)]).to_slice, ctx, m]).to_slice
       with hmp
     obtain ⟨y, sig, out, h₁, h₂, h₃, h₄⟩ := sign_with_rng_serialize_eq (SL := SL) R Q S hnode
-      hseed hSL hSL' mp sk hrnd
+      hseed hSL hSL' mp sk hrnd (msgOk_pure R.msgOk_mono _ ctx m h hm)
     refine ⟨.Ok out, ?_, ?_⟩
     · rw [h₁]
       simp only [bind_ok, uncurry_apply_pair, map_ok f c sig out ((hf sig).trans h₂)]
@@ -248,7 +275,7 @@ theorem try_hash_sign_eq (R : Refines inst hs B.prims)
       (Array.make 1#usize [ofUInt8 (UInt8.ofNat ctx.val.length)]).to_slice, ctx, oid,
       hash]).to_slice with hmp
     obtain ⟨y, sig, out, h₁, h₂, h₃, h₄⟩ := sign_with_rng_serialize_eq (SL := SL) R Q S hnode
-      hseed hSL hSL' mp sk hrnd
+      hseed hSL hSL' mp sk hrnd (msgOk_hash R.msgOk_mono R.msgOk_small _ ctx oid hash h hp)
     refine ⟨.Ok out, ?_, ?_⟩
     · rw [h₁]
       simp only [bind_ok, uncurry_apply_pair, map_ok f c sig out ((hf sig).trans h₂)]
@@ -306,7 +333,9 @@ theorem hash_verify_eq (R : Refines inst hs B.prims)
   · rw [hp, Bool.true_and, External.verifyPrehashWithDescriptor,
       External.encodePrehashMessageWithDescriptor_eq_ok _ _ _ (by simpa using h) rfl]
     simp only [hr, bind_ok, core.result.Result.is_err, lift, hdes,
-      context_length_eq ctx (by omega), hver, messageBytes_hash]
+      context_length_eq ctx (by omega),
+      hver _ (msgOk_hash R.msgOk_mono R.msgOk_small _ ctx oid hash (by omega) hp),
+      messageBytes_hash]
     simp [callerDigest, Vector.toList]
   · rw [hp, Bool.false_and]
     simp only [hr, bind_ok, core.result.Result.is_err, ↓reduceIte]

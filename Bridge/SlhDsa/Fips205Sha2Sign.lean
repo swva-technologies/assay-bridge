@@ -12,8 +12,9 @@ VCVio's SLH-DSA model. Keys are related to byte strings by the crate's own `into
 Randomness enters in two ways: as explicit seeds, and as the bytes that a generator returns
 (`Fills`, `Randomizer`), for any generator.
 
-As for verification, the crate's calls to RustCrypto's `sha2` crate are modelled as VCVio's
-SHA-256 and SHA-512 (`Translated/Fips205/FunsExternal.lean`).
+As for verification, the crate's SHA-256 and SHA-512 are `libcrux-sha2`'s, translated and proved,
+and signing takes a message of fewer than `2 ^ 59 - 257` bytes. Key generation, the keys and the
+pre-hash functions hash short inputs and need no bound.
 -/
 
 @[expose] public section
@@ -32,7 +33,7 @@ open fips205.slh_dsa_sha2_128s
 def refines_sha2_128s : Refines HashSuite.Insts.Fips205HashersHashers14353016 HASHERS
     ((sha2Hashes (FipsParameterSet.validatedParams .SLHDSA_SHA2_128s).params).prims) :=
   sha2Cat1Refines _ _ sizes_sha2_128s.n_val sizes_sha2_128s.m_val (by decide)
-    (by decide) (fun _ _ _ => rfl)
+    (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
 /-- The secret functions of the crate's SLH-DSA-SHA2-128s. -/
@@ -134,7 +135,7 @@ theorem private_key_sha2_128s (sk : Array Std.U8 64#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_sha2_128s {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_sha2_128s {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 16#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -161,7 +162,7 @@ theorem keygen_sha2_128s (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHA2_128s (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -191,8 +192,9 @@ theorem keygen_sha2_128s (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_sha2_128s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng') :
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng')
+    (hm : m.val.length < 2 ^ 59 - 257) :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng rngInst key rng m
         ctx hedged = ok (r, if ctx.val.length ≤ 255 then rng' else rng) ∧
@@ -203,7 +205,7 @@ theorem sign_sha2_128s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_sha2_128s rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU87856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1279143516ArrayU87856
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd (by show _ < _; omega)
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng]
 
@@ -211,7 +213,7 @@ theorem sign_sha2_128s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_sha2_128s (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_hash_sign_with_rng rngInst key
@@ -258,7 +260,7 @@ open fips205.slh_dsa_sha2_128f
 def refines_sha2_128f : Refines HashSuite.Insts.Fips205HashersHashers33353416 HASHERS
     ((sha2Hashes (FipsParameterSet.validatedParams .SLHDSA_SHA2_128f).params).prims) :=
   sha2Cat1Refines _ _ sizes_sha2_128f.n_val sizes_sha2_128f.m_val (by decide)
-    (by decide) (fun _ _ _ => rfl)
+    (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
 /-- The secret functions of the crate's SLH-DSA-SHA2-128f. -/
@@ -360,7 +362,7 @@ theorem private_key_sha2_128f (sk : Array Std.U8 64#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_sha2_128f {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_sha2_128f {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 16#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -387,7 +389,7 @@ theorem keygen_sha2_128f (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHA2_128f (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -417,8 +419,9 @@ theorem keygen_sha2_128f (skSeed skPrf pkSeed : Array Std.U8 16#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_sha2_128f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng') :
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng')
+    (hm : m.val.length < 2 ^ 59 - 257) :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng rngInst key rng m
         ctx hedged = ok (r, if ctx.val.length ≤ 255 then rng' else rng) ∧
@@ -429,7 +432,7 @@ theorem sign_sha2_128f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_sha2_128f rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU817088PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig6223333516ArrayU817088
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd (by show _ < _; omega)
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng]
 
@@ -437,7 +440,7 @@ theorem sign_sha2_128f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_sha2_128f (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 16 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_hash_sign_with_rng rngInst key
@@ -484,7 +487,7 @@ open fips205.slh_dsa_sha2_192s
 def refines_sha2_192s : Refines HashSuite.Insts.Fips205HashersHashers17513924 HASHERS
     ((sha2Hashes (FipsParameterSet.validatedParams .SLHDSA_SHA2_192s).params).prims) :=
   sha2Cat35Refines _ _ sizes_sha2_192s.n_val sizes_sha2_192s.m_val (by decide)
-    (by decide) (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
 /-- The secret functions of the crate's SLH-DSA-SHA2-192s. -/
@@ -586,7 +589,7 @@ theorem private_key_sha2_192s (sk : Array Std.U8 96#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_sha2_192s {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_sha2_192s {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 24#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -613,7 +616,7 @@ theorem keygen_sha2_192s (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHA2_192s (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -643,8 +646,9 @@ theorem keygen_sha2_192s (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_sha2_192s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng') :
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng')
+    (hm : m.val.length < 2 ^ 59 - 257) :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng rngInst key rng m
         ctx hedged = ok (r, if ctx.val.length ≤ 255 then rng' else rng) ∧
@@ -655,7 +659,7 @@ theorem sign_sha2_192s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_sha2_192s rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU816224PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1479175124ArrayU816224
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd (by show _ < _; omega)
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng]
 
@@ -663,7 +667,7 @@ theorem sign_sha2_192s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_sha2_192s (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_hash_sign_with_rng rngInst key
@@ -710,7 +714,7 @@ open fips205.slh_dsa_sha2_192f
 def refines_sha2_192f : Refines HashSuite.Insts.Fips205HashersHashers33514224 HASHERS
     ((sha2Hashes (FipsParameterSet.validatedParams .SLHDSA_SHA2_192f).params).prims) :=
   sha2Cat35Refines _ _ sizes_sha2_192f.n_val sizes_sha2_192f.m_val (by decide)
-    (by decide) (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
 /-- The secret functions of the crate's SLH-DSA-SHA2-192f. -/
@@ -812,7 +816,7 @@ theorem private_key_sha2_192f (sk : Array Std.U8 96#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_sha2_192f {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_sha2_192f {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 24#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -839,7 +843,7 @@ theorem keygen_sha2_192f (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHA2_192f (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -869,8 +873,9 @@ theorem keygen_sha2_192f (skSeed skPrf pkSeed : Array Std.U8 24#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_sha2_192f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng') :
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng')
+    (hm : m.val.length < 2 ^ 59 - 257) :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng rngInst key rng m
         ctx hedged = ok (r, if ctx.val.length ≤ 255 then rng' else rng) ∧
@@ -881,7 +886,7 @@ theorem sign_sha2_192f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_sha2_192f rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU835664PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig8223335124ArrayU835664
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd (by show _ < _; omega)
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng]
 
@@ -889,7 +894,7 @@ theorem sign_sha2_192f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_sha2_192f (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 24 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU896.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_hash_sign_with_rng rngInst key
@@ -936,7 +941,7 @@ open fips205.slh_dsa_sha2_256s
 def refines_sha2_256s : Refines HashSuite.Insts.Fips205HashersHashers22674732 HASHERS
     ((sha2Hashes (FipsParameterSet.validatedParams .SLHDSA_SHA2_256s).params).prims) :=
   sha2Cat35Refines _ _ sizes_sha2_256s.n_val sizes_sha2_256s.m_val (by decide)
-    (by decide) (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
 /-- The secret functions of the crate's SLH-DSA-SHA2-256s. -/
@@ -1038,7 +1043,7 @@ theorem private_key_sha2_256s (sk : Array Std.U8 128#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_sha2_256s {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_sha2_256s {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 32#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -1065,7 +1070,7 @@ theorem keygen_sha2_256s (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHA2_256s (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -1095,8 +1100,9 @@ theorem keygen_sha2_256s (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_sha2_256s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng') :
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng')
+    (hm : m.val.length < 2 ^ 59 - 257) :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng rngInst key rng m
         ctx hedged = ok (r, if ctx.val.length ≤ 255 then rng' else rng) ∧
@@ -1107,7 +1113,7 @@ theorem sign_sha2_256s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_sha2_256s rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU829792PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig1488226732ArrayU829792
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd (by show _ < _; omega)
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng]
 
@@ -1115,7 +1121,7 @@ theorem sign_sha2_256s (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_sha2_256s (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_hash_sign_with_rng rngInst key
@@ -1162,7 +1168,7 @@ open fips205.slh_dsa_sha2_256f
 def refines_sha2_256f : Refines HashSuite.Insts.Fips205HashersHashers35674932 HASHERS
     ((sha2Hashes (FipsParameterSet.validatedParams .SLHDSA_SHA2_256f).params).prims) :=
   sha2Cat35Refines _ _ sizes_sha2_256f.n_val sizes_sha2_256f.m_val (by decide)
-    (by decide) (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (fun _ _ _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
 
 /-- The secret functions of the crate's SLH-DSA-SHA2-256f. -/
@@ -1264,7 +1270,7 @@ theorem private_key_sha2_256f (sk : Array Std.U8 128#usize) :
       exact ⟨_, ite_eq_right hc⟩
 
 /-- `try_keygen_with_rng` on the three seeds that a generator returns. -/
-theorem try_keygen_sha2_256f {G : Type} (rngInst : rand_core.CryptoRngCore G)
+theorem try_keygen_sha2_256f {G : Type} (rngInst : rand_core_1.CryptoRngCore G)
     {rng rng₁ rng₂ rng₃ : G} (skSeed skPrf pkSeed : Array Std.U8 32#usize)
     (h₁ : Fills rngInst rng (toBytes skSeed.val) rng₁)
     (h₂ : Fills rngInst rng₁ (toBytes skPrf.val) rng₂)
@@ -1291,7 +1297,7 @@ theorem keygen_sha2_256f (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
       PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes keyS = ok sk ∧
       modelKeygen .SLHDSA_SHA2_256f (toBytes skSeed.val) (toBytes skPrf.val) (toBytes pkSeed.val) =
         some (toBytes pk.val, toBytes sk.val) ∧
-      ∀ {G : Type} (rngInst : rand_core.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
+      ∀ {G : Type} (rngInst : rand_core_1.CryptoRngCore G) {rng rng₁ rng₂ rng₃ : G},
         Fills rngInst rng (toBytes skSeed.val) rng₁ → Fills rngInst rng₁ (toBytes skPrf.val) rng₂ →
         Fills rngInst rng₂ (toBytes pkSeed.val) rng₃ →
         KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.try_keygen_with_rng rngInst rng =
@@ -1321,8 +1327,9 @@ theorem keygen_sha2_256f (skSeed skPrf pkSeed : Array Std.U8 32#usize) :
 context: deterministic, or with the randomizer that any generator returns. The only error is that of
 a context longer than 255 bytes, and then the generator is not used. -/
 theorem sign_sha2_256f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
-    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng') :
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng')
+    (hm : m.val.length < 2 ^ 59 - 257) :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng rngInst key rng m
         ctx hedged = ok (r, if ctx.val.length ≤ 255 then rng' else rng) ∧
@@ -1333,7 +1340,7 @@ theorem sign_sha2_256f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
     sizes_sha2_256f rfl rfl (by decide) (by decide)
     (SignerPrivateKeyArrayU849856PublicKey.try_sign_with_rng.closure.Insts.CoreOpsFunctionFnOnceTupleSlhDsaSig9174356732ArrayU849856
       rngInst) () (fun _ => rfl) (toBytes sk.val) k
-    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd
+    ((decodeSecretKey_eq_ok_iff _ _ _).mpr hsk) m ctx hrnd (by show _ < _; omega)
   refine ⟨sk, r, h, Eq.trans ?_ hr, hm⟩
   rw [PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng]
 
@@ -1341,7 +1348,7 @@ theorem sign_sha2_256f (key : PrivateKey) (m ctx : Slice Std.U8) {G : Type}
 context and hash identifier. It is an error if the context is longer than 255 bytes or
 `preHashAccepts` rejects the digest and the identifier, and then the generator is not used. -/
 theorem hash_sign_sha2_256f (key : PrivateKey) (hash ctx oid : Slice Std.U8) {G : Type}
-    (rngInst : rand_core.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
+    (rngInst : rand_core_1.CryptoRngCore G) {rng rng' : G} {hedged : Bool}
     {rnd : Option (List UInt8)} (hrnd : Randomizer rngInst 32 rng hedged rnd rng') :
     ∃ sk r, PrivateKey.Insts.Fips205TraitsSerDesArrayU8128.into_bytes key = ok sk ∧
       PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_hash_sign_with_rng rngInst key
