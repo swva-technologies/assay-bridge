@@ -341,6 +341,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8a | `fips205` on the proved hashes, no hash assumption | 2,500 (done) | 8 |
 | 8b | SHA-NI SHA-256 on x86, with a proved model of the instructions | 700 (done) | 8a |
 | 8c | Builds with overflow checks and debug assertions | 2,500 (done) | 8b |
+| 8d | Security corollaries for the SHA-2 sets | 1,700 (done) | 7, 8c, VCVio's SHA-2 bound |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -593,7 +594,8 @@ the SHAKE sets unless the model gains a bound for SHA-2.
   `verify_sha2_128s`, `keygen_sha2_128s`, `sign_sha2_128s`, `hash_sign_sha2_128s`,
   `hash_verify_sha2_128s` and their siblings (status then **Proved for modelled SHA-256 and
   SHA-512**; milestone 8a removed the model).
-- VCVio has no unforgeability bound for the SHA-2 sets, so milestone 7 has no counterpart here.
+- VCVio had no unforgeability bound for the SHA-2 sets, so milestone 7 had no counterpart here
+  until milestone 8d.
 - The step is about 5,600 lines: 2,700 for SHA-2, 1,200 for the crate's hash functions, 1,600 for
   the statements of the six sets, and the rest for the shared shape. This is within the estimate.
 
@@ -719,6 +721,45 @@ the default release build.
   profile gives, is covered by an argument and not by a theorem: it does the operations of the
   first build without its assertions, and an assertion that passes has no effect.
 - The step is about 1,900 new lines of Lean, 550 of them the tactic, and 600 changed ones.
+
+### 8d. Security corollaries for the SHA-2 sets
+
+Adam approved this on 2026-12-23, choosing SHA-256 and SHA-512 as random oracles. VCVio first
+gained the bound (`HashSig/SLHDSA/Security/Sha2Bound.lean`), and Assay's VCVio pin moved to it.
+
+**Exit:** milestone 7 for the six SHA-2 sets.
+
+**Done, 2026-12-24.** What it found:
+
+- VCVio's SHA-2 model `sha2RomScheme` queries two random oracles, for SHA-256 and SHA-512, on
+  FIPS 205's byte layouts, and computes HMAC and MGF1 on top of them. Its bound
+  `sha2StrongAdvantage_le_sha2Bound_validatedParams` holds for every FIPS set with uniform seeds,
+  hedged or deterministic: `securityBound + sha2BadBound + 3 / 256^n`, where `sha2BadBound` counts
+  digest collisions and seeds that make two roles' inputs collide.
+- The model's `PRF` is the tweakable hash at every address, while the crate's checked family
+  (`sha2Hashes`) agrees with it only on the addresses of `InDomain`. `Bridge/SlhDsa/Sha2Rom.lean`
+  builds the model's primitives as a byte family, `sha2RomHashes`, and proves that key generation,
+  signing and verification on byte strings give the same bytes with both families. The crate's
+  theorems of milestones 6 and 8 then hold for `sha2RomHashes`.
+- `crateScheme_sha2_128s_eq` and its five siblings prove that the crate's public functions, as a
+  signature scheme on messages of fewer than `2^59 - 257` bytes (the limit of milestone 8a), are the
+  SHA-2 random-oracle scheme in the crate's formats with every query answered by VCVio's SHA-256 and
+  SHA-512. `unforgeable_sha2_128s` and its siblings pair that with VCVio's bound, and
+  `uncheckedScheme_sha2_128s_eq` and its siblings carry the equation to the release build.
+- As for SHAKE, only hedged signing is covered, for the reason given in milestone 7.
+- A comparison between terms of the two families makes Lean compute hashes, which takes minutes, so
+  the proofs keep the families apart: field by field, with each family's codecs rewritten to bytes.
+  One restatement in the headline file needs a higher heartbeat limit.
+- The step is about 1,330 lines, plus 355 in the headline file.
+
+**What may be claimed publicly.** As in milestone 7, for the six SHA-2 sets and messages of fewer
+than `2^59 - 257` bytes, with SHA-256 and SHA-512 in place of SHAKE256 (status **Proved** for the
+equation). Any claim that the crate is unforgeable must also say that it rests on the heuristic that
+SHA-256 and SHA-512 behave as random oracles, which is weaker than for SHAKE: they are
+Merkle–Damgård constructions, and the model hides attacks on that structure, such as length
+extension (eprint 2022/1061). VCVio's bound is about 0.5 to 1 bit below the SHAKE bound
+(about 125.7 bits for SLH-DSA-SHA2-128s at `2^64` queries). A proof from an ideal compression
+function, which would close this gap, is planned in VCVio.
 
 ### 9. LMS/HSS
 

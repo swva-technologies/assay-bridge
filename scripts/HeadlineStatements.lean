@@ -1358,6 +1358,239 @@ example (ctx : SLHDSA.Security.PureContext)
   rw [romScheme_eq]
   exact fun adv hadv => Bridge.SlhDsa.unforgeable_shake_256f ctx adv hadv
 
+/-! ## The SHA-2 sets -/
+
+/-- A slice of fewer than `2 ^ 59 - 257` bytes. -/
+abbrev Short : Type := {m : Slice U8 // m.val.length < 2 ^ 59 - 257}
+
+/-- The codec of VCVio's SHA-2 random-oracle model that writes every field as its bytes. -/
+def sha2RomCodec (vp : SLHDSA.ValidatedParams) :
+    SLHDSA.CoreWireCodec vp.params (SLHDSA.Security.sha2Core vp) where
+  pkSeed := SLHDSA.WireCodec.bytes vp.params.n
+  skSeed := SLHDSA.WireCodec.bytes vp.params.n
+  skPrf := SLHDSA.WireCodec.bytes vp.params.n
+  y := SLHDSA.WireCodec.bytes vp.params.n
+  y_toBytes := fun _ => rfl
+
+/-- VCVio's SLH-DSA-SHA2 over SHA-256 and SHA-512 random oracles with hedged signing, in the
+crate's formats: public keys and signatures as byte strings in FIPS 205's format, secret keys of the
+crate's type, and messages of fewer than `2 ^ 59 - 257` bytes signed in the context `ctx`. -/
+noncomputable def sha2RomScheme (vp : SLHDSA.ValidatedParams) {N : Usize}
+    (hn : N.val = vp.params.n) (ctx : SLHDSA.Security.PureContext) :
+    SignatureAlg (OracleComp (unifSpec + SLHDSA.Security.sha2Spec))
+      Short (List UInt8) (fips205.types.SlhPrivateKey N) (List UInt8) :=
+  let alg := SLHDSA.Security.sha2RomScheme vp (fun _ => $ᵗ (SLHDSA.Security.sha2Core vp).Y)
+    ($ᵗ (SLHDSA.Security.sha2Core vp).PkSeed)
+  let pkCodec := (SLHDSA.publicKeyCodec (sha2RomCodec vp)).canonicalEncoding
+  let sigCodec := (SLHDSA.signatureCodec vp (sha2RomCodec vp)).canonicalEncoding
+  { keygen := (fun keys => (pkCodec.encode keys.1,
+      ⟨array hn keys.2.skSeed, array hn keys.2.skPrf, array hn keys.2.pkSeed,
+        array hn keys.2.pkRoot⟩)) <$> alg.keygen
+    sign := fun pk sk msg => sigCodec.encode <$> alg.sign (pkCodec.read pk)
+      ⟨vector hn sk.sk_seed, vector hn sk.sk_prf, vector hn sk.pk_seed, vector hn sk.pk_root⟩
+      (ctx.encode (bytes msg.val.val))
+    verify := fun pk msg sig => match pkCodec.decode pk, sigCodec.decode sig with
+      | some pk, some sig => alg.verify pk (ctx.encode (bytes msg.val.val)) sig
+      | _, _ => pure false }
+
+set_option maxHeartbeats 2000000 in
+/-- `sha2RomScheme` is the scheme that the theorems of this repository name. -/
+theorem sha2RomScheme_eq (vp : SLHDSA.ValidatedParams) {N : Usize} (hn : N.val = vp.params.n)
+    (ctx : SLHDSA.Security.PureContext) :
+    sha2RomScheme vp hn ctx = Bridge.SlhDsa.sha2RomWireScheme vp hn ctx := by
+  apply SignatureAlg.ext
+  · simp only [sha2RomScheme, Bridge.SlhDsa.sha2RomWireScheme, Bridge.SlhDsa.byteWireScheme,
+      Bridge.withSecretKey, SignatureAlg.Wire.scheme, Functor.map_map]
+    rfl
+  · rfl
+  · funext pk msg sig
+    simp only [sha2RomScheme, Bridge.SlhDsa.sha2RomWireScheme, Bridge.SlhDsa.byteWireScheme,
+      Bridge.withSecretKey, SignatureAlg.Wire.scheme]
+    have h₁ : (SLHDSA.publicKeyCodec
+        (Bridge.SlhDsa.sha2RomHashes vp.params).codec).canonicalEncoding.decode pk =
+        (SLHDSA.publicKeyCodec (sha2RomCodec vp)).canonicalEncoding.decode pk := rfl
+    have h₂ : (SLHDSA.signatureCodec vp
+        (Bridge.SlhDsa.sha2RomHashes vp.params).codec).canonicalEncoding.decode sig =
+        (SLHDSA.signatureCodec vp (sha2RomCodec vp)).canonicalEncoding.decode sig := rfl
+    rw [h₁, h₂]
+    cases (SLHDSA.publicKeyCodec _).canonicalEncoding.decode pk <;>
+      cases (SLHDSA.signatureCodec _ _).canonicalEncoding.decode sig <;> rfl
+
+/-- `crateScheme` on messages of fewer than `2 ^ 59 - 257` bytes. -/
+noncomputable def crateSchemeShort (set : SLHDSA.FipsParameterSet) {N PL SL : Usize} {PK : Type}
+    (hn : N.val = set.params.n)
+    (keygen : Array U8 N → Array U8 N → Array U8 N → Result (PK × fips205.types.SlhPrivateKey N))
+    (publicKeyBytes : PK → Result (Array U8 PL))
+    (readPublicKey : Array U8 PL → Result (core.result.Result PK Str))
+    (sign : fips205.types.SlhPrivateKey N → (ℕ → UInt8) → Slice U8 → Slice U8 → Bool →
+      Result (core.result.Result (Array U8 SL) Str × (ℕ → UInt8)))
+    (verify : PK → Slice U8 → Array U8 SL → Slice U8 → Result Bool)
+    (ctx : SLHDSA.Security.PureContext) :
+    SignatureAlg ProbComp Short (List UInt8) (fips205.types.SlhPrivateKey N) (List UInt8) :=
+  let s := crateScheme set hn keygen publicKeyBytes readPublicKey sign verify ctx
+  { keygen := s.keygen
+    sign := fun pk key msg => s.sign pk key msg.val
+    verify := fun pk msg sig => s.verify pk msg.val sig }
+
+/-- `crateSchemeShort` is the scheme that the theorems of this repository name. -/
+theorem crateSchemeShort_eq (set : SLHDSA.FipsParameterSet) {N PL SL : Usize} {PK : Type}
+    (hn : N.val = set.params.n) keygen publicKeyBytes readPublicKey sign verify
+    (ctx : SLHDSA.Security.PureContext) :
+    crateSchemeShort set (PL := PL) (SL := SL) (PK := PK) hn keygen publicKeyBytes readPublicKey
+        sign verify ctx =
+      Bridge.SlhDsa.Api.byteScheme set.validatedParams (Bridge.SlhDsa.sha2RomHashes _) hn
+        ⟨keygen, publicKeyBytes, readPublicKey, sign, verify⟩ Subtype.val ctx := rfl
+
+-- `fips205` 0.5.0 with our changes, with SHA-256 and SHA-512 as random oracles: for every context,
+-- the crate's public functions, as a signature scheme with hedged signing on messages of fewer than
+-- `2 ^ 59 - 257` bytes, are VCVio's SLH-DSA-SHA2 over SHA-256 and SHA-512 random oracles with
+-- every query answered by SHA-256 and SHA-512; and against every adversary that makes at most `qh`
+-- oracle queries and `qs` signing queries, the random-oracle scheme's strong unforgeability
+-- advantage is at most VCVio's bound. One statement per SHA-2 parameter set.
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams (N := 16#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateSchemeShort .SLHDSA_SHA2_128s (by decide)
+        fips205.slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify ctx =
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl SLHDSA.Security.sha2Answer)) ∧
+    SignatureAlg.strongUnforgeableAdvantage SLHDSA.Security.sha2Runtime adv ≤
+      SLHDSA.Security.securityBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams.params
+          (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams.params.n) 2 1 qh qs +
+        SLHDSA.Security.sha2BadBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams qh qs +
+        3 / (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams.params.n : ℕ) := by
+  rw [crateSchemeShort_eq]
+  revert adv
+  rw [sha2RomScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_sha2_128s ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_128f.validatedParams (N := 16#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateSchemeShort .SLHDSA_SHA2_128f (by decide)
+        fips205.slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify ctx =
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_128f.validatedParams (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl SLHDSA.Security.sha2Answer)) ∧
+    SignatureAlg.strongUnforgeableAdvantage SLHDSA.Security.sha2Runtime adv ≤
+      SLHDSA.Security.securityBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_128f.validatedParams.params
+          (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_128f.validatedParams.params.n) 2 1 qh qs +
+        SLHDSA.Security.sha2BadBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_128f.validatedParams qh qs +
+        3 / (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_128f.validatedParams.params.n : ℕ) := by
+  rw [crateSchemeShort_eq]
+  revert adv
+  rw [sha2RomScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_sha2_128f ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_192s.validatedParams (N := 24#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateSchemeShort .SLHDSA_SHA2_192s (by decide)
+        fips205.slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify ctx =
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_192s.validatedParams (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl SLHDSA.Security.sha2Answer)) ∧
+    SignatureAlg.strongUnforgeableAdvantage SLHDSA.Security.sha2Runtime adv ≤
+      SLHDSA.Security.securityBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_192s.validatedParams.params
+          (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_192s.validatedParams.params.n) 2 1 qh qs +
+        SLHDSA.Security.sha2BadBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_192s.validatedParams qh qs +
+        3 / (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_192s.validatedParams.params.n : ℕ) := by
+  rw [crateSchemeShort_eq]
+  revert adv
+  rw [sha2RomScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_sha2_192s ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_192f.validatedParams (N := 24#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateSchemeShort .SLHDSA_SHA2_192f (by decide)
+        fips205.slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify ctx =
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_192f.validatedParams (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl SLHDSA.Security.sha2Answer)) ∧
+    SignatureAlg.strongUnforgeableAdvantage SLHDSA.Security.sha2Runtime adv ≤
+      SLHDSA.Security.securityBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_192f.validatedParams.params
+          (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_192f.validatedParams.params.n) 2 1 qh qs +
+        SLHDSA.Security.sha2BadBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_192f.validatedParams qh qs +
+        3 / (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_192f.validatedParams.params.n : ℕ) := by
+  rw [crateSchemeShort_eq]
+  revert adv
+  rw [sha2RomScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_sha2_192f ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_256s.validatedParams (N := 32#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateSchemeShort .SLHDSA_SHA2_256s (by decide)
+        fips205.slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify ctx =
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_256s.validatedParams (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl SLHDSA.Security.sha2Answer)) ∧
+    SignatureAlg.strongUnforgeableAdvantage SLHDSA.Security.sha2Runtime adv ≤
+      SLHDSA.Security.securityBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_256s.validatedParams.params
+          (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_256s.validatedParams.params.n) 2 1 qh qs +
+        SLHDSA.Security.sha2BadBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_256s.validatedParams qh qs +
+        3 / (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_256s.validatedParams.params.n : ℕ) := by
+  rw [crateSchemeShort_eq]
+  revert adv
+  rw [sha2RomScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_sha2_256s ctx adv hadv
+
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_256f.validatedParams (N := 32#usize) (by decide) ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    crateSchemeShort .SLHDSA_SHA2_256f (by decide)
+        fips205.slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify ctx =
+      (sha2RomScheme SLHDSA.FipsParameterSet.SLHDSA_SHA2_256f.validatedParams (by decide) ctx).map (simulateQ'
+        (OracleComp.unifFwdAnswerImpl SLHDSA.Security.sha2Answer)) ∧
+    SignatureAlg.strongUnforgeableAdvantage SLHDSA.Security.sha2Runtime adv ≤
+      SLHDSA.Security.securityBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_256f.validatedParams.params
+          (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_256f.validatedParams.params.n) 2 1 qh qs +
+        SLHDSA.Security.sha2BadBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_256f.validatedParams qh qs +
+        3 / (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_256f.validatedParams.params.n : ℕ) := by
+  rw [crateSchemeShort_eq]
+  revert adv
+  rw [sha2RomScheme_eq]
+  exact fun adv hadv => Bridge.SlhDsa.unforgeable_sha2_256f ctx adv hadv
+
 /-! ## The release build
 
 Cargo's release profile leaves out the overflow checks and the debug assertions. The same source
@@ -2531,3 +2764,125 @@ example (ctx : SLHDSA.Security.PureContext) :
   rw [crateScheme_eq, crateScheme_eq]
   exact congrArg (fun api => Bridge.SlhDsa.Api.scheme api _ _ ctx)
     Bridge.Unchecked.uncheckedApi_shake_256f_eq
+
+-- The same for the SHA-2 sets, on messages of fewer than `2 ^ 59 - 257` bytes: the release build's
+-- public functions make the scheme of the unforgeability statements above.
+example (ctx : SLHDSA.Security.PureContext) :
+    crateSchemeShort .SLHDSA_SHA2_128s (by decide)
+        fips205.unchecked.slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.unchecked.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify ctx =
+      crateSchemeShort .SLHDSA_SHA2_128s (by decide)
+        fips205.slh_dsa_sha2_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify ctx := by
+  rw [crateSchemeShort_eq, crateSchemeShort_eq]
+  exact Bridge.Unchecked.uncheckedScheme_sha2_128s_eq ctx
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateSchemeShort .SLHDSA_SHA2_128f (by decide)
+        fips205.unchecked.slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.unchecked.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify ctx =
+      crateSchemeShort .SLHDSA_SHA2_128f (by decide)
+        fips205.slh_dsa_sha2_128f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_128f.PrivateKey.Insts.Fips205TraitsSignerArrayU817088PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_128f.PublicKey.Insts.Fips205TraitsVerifierArrayU817088.verify ctx := by
+  rw [crateSchemeShort_eq, crateSchemeShort_eq]
+  exact Bridge.Unchecked.uncheckedScheme_sha2_128f_eq ctx
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateSchemeShort .SLHDSA_SHA2_192s (by decide)
+        fips205.unchecked.slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.unchecked.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify ctx =
+      crateSchemeShort .SLHDSA_SHA2_192s (by decide)
+        fips205.slh_dsa_sha2_192s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_192s.PrivateKey.Insts.Fips205TraitsSignerArrayU816224PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_192s.PublicKey.Insts.Fips205TraitsVerifierArrayU816224.verify ctx := by
+  rw [crateSchemeShort_eq, crateSchemeShort_eq]
+  exact Bridge.Unchecked.uncheckedScheme_sha2_192s_eq ctx
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateSchemeShort .SLHDSA_SHA2_192f (by decide)
+        fips205.unchecked.slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.unchecked.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify ctx =
+      crateSchemeShort .SLHDSA_SHA2_192f (by decide)
+        fips205.slh_dsa_sha2_192f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.into_bytes
+        fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsSerDesArrayU848.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_192f.PrivateKey.Insts.Fips205TraitsSignerArrayU835664PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_192f.PublicKey.Insts.Fips205TraitsVerifierArrayU835664.verify ctx := by
+  rw [crateSchemeShort_eq, crateSchemeShort_eq]
+  exact Bridge.Unchecked.uncheckedScheme_sha2_192f_eq ctx
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateSchemeShort .SLHDSA_SHA2_256s (by decide)
+        fips205.unchecked.slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.unchecked.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify ctx =
+      crateSchemeShort .SLHDSA_SHA2_256s (by decide)
+        fips205.slh_dsa_sha2_256s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_256s.PrivateKey.Insts.Fips205TraitsSignerArrayU829792PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_256s.PublicKey.Insts.Fips205TraitsVerifierArrayU829792.verify ctx := by
+  rw [crateSchemeShort_eq, crateSchemeShort_eq]
+  exact Bridge.Unchecked.uncheckedScheme_sha2_256s_eq ctx
+
+example (ctx : SLHDSA.Security.PureContext) :
+    crateSchemeShort .SLHDSA_SHA2_256f (by decide)
+        fips205.unchecked.slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.unchecked.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.unchecked.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.unchecked.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.unchecked.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify ctx =
+      crateSchemeShort .SLHDSA_SHA2_256f (by decide)
+        fips205.slh_dsa_sha2_256f.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.into_bytes
+        fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsSerDesArrayU864.try_from_bytes
+        (fun key rng message context hedged =>
+          fips205.slh_dsa_sha2_256f.PrivateKey.Insts.Fips205TraitsSignerArrayU849856PublicKey.try_sign_with_rng
+            Bridge.SlhDsa.streamRng key rng message context hedged)
+        fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify ctx := by
+  rw [crateSchemeShort_eq, crateSchemeShort_eq]
+  exact Bridge.Unchecked.uncheckedScheme_sha2_256f_eq ctx
