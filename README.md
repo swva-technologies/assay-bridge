@@ -43,13 +43,17 @@ specifies: the padded `F`, `H` and `T_l`, `PRF`, `PRF_msg` through HMAC, and `H_
 `libcrux-sha2`'s streaming code silently drops input once the total passes `2^61 - 1` bytes, so for
 the SHA-2 sets signing and verification are proved for messages of fewer than `2^59 - 257` bytes.
 
-**Its unforgeability carries over, under the random-oracle heuristic,** for the six SHAKE sets. As
+**Its unforgeability carries over, under the random-oracle heuristic,** for all twelve sets. As
 a signature scheme with key generation from uniform seeds, hedged signing and a fixed context, the
 crate's public functions are VCVio's random-oracle model of SLH-DSA with every oracle query answered
-by SHAKE256. VCVio bounds the strong unforgeability of that random-oracle scheme against adversaries
-with a bounded number of queries. That the bound also holds with SHAKE256 in place of the oracle is
-the random-oracle heuristic, which no theorem proves; the plan (§ 7) says what may be claimed.
-VCVio has no such bound for the SHA-2 sets yet.
+by the real hash function: SHAKE256 for the SHAKE sets, and for the SHA-2 sets SHA-256 and SHA-512,
+each a random oracle in the model (messages under `2^59 - 257` bytes). VCVio bounds the
+strong unforgeability of these random-oracle schemes against adversaries with a bounded number of
+queries. That the bound also holds with the real hash functions in place of the oracles is the
+random-oracle heuristic, which no theorem proves; the plan (§ 7 and § 8d) says what may be claimed.
+For SHA-2 the heuristic is weaker than for SHAKE: SHA-256 and SHA-512 are Merkle–Damgård
+constructions, and treating each as a random oracle hides attacks on that structure, such as length
+extension (eprint 2022/1061).
 
 **The results hold for builds with and without overflow checks.** Each crate is translated twice:
 as `cargo build` compiles it, where an integer overflow or a failed debug assertion panics, and as
@@ -62,7 +66,7 @@ function, says that the release build returns the same values.
 | `libcrux-sha3` 0.0.13 (portable) | SHA-3 and SHAKE | proved, and tested on NIST's vectors |
 | `libcrux-sha2` 0.0.11 (portable, and SHA-NI on x86_64) | SHA-256 and SHA-512 | proved, and tested on NIST's vectors; the instruction models tested against the processor |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | key generation, signing and verification proved with the hash code, and tested on NIST's vectors; the model's unforgeability bound carried over in the random-oracle model |
-| `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHA-2 parameter sets | key generation, signing and verification proved with the hash code (messages under `2^59 - 257` bytes), and tested on NIST's vectors |
+| `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHA-2 parameter sets | key generation, signing and verification proved with the hash code (messages under `2^59 - 257` bytes), and tested on NIST's vectors; the model's unforgeability bound carried over with SHA-256 and SHA-512 as random oracles |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
 "Tested on NIST's vectors" means that the Lean translation, when run, reproduces them. The tests run

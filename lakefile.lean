@@ -16,7 +16,7 @@ package assayBridge where
 -- The Assay framework at a pinned commit; Mathlib and VCVio come through it at its pins.
 -- Keep `lean-toolchain` equal to Assay's, and pin `.github/workflows/lean4-build.yml` to the
 -- same commit.
-require assay from git "https://github.com/swva-technologies/assay" @ "f9fe6955b4490a194e4d5e3af6c8db4a33d5d031"
+require assay from git "https://github.com/swva-technologies/assay" @ "63d7225e596df8618cc91e4fc645935d7e41335a"
 
 -- The Lean library of the Aeneas translator, at the commit of the release that
 -- `translation/tools.sh` downloads. Its Lean and Mathlib pins must equal Assay's (docs/PLAN.md § 5).

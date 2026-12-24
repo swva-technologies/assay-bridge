@@ -41,6 +41,7 @@ public import Bridge.SlhDsa.Digits
 public import Bridge.SlhDsa.Fips205
 public import Bridge.SlhDsa.Fips205Security
 public import Bridge.SlhDsa.Fips205Sha2
+public import Bridge.SlhDsa.Fips205Sha2Security
 public import Bridge.SlhDsa.Fips205Sha2Sign
 public import Bridge.SlhDsa.Fips205Sign
 public import Bridge.SlhDsa.Fors
@@ -59,6 +60,8 @@ public import Bridge.SlhDsa.Secret
 public import Bridge.SlhDsa.Security
 public import Bridge.SlhDsa.Serialize
 public import Bridge.SlhDsa.Sha2
+public import Bridge.SlhDsa.Sha2Rom
+public import Bridge.SlhDsa.Sha2Security
 public import Bridge.SlhDsa.Sha2Stream
 public import Bridge.SlhDsa.Shake
 public import Bridge.SlhDsa.Sign
@@ -71,6 +74,7 @@ public import Bridge.SlhDsa.XmssSign
 public import Bridge.Unchecked.Fips205
 public import Bridge.Unchecked.Security
 public import Bridge.Unchecked.Sha2
+public import Bridge.Unchecked.Sha2Security
 public import Bridge.Unchecked.Sha3
 public import Bridge.X86.Intrinsics
 
