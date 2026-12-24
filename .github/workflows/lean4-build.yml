@@ -15,7 +15,7 @@ concurrency:
 jobs:
   gates:
     # Pin to the Assay commit of lakefile.lean.
-    uses: swva-technologies/assay/.github/workflows/assay-gates.yml@76cf45e6c21896e96755ebd145338b18d147d80d
+    uses: swva-technologies/assay/.github/workflows/assay-gates.yml@63d7225e596df8618cc91e4fc645935d7e41335a
     with:
       roots: Bridge Translated
       source-dirs: Bridge Translated
