@@ -34,7 +34,7 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | `Bridge/Unchecked/` | The release build. `Sha2.lean`, `Sha3.lean` and `Fips205.lean` prove `f.agrees` for every function `f` of a crate: whenever `f` returns with the checks, it returns the same without them. `Security.lean` and `Sha2Security.lean` carry the security statements over |
 | `Translated/` | Generated Lean, one directory per crate: `Types.lean`, `Funs.lean` (the build with overflow checks and debug assertions, namespace `<crate>`) and `Unchecked.lean` (the release build, namespace `<crate>.unchecked`). Never edited by hand, except `TypesExternal.lean`, `FunsExternal.lean` and `UncheckedExternal.lean`, which are hand-written |
 | `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external types and functions Aeneas asks for |
-| `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also installs elan's proxies, keeps existing elan settings, and does not cut off the first download of the packages |
+| `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also does not cut off the first download of the packages |
 | `scripts/translate.sh` | Fetches the pinned tools and source, checks a fork against the published crate, applies the patches, writes `Translated/` |
 | `scripts/fetch_vectors.sh` | Fetches NIST's test vectors into `kat/`, SHA-256 verified |
 | `tests/TranslationTests.lean` | Runs the translated code on NIST's vectors and against the models |
