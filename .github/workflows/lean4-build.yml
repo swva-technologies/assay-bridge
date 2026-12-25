@@ -20,3 +20,4 @@ jobs:
       roots: Bridge Translated
       source-dirs: Bridge Translated
       test-command: ./scripts/check_layering.sh && ./scripts/check_intrinsics.sh && ./scripts/fetch_vectors.sh && lake exe translation_tests && lake exe acvp_tests
+      differential-command: DIFF_FILES=SHAKE-128f,SHAKE-192f,SHAKE-256f,SHA2-128f,SHA2-192f,SHA2-256f DIFF_CASES=1 ./scripts/check_differential.sh

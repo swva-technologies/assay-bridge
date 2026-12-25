@@ -35,6 +35,11 @@ lean_lib Translated where
   srcDir := "."
   globs := #[.andSubmodules `Translated]
 
+/-- Code shared by the test programs: the translated SLH-DSA functions on byte strings. -/
+lean_lib TestSupport where
+  srcDir := "tests"
+  roots := #[`Fips205Sets]
+
 /-- Tests of the translated code: NIST's vectors, and comparison with the models. -/
 lean_exe translation_tests where
   root := `TranslationTests
@@ -48,4 +53,10 @@ lean_exe intrinsic_tests where
 /-- NIST's ACVP vectors for SLH-DSA on the translated code. -/
 lean_exe acvp_tests where
   root := `AcvpTests
+  srcDir := "tests"
+
+/-- The translated code against the compiled Rust on random and modified inputs
+(`tests/differential`, run by `scripts/check_differential.sh`). -/
+lean_exe differential_tests where
+  root := `DifferentialTests
   srcDir := "tests"
