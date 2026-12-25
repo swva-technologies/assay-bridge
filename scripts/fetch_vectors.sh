@@ -5,8 +5,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cavp="https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents"
-# ACVP-Server v1.1.0.43
-acvp="https://raw.githubusercontent.com/usnistgov/ACVP-Server/975de31eb83d87039ec88934fdc47d8c312b892d/gen-val/json-files"
+# ACVP-Server v1.1.0.44
+acvp="https://raw.githubusercontent.com/usnistgov/ACVP-Server/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files"
 
 # fetch_zip URL SHA256 DIRECTORY
 fetch_zip() {
@@ -47,8 +47,12 @@ fetch_zip "$cavp/sha3/shakebytetestvectors.zip" \
 fetch_zip "$cavp/shs/shabytetestvectors.zip" \
   929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8 cavp/sha2
 fetch_acvp SLH-DSA-keyGen-FIPS205 \
-  d7c53a1b6450087047b57aae83a5a51a0ac89ecdb23ebe071e83fbb69ae9d920
+  37e3005b8c9592ea602157e46eb7d9cd17d95455b9c5fc0c1a1a4726609c8592
 fetch_acvp SLH-DSA-sigGen-FIPS205 \
-  62b42e7c27fda5de8a94aba2943ae413b59b6ea08141f3bc035b1eceae235dba
+  88ebee9d9aa95a38cd4ecf6c0bb63668782c3af9a931acbcd6364f86e6693347
 fetch_acvp SLH-DSA-sigVer-FIPS205 \
-  a013fc2104f4ed4799d96d51141f65b965969b2cf10646626a021b6d456ce792
+  fc63f0985992bad1e68d24a74b3eec2b82199b4a94b06ba7195b61c44ec092d0
+fetch_acvp ML-KEM-keyGen-FIPS203 \
+  1708c2d54d17a53577cd56694c002ef7a6687baaf05d567a077fee770a56d713
+fetch_acvp ML-KEM-encapDecap-FIPS203 \
+  42d4cf0816c9998fd43259ffd28773944be096a94dff2140346fa3f6de75f055

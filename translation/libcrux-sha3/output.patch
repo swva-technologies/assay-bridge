@@ -6,7 +6,7 @@ infer it. This adds the argument at the calls and changes nothing else.
 
 --- a/Translated/LibcruxSha3/Funs.lean
 +++ b/Translated/LibcruxSha3/Funs.lean
-@@ -1185,7 +1185,7 @@
+@@ -1225,7 +1225,7 @@
    massert (N > 0#usize)
    massert (len < RATE)
    let self1 ←
@@ -15,7 +15,7 @@ infer it. This adds the argument at the calls and changes nothing else.
    generic_keccak.KeccakState.keccakf1600 traitsKeccakItemInst self1
  
  /-- [libcrux_sha3::generic_keccak::{libcrux_sha3::generic_keccak::KeccakState<T, N>}::absorb_block]:
-@@ -1197,7 +1197,7 @@
+@@ -1237,7 +1237,7 @@
    (input : Array (Slice Std.U8) N) (start : Std.Usize) :
    Result (generic_keccak.KeccakState T N)
    := do
@@ -24,7 +24,7 @@ infer it. This adds the argument at the calls and changes nothing else.
    generic_keccak.KeccakState.keccakf1600 traitsKeccakItemInst self1
  
  /-- [libcrux_sha3::generic_keccak::{libcrux_sha3::generic_keccak::KeccakState<T, N>}::new]:
-@@ -1540,7 +1540,7 @@
+@@ -1580,7 +1580,7 @@
      let i1 ← i * RATE
      let start ← i1 + consumed
      let ks ←
@@ -33,7 +33,7 @@ infer it. This adds the argument at the calls and changes nothing else.
          (Array.make 1#usize [ input ]) start
      let ks1 ←
        generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
-@@ -1593,7 +1593,7 @@
+@@ -1633,7 +1633,7 @@
    then
      let borrowed ← generic_keccak.xof.buf_to_slices self.buf
      let ks ←
@@ -42,7 +42,7 @@ infer it. This adds the argument at the calls and changes nothing else.
      let ks1 ←
        generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
      ok { self with inner := ks1, buf_len := 0#usize }
-@@ -1677,7 +1677,7 @@
+@@ -1717,7 +1717,7 @@
        traitsKeccakItemSTATE1Inst traitsAbsorbKeccakStateSTATE11Inst self inputs
    let borrowed ← generic_keccak.xof.buf_to_slices self1.buf
    let ks ←
@@ -53,7 +53,7 @@ infer it. This adds the argument at the calls and changes nothing else.
      generic_keccak.KeccakState.keccakf1600 traitsKeccakItemSTATE1Inst ks
 --- a/Translated/LibcruxSha3/Types.lean
 +++ b/Translated/LibcruxSha3/Types.lean
-@@ -31,9 +31,9 @@
+@@ -52,9 +52,9 @@
  /-- Trait declaration: [libcrux_sha3::traits::Absorb]
      Source: 'src/traits.rs', lines 73:0-103:1 -/
  structure traits.Absorb (Self : Type _) (N : Std.Usize) where
@@ -64,4 +64,4 @@ infer it. This adds the argument at the calls and changes nothing else.
 +  load_last : forall (RATE : Std.Usize) (DELIMITER : Std.U8), Self → Array
      (Slice Std.U8) N → Std.Usize → Std.Usize → Result Self
  
- /-- Trait declaration: [libcrux_sha3::traits::KeccakItem]
+ /-- [libcrux_sha3::generic_keccak::xof::KeccakXofState]
