@@ -1,6 +1,7 @@
 module
 
 public import Aeneas
+public import Translated.CoreExternal
 public import Translated.LibcruxSha2.Types
 public import Translated.LibcruxSha3.Types
 
@@ -11,16 +12,13 @@ The types the translated code uses and Aeneas does not translate, written by han
 source. They are part of the trusted base (`docs/PLAN.md`, § 8). The names and parameters are
 those of `translation/fips205/TypesExternal_Template.txt`, which `scripts/translate.sh`
 regenerates. The types of `libcrux-sha2` and `libcrux-sha3` are not here: their translations
-define them under the names the template asks for.
+define them under the names the template asks for. `core::array::iter::IntoIter` is in
+`Translated/CoreExternal.lean`.
 -/
 
 @[expose] public section
 
 open Aeneas Aeneas.Std
-
-/-- `core::array::iter::IntoIter<T, N>`: the elements still to be yielded, in order. -/
-@[rust_type "core::array::iter::IntoIter"]
-def core.array.iter.IntoIter (T : Type _) (_N : Std.Usize) : Type _ := List T
 
 /-- `rand_core::Error`, of rand_core 0.6, which the translator calls `rand_core#1` because libcrux
 depends on another version. The code replaces every error of the random number generator by a message

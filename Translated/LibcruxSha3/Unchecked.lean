@@ -273,177 +273,6 @@ def generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
   := do
   simd.portable.store_block RATE self.st out start len
 
-/-- [libcrux_sha3::traits::set_ij]:
-    Source: 'src/traits.rs', lines 17:0-24:1 -/
-def traits.set_ij
-  {T : Type _} {N : Std.Usize} (KeccakItemInst : traits.KeccakItem T N)
-  (arr : Array T 25#usize) (i : Std.Usize) (j : Std.Usize) (value : T) :
-  Result (Array T 25#usize)
-  := do
-  let i1 ← lift (Std.Usize.wrapping_mul 5#usize i)
-  let i2 ← lift (Std.Usize.wrapping_add i1 j)
-  Array.update arr i2 value
-
-/-- [libcrux_sha3::simd::portable::load_block]: loop body 0:
-    Source: 'src/simd/portable.rs', lines 69:4-72:5 -/
-@[rust_loop_body]
-def simd.portable.load_block_loop0.body
-  (blocks : Slice Std.U8) (start : Std.Usize)
-  (iter : core.ops.range.Range Std.Usize) (state_flat : Array Std.U64 25#usize)
-  :
-  Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U64
-    25#usize)) (Array Std.U64 25#usize))
-  := do
-  let (o, iter1) ←
-    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
-  match o with
-  | none => ok (done state_flat)
-  | some i =>
-    let i1 ← lift (Std.Usize.wrapping_mul 8#usize i)
-    let offset ← lift (Std.Usize.wrapping_add start i1)
-    let i2 ← lift (Std.Usize.wrapping_add offset 8#usize)
-    let s ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) blocks { start := offset, «end» := i2 }
-    let r ←
-      core.array.TryFromArrayCopySlice.try_from 8#usize core.marker.CopyU8 s
-    let a ← core.result.Result.unwrap core.fmt.DebugTryFromSliceError r
-    let i3 ← lift (core.num.U64.from_le_bytes a)
-    let a1 ← Array.update state_flat i i3
-    ok (cont (iter1, a1))
-
-/-- [libcrux_sha3::simd::portable::load_block]: loop 0:
-    Source: 'src/simd/portable.rs', lines 69:4-72:5 -/
-@[rust_loop]
-def simd.portable.load_block_loop0
-  (iter : core.ops.range.Range Std.Usize) (blocks : Slice Std.U8)
-  (start : Std.Usize) (state_flat : Array Std.U64 25#usize) :
-  Result (Array Std.U64 25#usize)
-  := do
-  loop
-    (fun (iter1, state_flat1) => simd.portable.load_block_loop0.body blocks
-      start iter1 state_flat1)
-    (iter, state_flat)
-
-/-- [libcrux_sha3::simd::portable::load_block]: loop body 1:
-    Source: 'src/simd/portable.rs', lines 75:4-82:5 -/
-@[rust_loop_body]
-def simd.portable.load_block_loop1.body
-  (state_flat : Array Std.U64 25#usize) (iter : core.ops.range.Range Std.Usize)
-  (state : Array Std.U64 25#usize) :
-  Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U64
-    25#usize)) (Array Std.U64 25#usize))
-  := do
-  let (o, iter1) ←
-    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
-  match o with
-  | none => ok (done state)
-  | some i =>
-    let i1 ← i / 5#usize
-    let i2 ← i % 5#usize
-    let i3 ←
-      traits.get_ij U64.Insts.Libcrux_sha3TraitsKeccakItem1 state i1 i2
-    let i4 ← Array.index_usize state_flat i
-    let i5 ← lift (i3 ^^^ i4)
-    let state1 ←
-      traits.set_ij U64.Insts.Libcrux_sha3TraitsKeccakItem1 state i1 i2 i5
-    ok (cont (iter1, state1))
-
-/-- [libcrux_sha3::simd::portable::load_block]: loop 1:
-    Source: 'src/simd/portable.rs', lines 75:4-82:5 -/
-@[rust_loop]
-def simd.portable.load_block_loop1
-  (iter : core.ops.range.Range Std.Usize) (state : Array Std.U64 25#usize)
-  (state_flat : Array Std.U64 25#usize) :
-  Result (Array Std.U64 25#usize)
-  := do
-  loop
-    (fun (iter1, state1) => simd.portable.load_block_loop1.body state_flat
-      iter1 state1)
-    (iter, state)
-
-/-- [libcrux_sha3::simd::portable::load_block]:
-    Source: 'src/simd/portable.rs', lines 56:0-85:1 -/
-def simd.portable.load_block
-  (RATE : Std.Usize) (state : Array Std.U64 25#usize) (blocks : Slice Std.U8)
-  (start : Std.Usize) :
-  Result (Array Std.U64 25#usize)
-  := do
-  let state_flat := Array.repeat 25#usize 0#u64
-  let i ← RATE / 8#usize
-  let state_flat1 ←
-    simd.portable.load_block_loop0 { start := 0#usize, «end» := i } blocks
-      start state_flat
-  simd.portable.load_block_loop1 { start := 0#usize, «end» := i } state
-    state_flat1
-
-/-- [libcrux_sha3::simd::portable::load_last]:
-    Source: 'src/simd/portable.rs', lines 93:0-109:1 -/
-def simd.portable.load_last
-  (RATE : Std.Usize) (DELIMITER : Std.U8) (state : Array Std.U64 25#usize)
-  (blocks : Slice Std.U8) (start : Std.Usize) (len : Std.Usize) :
-  Result (Array Std.U64 25#usize)
-  := do
-  let buffer := Array.repeat RATE 0#u8
-  let (s, index_mut_back) ←
-    core.array.Array.index_mut (core.ops.index.IndexMutSlice
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) buffer
-      { start := 0#usize, «end» := len }
-  let i ← lift (Std.Usize.wrapping_add start len)
-  let s1 ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) blocks { start, «end» := i }
-  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  let buffer1 := index_mut_back s2
-  let buffer2 ← Array.update buffer1 len DELIMITER
-  let i1 ← lift (Std.Usize.wrapping_sub RATE 1#usize)
-  let i2 ← Array.index_usize buffer2 i1
-  let i3 ← lift (i2 ||| 128#u8)
-  let buffer3 ← Array.update buffer2 i1 i3
-  let s3 ← lift (Array.to_slice buffer3)
-  let state1 ← simd.portable.load_block RATE state s3 0#usize
-  let _ ←
-    Array.Insts.Libcrux_secretsZeroizationZeroize.zeroize
-      U8.Insts.Libcrux_secretsZeroizationZeroize buffer3
-  ok state1
-
-/-- [libcrux_sha3::simd::portable::{impl libcrux_sha3::traits::Absorb<1usize> for libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}::load_last]:
-    Source: 'src/simd/portable.rs', lines 197:4-204:5 -/
-def generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_last
-  (RATE : Std.Usize) (DELIMITER : Std.U8)
-  (self : generic_keccak.KeccakState Std.U64 1#usize)
-  (input : Array (Slice Std.U8) 1#usize) (start : Std.Usize) (len : Std.Usize)
-  :
-  Result (generic_keccak.KeccakState Std.U64 1#usize)
-  := do
-  let s ← Array.index_usize input 0#usize
-  let a ← simd.portable.load_last RATE DELIMITER self.st s start len
-  ok { st := a }
-
-/-- [libcrux_sha3::simd::portable::{impl libcrux_sha3::traits::Absorb<1usize> for libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}::load_block]:
-    Source: 'src/simd/portable.rs', lines 188:4-190:5 -/
-def generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_block
-  (RATE : Std.Usize) (self : generic_keccak.KeccakState Std.U64 1#usize)
-  (input : Array (Slice Std.U8) 1#usize) (start : Std.Usize) :
-  Result (generic_keccak.KeccakState Std.U64 1#usize)
-  := do
-  let s ← Array.index_usize input 0#usize
-  let a ← simd.portable.load_block RATE self.st s start
-  ok { st := a }
-
-/-- Trait implementation: [libcrux_sha3::simd::portable::{impl libcrux_sha3::traits::Absorb<1usize> for libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}]
-    Source: 'src/simd/portable.rs', lines 183:0-205:1 -/
-@[reducible]
-def generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1 :
-  traits.Absorb (generic_keccak.KeccakState Std.U64 1#usize) 1#usize := {
-  load_block := fun (RATE : Std.Usize) =>
-    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_block
-    RATE
-  load_last := fun (RATE : Std.Usize) (DELIMITER : Std.U8) =>
-    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_last
-    RATE DELIMITER
-}
-
 /-- [libcrux_sha3::generic_keccak::{impl core::ops::index::Index<(usize, usize), T> for libcrux_sha3::generic_keccak::KeccakState<T, N>}::index]:
     Source: 'src/generic_keccak.rs', lines 309:4-311:5
     Visibility: public -/
@@ -454,6 +283,17 @@ def generic_keccak.KeccakState.Insts.CoreOpsIndexIndexPairUsizeUsizeT.index
   := do
   let (i, i1) := index
   traits.get_ij traitsKeccakItemInst self.st i i1
+
+/-- [libcrux_sha3::traits::set_ij]:
+    Source: 'src/traits.rs', lines 17:0-24:1 -/
+def traits.set_ij
+  {T : Type _} {N : Std.Usize} (KeccakItemInst : traits.KeccakItem T N)
+  (arr : Array T 25#usize) (i : Std.Usize) (j : Std.Usize) (value : T) :
+  Result (Array T 25#usize)
+  := do
+  let i1 ← lift (Std.Usize.wrapping_mul 5#usize i)
+  let i2 ← lift (Std.Usize.wrapping_add i1 j)
+  Array.update arr i2 value
 
 /-- [libcrux_sha3::generic_keccak::{libcrux_sha3::generic_keccak::KeccakState<T, N>}::set]:
     Source: 'src/generic_keccak.rs', lines 60:4-62:5 -/
@@ -1162,6 +1002,206 @@ def generic_keccak.KeccakState.keccakf1600
   := do
   generic_keccak.KeccakState.keccakf1600_loop traitsKeccakItemInst
     { start := 0#usize, «end» := 24#usize } self
+
+/-- [libcrux_sha3::generic_keccak::portable::{libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}::squeeze_next_block]:
+    Source: 'src/generic_keccak/portable.rs', lines 13:4-16:5 -/
+def generic_keccak.portable.KeccakStateU641.squeeze_next_block
+  (RATE : Std.Usize) (self : generic_keccak.KeccakState Std.U64 1#usize)
+  (out : Slice Std.U8) (start : Std.Usize) :
+  Result ((generic_keccak.KeccakState Std.U64 1#usize) × (Slice Std.U8))
+  := do
+  let self1 ←
+    generic_keccak.KeccakState.keccakf1600
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1 self
+  let out1 ←
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+      RATE self1 out start RATE
+  ok (self1, out1)
+
+/-- [libcrux_sha3::generic_keccak::portable::{libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}::squeeze_first_three_blocks]:
+    Source: 'src/generic_keccak/portable.rs', lines 34:4-42:5 -/
+def generic_keccak.portable.KeccakStateU641.squeeze_first_three_blocks
+  (RATE : Std.Usize) (self : generic_keccak.KeccakState Std.U64 1#usize)
+  (out : Slice Std.U8) :
+  Result ((generic_keccak.KeccakState Std.U64 1#usize) × (Slice Std.U8))
+  := do
+  let out1 ←
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+      RATE self out 0#usize RATE
+  let self1 ←
+    generic_keccak.KeccakState.keccakf1600
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1 self
+  let out2 ←
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+      RATE self1 out1 RATE RATE
+  let self2 ←
+    generic_keccak.KeccakState.keccakf1600
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1 self1
+  let i ← lift (Std.Usize.wrapping_mul 2#usize RATE)
+  let out3 ←
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+      RATE self2 out2 i RATE
+  ok (self2, out3)
+
+/-- [libcrux_sha3::simd::portable::load_block]: loop body 0:
+    Source: 'src/simd/portable.rs', lines 69:4-72:5 -/
+@[rust_loop_body]
+def simd.portable.load_block_loop0.body
+  (blocks : Slice Std.U8) (start : Std.Usize)
+  (iter : core.ops.range.Range Std.Usize) (state_flat : Array Std.U64 25#usize)
+  :
+  Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U64
+    25#usize)) (Array Std.U64 25#usize))
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (done state_flat)
+  | some i =>
+    let i1 ← lift (Std.Usize.wrapping_mul 8#usize i)
+    let offset ← lift (Std.Usize.wrapping_add start i1)
+    let i2 ← lift (Std.Usize.wrapping_add offset 8#usize)
+    let s ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) blocks { start := offset, «end» := i2 }
+    let r ←
+      core.array.TryFromArrayCopySlice.try_from 8#usize core.marker.CopyU8 s
+    let a ← core.result.Result.unwrap core.fmt.DebugTryFromSliceError r
+    let i3 ← lift (core.num.U64.from_le_bytes a)
+    let a1 ← Array.update state_flat i i3
+    ok (cont (iter1, a1))
+
+/-- [libcrux_sha3::simd::portable::load_block]: loop 0:
+    Source: 'src/simd/portable.rs', lines 69:4-72:5 -/
+@[rust_loop]
+def simd.portable.load_block_loop0
+  (iter : core.ops.range.Range Std.Usize) (blocks : Slice Std.U8)
+  (start : Std.Usize) (state_flat : Array Std.U64 25#usize) :
+  Result (Array Std.U64 25#usize)
+  := do
+  loop
+    (fun (iter1, state_flat1) => simd.portable.load_block_loop0.body blocks
+      start iter1 state_flat1)
+    (iter, state_flat)
+
+/-- [libcrux_sha3::simd::portable::load_block]: loop body 1:
+    Source: 'src/simd/portable.rs', lines 75:4-82:5 -/
+@[rust_loop_body]
+def simd.portable.load_block_loop1.body
+  (state_flat : Array Std.U64 25#usize) (iter : core.ops.range.Range Std.Usize)
+  (state : Array Std.U64 25#usize) :
+  Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U64
+    25#usize)) (Array Std.U64 25#usize))
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (done state)
+  | some i =>
+    let i1 ← i / 5#usize
+    let i2 ← i % 5#usize
+    let i3 ←
+      traits.get_ij U64.Insts.Libcrux_sha3TraitsKeccakItem1 state i1 i2
+    let i4 ← Array.index_usize state_flat i
+    let i5 ← lift (i3 ^^^ i4)
+    let state1 ←
+      traits.set_ij U64.Insts.Libcrux_sha3TraitsKeccakItem1 state i1 i2 i5
+    ok (cont (iter1, state1))
+
+/-- [libcrux_sha3::simd::portable::load_block]: loop 1:
+    Source: 'src/simd/portable.rs', lines 75:4-82:5 -/
+@[rust_loop]
+def simd.portable.load_block_loop1
+  (iter : core.ops.range.Range Std.Usize) (state : Array Std.U64 25#usize)
+  (state_flat : Array Std.U64 25#usize) :
+  Result (Array Std.U64 25#usize)
+  := do
+  loop
+    (fun (iter1, state1) => simd.portable.load_block_loop1.body state_flat
+      iter1 state1)
+    (iter, state)
+
+/-- [libcrux_sha3::simd::portable::load_block]:
+    Source: 'src/simd/portable.rs', lines 56:0-85:1 -/
+def simd.portable.load_block
+  (RATE : Std.Usize) (state : Array Std.U64 25#usize) (blocks : Slice Std.U8)
+  (start : Std.Usize) :
+  Result (Array Std.U64 25#usize)
+  := do
+  let state_flat := Array.repeat 25#usize 0#u64
+  let i ← RATE / 8#usize
+  let state_flat1 ←
+    simd.portable.load_block_loop0 { start := 0#usize, «end» := i } blocks
+      start state_flat
+  simd.portable.load_block_loop1 { start := 0#usize, «end» := i } state
+    state_flat1
+
+/-- [libcrux_sha3::simd::portable::load_last]:
+    Source: 'src/simd/portable.rs', lines 93:0-109:1 -/
+def simd.portable.load_last
+  (RATE : Std.Usize) (DELIMITER : Std.U8) (state : Array Std.U64 25#usize)
+  (blocks : Slice Std.U8) (start : Std.Usize) (len : Std.Usize) :
+  Result (Array Std.U64 25#usize)
+  := do
+  let buffer := Array.repeat RATE 0#u8
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) buffer
+      { start := 0#usize, «end» := len }
+  let i ← lift (Std.Usize.wrapping_add start len)
+  let s1 ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) blocks { start, «end» := i }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let buffer1 := index_mut_back s2
+  let buffer2 ← Array.update buffer1 len DELIMITER
+  let i1 ← lift (Std.Usize.wrapping_sub RATE 1#usize)
+  let i2 ← Array.index_usize buffer2 i1
+  let i3 ← lift (i2 ||| 128#u8)
+  let buffer3 ← Array.update buffer2 i1 i3
+  let s3 ← lift (Array.to_slice buffer3)
+  let state1 ← simd.portable.load_block RATE state s3 0#usize
+  let _ ←
+    Array.Insts.Libcrux_secretsZeroizationZeroize.zeroize
+      U8.Insts.Libcrux_secretsZeroizationZeroize buffer3
+  ok state1
+
+/-- [libcrux_sha3::simd::portable::{impl libcrux_sha3::traits::Absorb<1usize> for libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}::load_last]:
+    Source: 'src/simd/portable.rs', lines 197:4-204:5 -/
+def generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_last
+  (RATE : Std.Usize) (DELIMITER : Std.U8)
+  (self : generic_keccak.KeccakState Std.U64 1#usize)
+  (input : Array (Slice Std.U8) 1#usize) (start : Std.Usize) (len : Std.Usize)
+  :
+  Result (generic_keccak.KeccakState Std.U64 1#usize)
+  := do
+  let s ← Array.index_usize input 0#usize
+  let a ← simd.portable.load_last RATE DELIMITER self.st s start len
+  ok { st := a }
+
+/-- [libcrux_sha3::simd::portable::{impl libcrux_sha3::traits::Absorb<1usize> for libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}::load_block]:
+    Source: 'src/simd/portable.rs', lines 188:4-190:5 -/
+def generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_block
+  (RATE : Std.Usize) (self : generic_keccak.KeccakState Std.U64 1#usize)
+  (input : Array (Slice Std.U8) 1#usize) (start : Std.Usize) :
+  Result (generic_keccak.KeccakState Std.U64 1#usize)
+  := do
+  let s ← Array.index_usize input 0#usize
+  let a ← simd.portable.load_block RATE self.st s start
+  ok { st := a }
+
+/-- Trait implementation: [libcrux_sha3::simd::portable::{impl libcrux_sha3::traits::Absorb<1usize> for libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}]
+    Source: 'src/simd/portable.rs', lines 183:0-205:1 -/
+@[reducible]
+def generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1 :
+  traits.Absorb (generic_keccak.KeccakState Std.U64 1#usize) 1#usize := {
+  load_block := fun (RATE : Std.Usize) =>
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_block
+    RATE
+  load_last := fun (RATE : Std.Usize) (DELIMITER : Std.U8) =>
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1.load_last
+    RATE DELIMITER
+}
 
 /-- [libcrux_sha3::generic_keccak::{libcrux_sha3::generic_keccak::KeccakState<T, N>}::absorb_final]:
     Source: 'src/generic_keccak.rs', lines 287:4-300:5 -/
@@ -1928,6 +1968,68 @@ def
     portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb_final
   squeeze :=
     portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.squeeze
+}
+
+/-- [libcrux_sha3::portable::incremental::shake128_init]:
+    Source: 'src/portable/incremental.rs', lines 245:0-249:1
+    Visibility: public -/
+def portable.incremental.shake128_init : Result portable.KeccakState := do
+  let ks ←
+    generic_keccak.KeccakState.new U64.Insts.Libcrux_sha3TraitsKeccakItem1
+  ok { state := ks }
+
+/-- [libcrux_sha3::portable::incremental::shake128_absorb_final]:
+    Source: 'src/portable/incremental.rs', lines 256:0-259:1
+    Visibility: public -/
+def portable.incremental.shake128_absorb_final
+  (s : portable.KeccakState) (data0 : Slice Std.U8) :
+  Result portable.KeccakState
+  := do
+  let i := Slice.len data0
+  let ks ←
+    generic_keccak.KeccakState.absorb_final 168#usize 31#u8
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1
+      generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1 
+      s.state (Array.make 1#usize [ data0 ]) 0#usize i
+  ok { state := ks }
+
+/-- [libcrux_sha3::portable::incremental::shake128_squeeze_first_three_blocks]:
+    Source: 'src/portable/incremental.rs', lines 267:0-269:1
+    Visibility: public -/
+def portable.incremental.shake128_squeeze_first_three_blocks
+  (s : portable.KeccakState) (out0 : Slice Std.U8) :
+  Result (portable.KeccakState × (Slice Std.U8))
+  := do
+  let (ks, out01) ←
+    generic_keccak.portable.KeccakStateU641.squeeze_first_three_blocks
+      168#usize s.state out0
+  ok ({ state := ks }, out01)
+
+/-- [libcrux_sha3::portable::incremental::shake128_squeeze_next_block]:
+    Source: 'src/portable/incremental.rs', lines 287:0-289:1
+    Visibility: public -/
+def portable.incremental.shake128_squeeze_next_block
+  (s : portable.KeccakState) (out0 : Slice Std.U8) :
+  Result (portable.KeccakState × (Slice Std.U8))
+  := do
+  let (ks, out01) ←
+    generic_keccak.portable.KeccakStateU641.squeeze_next_block 168#usize
+      s.state out0 0#usize
+  ok ({ state := ks }, out01)
+
+/-- [libcrux_sha3::portable::{impl core::clone::Clone for libcrux_sha3::portable::KeccakState}::clone]:
+    Source: 'src/portable.rs', lines 9:9-9:14
+    Visibility: public -/
+def portable.KeccakState.Insts.CoreCloneClone.clone
+  (self : portable.KeccakState) : Result portable.KeccakState := do
+  ok self
+
+/-- Trait implementation: [libcrux_sha3::portable::{impl core::clone::Clone for libcrux_sha3::portable::KeccakState}]
+    Source: 'src/portable.rs', lines 9:9-9:14 -/
+@[reducible]
+def portable.KeccakState.Insts.CoreCloneClone : core.clone.Clone
+  portable.KeccakState := {
+  clone := portable.KeccakState.Insts.CoreCloneClone.clone
 }
 
 /-- [libcrux_sha3::portable::sha224]:

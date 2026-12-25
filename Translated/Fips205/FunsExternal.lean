@@ -19,7 +19,8 @@ calls it, and `output.patch` removes it from the trait.
   them, under the names the template asks for.
 * `zeroize` overwrites a value with zeros. As for `libcrux-sha3`, only the value left behind is
   modelled.
-* The others are from Rust's `core`.
+* The others are from Rust's `core`. The ones other crates use too, the iterator over an array and
+  `black_box`, are in `Translated/CoreExternal.lean`.
 -/
 
 @[expose] public section
@@ -78,22 +79,6 @@ def zeroize.__internal.AssertZeroize.Blanket.zeroize_or_on_drop {T : Type _}
 
 /-! ## Rust's `core` -/
 
-/-- `<[T; N] as IntoIterator>::into_iter`: all elements are still to be yielded. -/
-@[rust_fun
-  "core::array::iter::{core::iter::traits::collect::IntoIterator<[@T; @N], @T, core::array::iter::IntoIter<@T, @N>>}::into_iter"]
-def Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter {T : Type _}
-    {N : Std.Usize} : Array T N → Result (core.array.iter.IntoIter T N) :=
-  fun a => ok a.val
-
-/-- `<array::IntoIter<T, N> as Iterator>::next`: the first element left, if there is one. -/
-@[rust_fun
-  "core::array::iter::{core::iter::traits::iterator::Iterator<core::array::iter::IntoIter<@T, @N>, @T>}::next"]
-def core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next {T : Type _}
-    {N : Std.Usize} :
-    core.array.iter.IntoIter T N → Result (Option T × core.array.iter.IntoIter T N)
-  | [] => ok (none, [])
-  | x :: l => ok (some x, l)
-
 /-- `<&T as AsRef<U>>::as_ref`: that of `T`. -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
 def Shared0T.Insts.CoreConvertAsRef.as_ref {T : Type _} {U : Type _}
@@ -123,11 +108,6 @@ def Str.Insts.CoreFmtDebug.fmt : Str → core.fmt.Formatter →
 def core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt : core.num.error.TryFromIntError →
     core.fmt.Formatter → Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter) :=
   fun _ f => ok (.Ok (), f)
-
-/-- `core::hint::black_box`: the value itself. -/
-@[rust_fun "core::hint::black_box"]
-def core.hint.black_box {T : Type _} : T → Result T :=
-  fun x => ok x
 
 /-- `<u32 as Sub<&u32>>::sub`: subtraction, which panics below zero. `core` implements it with the
 crate's own setting for overflow checks (`#[rustc_inherit_overflow_checks]`), so in a build without

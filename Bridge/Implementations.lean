@@ -51,6 +51,12 @@ def implementations : List Implementation := [
     repository := "https://github.com/swva-technologies/fips205"
     commit := "a1fa403a9ac0b11e5ffa44352d159612c5f15a85"
     base := "9199add82e2b647c908e416c4c7ece2c92112ae2"
-    module := "Fips205" }]
+    module := "Fips205" },
+  { crate := "libcrux-ml-kem"
+    version := "0.0.13"
+    sha256 := "39c44bacc9330cc97492ab535ac35edcb65085509e6643a9d17366eaf91f2949"
+    repository := "https://github.com/celabshq/libcrux"
+    commit := "764247886d3fdd0868e9f3af5fc8120c2debfd94"
+    module := "LibcruxMlKem" }]
 
 end Bridge
