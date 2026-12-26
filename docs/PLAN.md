@@ -2,7 +2,8 @@
 
 Status: **approved by Adam, 2026-12-22**. Milestones 0 to 8 are done, 8a removes their hash
 assumptions, 8b adds SHA-256 with the x86 SHA extensions, proved on a model of the instructions,
-and 8c covers builds with overflow checks; milestones 9 and 10 wait for a public model.
+8c covers builds with overflow checks, 8d carries the SHA-2 security bound over, and 8e adds the
+checks of § 7 and § 8 that the build does not run; milestones 9 and 10 wait for a public model.
 
 ## Summary
 
@@ -342,6 +343,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8b | SHA-NI SHA-256 on x86, with a proved model of the instructions | 700 (done) | 8a |
 | 8c | Builds with overflow checks and debug assertions | 2,500 (done) | 8b |
 | 8d | Security corollaries for the SHA-2 sets | 1,700 (done) | 7, 8c, VCVio's SHA-2 bound |
+| 8e | Checks of the trusted tools: proof replay, translator from source, differential tests, vendored copies | 300, with 200 of Rust and scripts (done) | 8d |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -761,6 +763,56 @@ extension (eprint 2022/1061). VCVio's bound is about 0.5 to 1 bit below the SHAK
 (about 125.7 bits for SLH-DSA-SHA2-128s at `2^64` queries). A proof from an ideal compression
 function, which would close this gap, is planned in VCVio.
 
+### 8e. Checks of the trusted tools
+
+Adam approved this on 2026-12-25, alongside ML-KEM. § 7 and § 8 promised checks that did not exist
+yet: a replay of the proofs by an independent checker, Aeneas built from source, and differential
+runs against the compiled crate. Nothing checked either that the fork compiles the hash code that
+is translated.
+
+**Exit:** each check runs in CI, and passes.
+
+**Done, 2026-12-25.** What it found:
+
+- **Proof replay** (`scripts/replay_proofs.sh`, weekly). Lean 4.36.0 ships three checkers besides
+  its kernel. `leanchecker --fresh` replays every declaration that `Bridge` imports, Mathlib's,
+  VCVio's and Aeneas's included, from the `.olean` files into a fresh environment, so a prebuilt
+  `.olean` that does not hold what its source proves fails, and so does a declaration that skipped
+  the kernel. It uses the same kernel, so it is not independent. `nanoda_bin` is: a type checker
+  for Lean written in Rust. It checks an export of every declaration under `Bridge` and
+  `Translated` and everything they depend on, 52,873 declarations (a 411 MB export), in about
+  1.5 minutes after a 3-minute export, with only `propext`, `Classical.choice` and `Quot.sound`
+  allowed. `lean4lean`, the third, cannot read 4.36.0's own `.olean` files ("incompatible header"),
+  so it is not run.
+- **Translator from source** (`scripts/translate_from_source.sh`, weekly). Aeneas's release archive
+  is built by its Nix flake, attribute `aeneas-static-release`, so the job builds that attribute at
+  the pinned commit, with Charon at the commit of the flake's lock file, and runs
+  `scripts/translate.sh` with it (`AENEAS_TOOLS`). The committed translation must come out
+  unchanged. This removes the release binaries from the trusted base; the hash in
+  `translation/tools.sh` only shows that the archive is the one reviewed.
+- **Differential tests** (`scripts/check_differential.sh`; the six fast sets on each pull request,
+  all twelve weekly). `tests/differential` is a Rust program on the pinned fork, built by the stable
+  compiler in release mode, whose `Cargo.lock` keeps the fork's versions of every dependency they
+  share. It speaks the line protocol of Assay's `Assay.Kat.Differential`, so the same runner that
+  checks C references checks this one, with NIST's AES-256 CTR DRBG as the random source on both
+  sides: equal keys and signatures, and equal verdicts on the honest signature and on modified
+  inputs. It also answers the ten `libcrux` hash functions, compared on messages around every
+  block boundary and of random lengths. The test functions of `tests/AcvpTests.lean` moved into
+  `tests/Fips205Sets.lean`, shared by both programs, and return errors instead of throwing them.
+  Everything agreed on the first run. On each pull request the sample (the hash functions and one
+  case of each fast set) adds under two minutes; end to end, with the translated hash code, one case
+  takes about 30 minutes with SHAKE-128f and 10 with SHA2-128f, so the weekly run does that for
+  those two sets only. Replacing the reference's answers with wrong ones, for a hash or for a
+  verdict, fails the run.
+- The translator built from source took 43 minutes on two cores and regenerated `Translated/`
+  byte for byte. Lean's fresh replay took 20 minutes, and nanoda rejects an export that uses an
+  axiom outside the three allowed.
+- **The fork's vendored copies** (`scripts/check_vendor.sh`, on each pull request). For each crate
+  in the fork's `vendor/`, the published archive with the bridge's `source.patch` must equal the
+  copy file for file, apart from the archive's `Cargo.lock` and the added `LICENSE`, which must be
+  the bridge's; the fork's patch files must be the bridge's, and its `Cargo.toml` must require the
+  translated version.
+
 ### 9. LMS/HSS
 
 **Starts when** a public Assay model of LMS/HSS exists. Repeat the crate survey first: `hbs-lms` is the only crate found with
@@ -797,9 +849,12 @@ anything about it. This finds wrong external models, wrong options and bad patch
 1. **Official vectors**, with a panic or divergence counted as a failed test. Signature schemes
    go through `Assay.Kat.Acvp` (`tests/AcvpTests.lean`) or `Assay.Kat.Runner`; the hash functions
    use NIST's CAVP files.
-2. **Differential runs** for the schemes, through `Assay.Kat.Differential`, with the compiled crate as the
-   reference process and the translation as the model, on random and modified inputs. A
-   mismatch means the translation, or our model of the Rust library, is wrong.
+2. **Differential runs** through `Assay.Kat.Differential`, with the compiled crate as the
+   reference process and the translation as the model, on random and modified inputs
+   (`scripts/check_differential.sh`, milestone 8e). A mismatch means the translation, our model of
+   the Rust library, a patch or one of the compilers is wrong. The compiled crate is built by the
+   stable compiler, which is not the nightly whose MIR Charon reads. The hash functions are
+   compared the same way.
 3. **Model against translation** on the same inputs, before the equivalence proof.
 
 The tests run the translation of the build with overflow checks. A theorem says that the release
@@ -807,7 +862,8 @@ build's translation returns the same (milestone 8c), so a vector that passes on 
 the second.
 
 CI runs a bounded sample on each pull request, and all the vectors once a week
-(`.github/workflows/full-vectors.yml`). A full run is recorded in the pull request that changes a
+(`.github/workflows/full-vectors.yml`). The differential tests run on the six fast parameter sets on
+each pull request, and on all twelve once a week (`.github/workflows/independent-checks.yml`). A full run is recorded in the pull request that changes a
 translation. Tests stay after the proof: they check the trusted parts, which no theorem covers.
 
 Code that is proved can be swapped for its model in a test when executing it is too slow. Since
@@ -824,17 +880,18 @@ An end-to-end claim relies on all of the following.
 
 | Item | What could be wrong | Mitigation |
 |---|---|---|
-| Lean's kernel and the axioms `propext`, `Classical.choice`, `Quot.sound` | A kernel bug | The axiom audit; replay with an independent checker as a scheduled job |
-| Prebuilt Mathlib and Aeneas libraries | A bad binary, which `lake build` does not recheck | Pinned commits; build Aeneas from source in the scheduled job |
+| Lean's kernel and the axioms `propext`, `Classical.choice`, `Quot.sound` | A kernel bug | The axiom audit; every week nanoda, an independent checker, checks every declaration the bridge rests on (`scripts/replay_proofs.sh`) |
+| Prebuilt Mathlib and Aeneas libraries | A bad binary, which `lake build` does not recheck | Pinned commits; every week Lean's kernel replays every imported declaration from the `.olean` files into a fresh environment, and nanoda checks them from an export |
+| Charon and Aeneas binaries | A release that was not built from its source | Pinned by hash; every week both are built from source and must make the committed translation (`scripts/translate_from_source.sh`) |
 | Charon | MIR translated wrongly | § 7 |
 | Aeneas | A wrong functional translation. The method is proved on paper, the tool is not | § 7 |
-| Aeneas's Rust library models, and ours in `FunsExternal.lean` | A model that differs from Rust | Definitions only; review; differential tests |
+| Aeneas's Rust library models, and ours in `FunsExternal.lean` | A model that differs from Rust | Definitions only; review; differential tests (§ 7) |
 | The models of the x86 intrinsics (`Bridge/X86/Intrinsics.lean`) | A model that differs from the processor | Transcribed from Intel's pseudocode, importing nothing; compared with the processor on every CI run (`scripts/check_intrinsics.sh`) |
 | The check for the SHA extensions (`shani::available`, not translated) | A wrong answer | The proofs hold for either answer; a wrong `true` makes the processor fault on an instruction it lacks, without changing any bytes |
-| The copies of `libcrux-sha2` and `libcrux-sha3` in the fork | A copy that differs from the translated source | The fork's `vendor/README.md` says how to rebuild each copy from the published archive and the patch |
+| The copies of `libcrux-sha2` and `libcrux-sha3` in the fork | A copy that differs from the translated source | Checked on every pull request against the published archive and the patch (`scripts/check_vendor.sh`) |
 | Source and output patches | A patch that changes behaviour | Kept small, reasoned, offered upstream; the crate's tests |
 | rustc from MIR down, LLVM, linker, CPU | Miscompilation | None here |
-| One MIR for two compilers | Charon uses a pinned nightly, users another rustc | Differential tests with the stable compiler |
+| One MIR for two compilers | Charon uses a pinned nightly, users another rustc | Differential tests with the stable compiler (§ 7) |
 | The configuration | A user enables SIMD or other features | Each theorem names its target, features and profile |
 | The model | Assay's or VCVio's model differs from the standard | Official vectors; the model's own proofs |
 | The hash as a random oracle | The standard heuristic | Stated in every security corollary |
@@ -852,8 +909,11 @@ that passes has no effect. The debug assertions that `libcrux-sha3`'s source pat
 
 Assay's reusable workflow at the pinned commit: no warnings, no `sorry`, no `axiom`, manifest
 drift, hypothesis consumption, the axiom audit, the headline freeze and the naming rule. They
-cover generated code too. This repository adds the no-diff check from milestone 1 and the import
-layering of `Bridge/Refine` from milestone 2.
+cover generated code too. This repository adds the no-diff check from milestone 1, the import
+layering of `Bridge/Refine` from milestone 2, and from milestone 8e the check of the fork's vendored
+crates and a sample of the differential tests. The weekly `Independent checks` workflow replays the
+proofs with Lean's kernel and nanoda, builds the translator from source, and runs the differential
+tests in full.
 
 **The audit stays strict.** Allowing `bv_decide` would make bit-level proofs much shorter, but
 it adds Lean's compiler and a native-code check to the trusted base, and Assay's results

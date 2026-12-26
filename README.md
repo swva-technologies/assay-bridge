@@ -91,6 +91,33 @@ need not be run twice.
   made in [our fork](https://github.com/swva-technologies/fips205) so that it can be translated
   and calls `libcrux`'s hashes. They do not change any result.
 
+The translation is also compared with the compiled crates it comes from, built by the stable Rust
+compiler as `cargo build --release` builds them, on the same random inputs
+(`scripts/check_differential.sh`): the ten `libcrux` hash functions on messages around every block
+boundary and of random lengths, and SLH-DSA key generation, signing and verification, where
+verification must also give the same verdict on modified signatures, messages and public keys. On
+a processor with the SHA extensions this compares the compiled SHA-NI branch with the translation.
+A disagreement would point at what no theorem covers: Charon, Aeneas, our models of Rust's library,
+a patch, or one of the two compilers.
+
+## Checks beyond the build
+
+The build checks every proof with Lean's kernel. Further checks remove other tools from what must
+be trusted ([`docs/PLAN.md` § 8](docs/PLAN.md#8-trusted-base-and-assumptions)):
+
+- **An independent proof checker.** Every week, Lean's kernel replays every declaration that the
+  bridge rests on, Mathlib's included, into a fresh environment, and
+  [nanoda](https://github.com/ammkrn/nanoda_lib), a type checker for Lean written separately in
+  Rust, checks all of them again from an export, allowing only the axioms `propext`,
+  `Classical.choice` and `Quot.sound` (`scripts/replay_proofs.sh`).
+- **The translator built from source.** Every week, Aeneas and Charon are built from the source of
+  the pinned commit, with the Nix flake that their release is built from, and must regenerate the
+  committed translation exactly (`scripts/translate_from_source.sh`). On every pull request the
+  pinned release, checked by its hash, must do the same.
+- **The fork's copies of the hash crates.** The `fips205` fork compiles its own copies of
+  `libcrux-sha2` and `libcrux-sha3`. On every pull request CI checks that they are the published
+  crates with exactly the patches that the translation applies (`scripts/check_vendor.sh`).
+
 The exact statements are in [`docs/API_SURFACE.md`](docs/API_SURFACE.md). The route, the
 milestones, the trusted base and the decisions are in [`docs/PLAN.md`](docs/PLAN.md). The design and working rules are in
 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
@@ -113,15 +140,21 @@ lake build                      # the Bridge and Translated libraries
 ./scripts/fetch_vectors.sh      # NIST's test vectors, SHA-256 verified
 lake exe translation_tests      # slow the first time: compiles Mathlib's C code
 lake exe acvp_tests             # a sample of NIST's SLH-DSA vectors; --full runs all
+./scripts/check_differential.sh # the translation against the compiled crates (needs cargo)
+./scripts/replay_proofs.sh      # Lean's kernel replay and nanoda (about 25 minutes)
+./scripts/check_vendor.sh       # the fork's vendored crates against the published ones
 ```
 
 `./scripts/translate.sh` regenerates `Translated/` from the pinned crates and translator. It needs
-Linux on x86-64 and rustup.
+Linux on x86-64 and rustup. `./scripts/translate_from_source.sh` builds the translator from source
+first, which also needs Nix.
 
 CI runs Assay's shared gates (`assay-gates.yml`) at the Assay commit pinned in
-`lakefile.lean`, then the layering check and the tests, and checks that regenerating the
-translation changes nothing. Those tests are a sample of NIST's vectors. The `Full NIST vectors`
-workflow runs all of them every Sunday.
+`lakefile.lean`, then the layering check, the tests and a sample of the differential tests, and
+checks that regenerating the translation changes nothing and that the fork's vendored crates are
+the published ones. The tests are a sample of NIST's vectors. Every Sunday the `Full NIST vectors`
+workflow runs all of them, and the `Independent checks` workflow replays the proofs, builds the
+translator from source and runs the differential tests on all twelve parameter sets.
 
 ## License
 

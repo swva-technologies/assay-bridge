@@ -36,9 +36,15 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | `translation/` | `tools.sh` pins the translator. Per crate: the pin and the functions to translate (`crate.sh`), the patches with their reasons, and the external types and functions Aeneas asks for |
 | `scripts/setup_lean_env.sh` | Installs elan and Lean. Based on Assay's script; this copy also does not cut off the first download of the packages |
 | `scripts/translate.sh` | Fetches the pinned tools and source, checks a fork against the published crate, applies the patches, writes `Translated/` |
+| `scripts/translate_from_source.sh` | Builds Aeneas and Charon from source with Nix, runs `translate.sh` with them, and fails if a committed file changes |
+| `scripts/check_vendor.sh` | Checks that the crates the `fips205` fork vendors are the published archives with the bridge's `source.patch` |
+| `scripts/common.sh` | Functions shared by the scripts that download pinned sources |
 | `scripts/fetch_vectors.sh` | Fetches NIST's test vectors into `kat/`, SHA-256 verified |
 | `tests/TranslationTests.lean` | Runs the translated code on NIST's vectors and against the models |
+| `tests/Fips205Sets.lean` | The translated SLH-DSA functions of each parameter set on byte strings, with the crate's translated hash code or VCVio's hash functions; shared by the test programs (library `TestSupport`) |
 | `tests/AcvpTests.lean` | Runs the translated SLH-DSA on NIST's ACVP vectors |
+| `tests/differential/`, `tests/DifferentialTests.lean`, `scripts/check_differential.sh` | Run the translated code against the compiled crates (a Rust program on the pinned fork, built by the stable compiler) on random and modified inputs, through Assay's differential runner |
+| `scripts/replay_proofs.sh`, `scripts/ExportDeclarations.lean` | Replay every declaration the bridge rests on with Lean's kernel in a fresh environment, and check them with nanoda from an export |
 | `tests/intrinsics/`, `tests/IntrinsicTests.lean`, `scripts/check_intrinsics.sh` | Run the x86 intrinsics on the processor (a Rust program) and check the models of `Bridge/X86/` against the results |
 | `scripts/HeadlineStatements.lean` | The headline theorems restated in full, so that a changed claim breaks the build |
 | `docs/API_SURFACE.md` | Headline theorems and their status |
@@ -73,13 +79,17 @@ Then:
    answers an `opaque` constant, so that a proof has to cover both branches.
 3. Run `lake build`. If the generated Lean does not compile, repair it in `output.patch` and
    `output-unchecked.patch`, again with the reason at the top.
-4. Extend `tests/TranslationTests.lean` or `tests/AcvpTests.lean`, and run the test with `--full`
-   once. `lake exe acvp_tests --full SHAKE-128f` runs one parameter set. If the code handles arrays of
+4. Extend `tests/TranslationTests.lean` or `tests/AcvpTests.lean`, and `tests/DifferentialTests.lean`
+   with the reference in `tests/differential`, and run them in full once (`--full`, and for the
+   differential tests the `DIFF_*` variables). `lake exe acvp_tests --full SHAKE-128f` runs one parameter set. If the code handles arrays of
    thousands of elements, import `Bridge.Refine.Compile` in `FunsExternal.lean`: without it, a
    write to part of an array takes quadratic time.
 
 The `Translation` workflow repeats step 1 on every pull request and fails if a committed file
-changes.
+changes. It also runs `scripts/check_vendor.sh`, so a crate that the fork vendors needs its
+`crate.sh`, `source.patch` and `LICENSE` here. When the fork's pin moves, move the `rev` in
+`tests/differential/Cargo.toml` with it and start its `Cargo.lock` from the fork's, so that the
+compiled reference uses the dependency versions that were translated.
 
 ## 4. Proving
 
@@ -158,8 +168,8 @@ pull request that proves it.
 
 CI calls `assay-gates.yml`: the build without warnings, no `sorry`, no `axiom` declarations,
 manifest drift, hypothesis consumption, the axiom audit, the headline statement freeze, and the
-naming rule. It then runs this repository's layering check and the tests. To run the
-gates locally after `lake build`:
+naming rule. It then runs this repository's layering check, the tests, and the differential tests
+on the six fast parameter sets, one case each. To run the gates locally after `lake build`:
 
 ```bash
 A=.lake/packages/assay
@@ -183,6 +193,21 @@ runner may take at most 6 hours.
 - GitHub disables the schedule of a public repository after 60 days without activity. Enable it
   again under Actions.
 - A new parameter set needs a line in the workflow's matrix.
+
+The `Independent checks` workflow runs every Sunday too, and on a pull request that changes it or
+its scripts:
+
+- `scripts/replay_proofs.sh kernel` and `nanoda`, one job each: Lean's kernel replays every
+  declaration under `Bridge` and `Translated` and everything they import into a fresh environment,
+  and nanoda checks the same declarations from an export, with only the three standard axioms. The
+  toolchain also ships `lean4lean`, but the one in Lean 4.36.0 cannot read that version's `.olean`
+  files ("incompatible header"), so it is not run.
+- `scripts/translate_from_source.sh`: Aeneas and Charon built from source must regenerate
+  `Translated/` exactly.
+- The differential tests on all twelve parameter sets, ten cases each with VCVio's hash functions,
+  and for SHAKE-128f and SHA2-128f one case end to end, with the translated hash code (half an hour
+  and ten minutes; a larger set would take hours).
+- A failure opens an issue, as for the NIST vectors.
 
 The gates apply to generated code as well. Two consequences:
 

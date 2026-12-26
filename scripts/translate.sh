@@ -20,6 +20,9 @@
 # of the translator is fatal.
 # CI runs this script and fails if it changes a committed file.
 #
+# With AENEAS_TOOLS set to a directory in the layout of the release archive, such as one that
+# scripts/translate_from_source.sh builds, the script uses the translator there instead.
+#
 # Needs Linux on x86-64, rustup, curl, git, tar and patch. Downloads are kept in .translate/.
 set -euo pipefail
 
@@ -27,8 +30,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cache="$root/.translate"
 # shellcheck source=translation/tools.sh
 source "$root/translation/tools.sh"
-
-die() { echo "error: $*" >&2; exit 1; }
+# shellcheck source=scripts/common.sh
+source "$root/scripts/common.sh"
 
 if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
   die "the pinned translator runs on Linux x86-64 only"
@@ -38,14 +41,6 @@ for tool in rustup curl git tar patch sha256sum; do
 done
 grep -qF "\"$AENEAS_COMMIT\"" "$root/lakefile.lean" \
   || die "translation/tools.sh and lakefile.lean pin different Aeneas commits"
-
-# fetch URL FILE SHA256: download FILE unless a copy with that hash is there.
-fetch() {
-  if ! echo "$3  $2" | sha256sum --check --status 2>/dev/null; then
-    curl -fsSL --retry 3 -A "assay-bridge" -o "$2" "$1" || die "cannot download $1"
-    echo "$3  $2" | sha256sum --check --status || die "$2 does not have SHA-256 $3"
-  fi
-}
 
 # fetch_fork URL COMMIT BASE PUBLISHED_SRC DIRECTORY: check out COMMIT in DIRECTORY, after checking
 # that it descends from BASE and that BASE has exactly the published source files.
@@ -62,10 +57,20 @@ mkdir -p "$cache"
 work="$(mktemp -d "$cache/work.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-fetch "https://github.com/AeneasVerif/aeneas/releases/download/$AENEAS_RELEASE/$AENEAS_ARCHIVE" \
-  "$cache/$AENEAS_SHA256.tar.gz" "$AENEAS_SHA256"
 mkdir "$work/tools"
-tar -xzf "$cache/$AENEAS_SHA256.tar.gz" -C "$work/tools"
+if [ -n "${AENEAS_TOOLS:-}" ]; then
+  # Built from source (scripts/translate_from_source.sh), in the layout of the release archive.
+  for file in aeneas charon charon-driver rust-toolchain; do
+    [ -e "$AENEAS_TOOLS/$file" ] || die "AENEAS_TOOLS has no $file"
+  done
+  cp -R "$AENEAS_TOOLS/." "$work/tools"
+  chmod -R u+w "$work/tools"
+  echo "using the translator in $AENEAS_TOOLS"
+else
+  fetch "https://github.com/AeneasVerif/aeneas/releases/download/$AENEAS_RELEASE/$AENEAS_ARCHIVE" \
+    "$cache/$AENEAS_SHA256.tar.gz" "$AENEAS_SHA256"
+  tar -xzf "$cache/$AENEAS_SHA256.tar.gz" -C "$work/tools"
+fi
 
 # Charon needs exactly the nightly it was built with, including the compiler's own libraries.
 RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$work/tools/rust-toolchain")"
