@@ -411,4 +411,267 @@ theorem sample_from_binomial_distribution_2_spec (b : Slice Std.U8) (hb : b.leng
   rw [hre i hi, ← hr i hi, Array.getElem!_Nat_eq]
   simp
 
+/-- The mask of every third bit, from bit 0, in 24 bits. -/
+abbrev mask3 : ℕ := 2396745
+
+/-- Bit `k` of `n`, as `0` or `1`. -/
+def bitN (n k : ℕ) : ℕ := if n.testBit k then 1 else 0
+
+/-- Three bits of `n` from bit `p`. -/
+theorem div_pow_mod_eight (n p : ℕ) :
+    n / 2 ^ p % 8 = bitN n p + 2 * bitN n (p + 1) + 4 * bitN n (p + 2) := by
+  simp only [bitN, Nat.testBit_eq_decide_div_mod_eq, pow_succ, ← Nat.div_div_eq_div_mul]
+  have h1 := Nat.mod_two_eq_zero_or_one (n / 2 ^ p)
+  have h2 := Nat.mod_two_eq_zero_or_one (n / 2 ^ p / 2)
+  have h3 := Nat.mod_two_eq_zero_or_one (n / 2 ^ p / 2 / 2)
+  have : n / 2 ^ p % 8 = n / 2 ^ p % 2 + 2 * (n / 2 ^ p / 2 % 2) + 4 * (n / 2 ^ p / 2 / 2 % 2) := by omega
+  rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;> rcases h3 with h3 | h3 <;> simp [h1, h2, h3, this]
+
+/-- The bits of `mask3` in field `m`. -/
+theorem mask3_bits (m : ℕ) (hm : m < 8) :
+    mask3.testBit (3 * m) = true ∧ mask3.testBit (3 * m + 1) = false ∧ mask3.testBit (3 * m + 2) = false := by
+  interval_cases m <;> decide
+
+/-- `mask3` below field `m` is `(8^m - 1) / 7`. -/
+theorem mask3_mod (m : ℕ) (hm : m < 8) : 7 * (mask3 % 2 ^ (3 * m)) + 1 = 2 ^ (3 * m) := by
+  interval_cases m <;> decide
+
+/-- Field `m` (three bits) of `v &&& mask3` is bit `3m` of `v`; the fields below sum to little. -/
+theorem masked_field (v m : ℕ) (hm : m < 8) :
+    (v &&& mask3) / 2 ^ (3 * m) % 8 = bitN v (3 * m) ∧
+      7 * ((v &&& mask3) % 2 ^ (3 * m)) + 1 ≤ 2 ^ (3 * m) := by
+  obtain ⟨b0, b1, b2⟩ := mask3_bits m hm
+  refine ⟨?_, ?_⟩
+  · rw [div_pow_mod_eight]
+    simp only [bitN, Nat.testBit_and, b0, b1, b2]
+    simp
+  · rw [Nat.and_mod_two_pow]
+    have := Nat.and_le_right (n := v % 2 ^ (3 * m)) (m := mask3 % 2 ^ (3 * m))
+    have := mask3_mod m hm
+    omega
+
+/-- Three masked words added: field `m` is the sum of bits `3m`, `3m + 1`, `3m + 2`. -/
+theorem sum3_field (w m : ℕ) (hm : m < 8) :
+    ((w &&& mask3) + ((w >>> 1) &&& mask3) + ((w >>> 2) &&& mask3)) / 2 ^ (3 * m) % 8 =
+      bitN w (3 * m) + bitN w (3 * m + 1) + bitN w (3 * m + 2) := by
+  obtain ⟨d0, l0⟩ := masked_field w m hm
+  obtain ⟨d1, l1⟩ := masked_field (w >>> 1) m hm
+  obtain ⟨d2, l2⟩ := masked_field (w >>> 2) m hm
+  have e1 : bitN (w >>> 1) (3 * m) = bitN w (3 * m + 1) := by
+    simp [bitN, Nat.testBit_shiftRight, add_comm]
+  have e2 : bitN (w >>> 2) (3 * m) = bitN w (3 * m + 2) := by
+    simp [bitN, Nat.testBit_shiftRight, add_comm]
+  rw [e1] at d1; rw [e2] at d2
+  generalize w &&& mask3 = x at *
+  generalize (w >>> 1) &&& mask3 = y at *
+  generalize (w >>> 2) &&& mask3 = z at *
+  generalize hP : 2 ^ (3 * m) = P at *
+  have hP0 : 0 < P := by rw [← hP]; positivity
+  have hb0 : bitN w (3 * m) ≤ 1 := by unfold bitN; split <;> omega
+  have hb1 : bitN w (3 * m + 1) ≤ 1 := by unfold bitN; split <;> omega
+  have hb2 : bitN w (3 * m + 2) ≤ 1 := by unfold bitN; split <;> omega
+  have hx := Nat.div_add_mod x P
+  have hy := Nat.div_add_mod y P
+  have hz := Nat.div_add_mod z P
+  have hs : x + y + z = (x % P + y % P + z % P) + P * (x / P + y / P + z / P) := by
+    rw [mul_add, mul_add]; omega
+  rw [hs, Nat.add_mul_div_left _ _ hP0, Nat.div_eq_of_lt (by omega), zero_add]
+  omega
+/-- Field `p` (three bits) of a word. -/
+def tripAt (x : Std.U32) (p : ℕ) : ℤ := (x.val / 2 ^ p % 8 : ℕ)
+
+theorem tripAt_bound (x : Std.U32) (p : ℕ) : 0 ≤ tripAt x p ∧ tripAt x p ≤ 7 := by
+  unfold tripAt; omega
+
+/-- `(x >>> p) & 7`, as an `i16`, is field `p` of `x`. -/
+theorem trip_out (x i i1 : Std.U32) (p : ℕ) (hi : i.val = x.val >>> p)
+    (hi1 : i1.val = (i &&& 7#u32).val) : (UScalar.hcast .I16 i1).val = tripAt x p := by
+  have h3 : i1.val = x.val / 2 ^ p % 8 := by
+    rw [hi1, UScalar.val_and, hi, Nat.shiftRight_eq_div_pow]
+    exact Nat.and_two_pow_sub_one_eq_mod _ 3
+  have hb : i1.val ≤ 7 := by rw [h3]; omega
+  have := UScalar.hcast_inBounds_spec .I16 i1 (by simp [I16.max_eq]; omega)
+  simp only [lift, WP.spec_ok] at this
+  rw [this, h3]; rfl
+
+theorem cbd3_inner_spec (c : Usize) (hc : c.val < 64) (coin : Std.U32) (sampled : Std.Array Std.I16 256#usize) :
+    sampling.sample_from_binomial_distribution_3_loop0_loop0 ⟨⟨0#i32, 24#i32⟩, 6#usize⟩ sampled c coin
+      ⦃ r => (∀ q < 4, (r[4 * c.val + q]!).val = tripAt coin (6 * q) - tripAt coin (6 * q + 3)) ∧
+        (∀ k, (k < 4 * c.val ∨ 4 * c.val + 4 ≤ k) → r[k]! = sampled[k]!) ⦄ := by
+  unfold sampling.sample_from_binomial_distribution_3_loop0_loop0
+  apply counted_loop_spec _ 4 (fun q it => it.iter.start.val = 6 * (q : ℤ) ∧ it.iter.end = 24#i32 ∧
+      it.step_by = 6#usize) (fun it => (it.iter.start.val / 6).toNat) (fun q it h => by rw [h.1]; omega)
+    (fun q s => (∀ q' < q, (s[4 * c.val + q']!).val = tripAt coin (6 * q') - tripAt coin (6 * q' + 3)) ∧
+      (∀ k, (k < 4 * c.val ∨ 4 * c.val + q ≤ k) → s[k]! = sampled[k]!))
+  · rintro q it s hq ⟨h1, h2, h3⟩ ⟨hs1, hs2⟩
+    simp only [sampling.sample_from_binomial_distribution_3_loop0_loop0.body]
+    step with i32_stepby_next it (by rw [h3]; simp) (by rw [h1, h2, h3]; simp; omega)
+      as ⟨o, it', ho, hs', he', hk'⟩
+    subst ho
+    step as ⟨i, i_post, i_post1⟩
+    step as ⟨i1, i1_post, i1_post1⟩
+    step as ⟨outcome_1, outcome_1_post⟩
+    step as ⟨i2, i2_post⟩
+    step as ⟨i3, i3_post, i3_post1⟩
+    step as ⟨i4, i4_post, i4_post1⟩
+    step as ⟨outcome_2, outcome_2_post⟩
+    step as ⟨i5, i5_post⟩
+    step as ⟨offset, offset_post⟩
+    have hst : (it.iter.start.val).toNat = 6 * q := by rw [h1]; omega
+    have hi2 : (i2.val).toNat = 6 * q + 3 := by rw [i2_post, h1]; omega
+    have e1 := trip_out _ _ _ _ i_post i1_post
+    have e2 := trip_out _ _ _ _ i3_post i4_post
+    have b1 := tripAt_bound coin (it.iter.start.val).toNat
+    have b2 := tripAt_bound coin (i2.val).toNat
+    have hoff : offset.val = q := by
+      have : i5.val = q := by
+        rw [i5_post, h1, Int.tdiv_eq_ediv_of_nonneg (by omega), Int.mul_ediv_cancel_left _ (by norm_num)]
+      have h2 : (2 : ℤ) ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := pow_le_pow_right₀ (by norm_num) (by
+        rw [UScalarTy.Usize_numBits_eq]; cases System.Platform.numBits_eq <;> simp [*])
+      rw [offset_post, IScalar.hcast_val_eq, this, Int.emod_eq_of_lt (by omega) (by omega)]
+      simp
+    step*
+    all_goals try (rw [outcome_1_post, outcome_2_post, e1, e2]; simp [I16.max_eq, I16.min_eq]; omega)
+    have hi8 : i8.val = 4 * c.val + q := by rw [i8_post, i7_post, hoff]
+    refine ⟨it', a, by rw [hs', h1, h3]; simp; omega, by rw [he', h2], by rw [hk', h3], ?_, ?_, rfl⟩
+    · intro q' hq'
+      by_cases hqq : q' = q
+      · subst hqq
+        rw [a_post, Array.getElem!_Nat_set_eq _ _ _ _ ⟨hi8, by simp; omega⟩, i6_post,
+          outcome_1_post, outcome_2_post, e1, e2, hst, hi2]
+      · rw [a_post, Array.getElem!_Nat_set_ne _ _ _ _ (by rw [hi8]; omega)]
+        exact hs1 q' (by omega)
+    · intro k hk
+      rw [a_post, Array.getElem!_Nat_set_ne _ _ _ _ (by rw [hi8]; omega)]
+      exact hs2 k (by omega)
+  · rintro it s ⟨h1, h2, h3⟩ ⟨hs1, hs2⟩
+    have hb : sampling.sample_from_binomial_distribution_3_loop0_loop0.body c coin it s = ok (done s) := by
+      simp only [sampling.sample_from_binomial_distribution_3_loop0_loop0.body]
+      rw [i32_stepby_next_none it (by rw [h1, h2]; simp)]
+      simp
+    dsimp only
+    rw [hb, WP.spec_ok]
+    exact ⟨_, rfl, hs1, fun k hk => hs2 k (by omega)⟩
+  · simp
+  · simp
+
+/-- The word assembled from three bytes, little-endian, has their bits in order. -/
+theorem word_bit3 (b : List Std.U8) (base : ℕ) (x0 x1 x2 : Std.U8) (h0 : x0 = b[base]!)
+    (h1 : x1 = b[base + 1]!) (h2 : x2 = b[base + 2]!) (w : Std.U32)
+    (hw : w.bv = ((UScalar.cast .U32 x0).bv ||| (UScalar.cast .U32 x1).bv <<< 8) |||
+      (UScalar.cast .U32 x2).bv <<< 16)
+    (k : ℕ) (hk : k < 24) : w.bv.getLsbD k = (b[base + k / 8]!).bv.getLsbD (k % 8) := by
+  rw [hw]
+  simp only [UScalar.cast_bv_eq, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft]
+  subst h0 h1 h2
+  interval_cases k <;> simp
+
+theorem cbd3_loop_spec (b : Slice Std.U8) (hb : b.length = 192) (ce : core.slice.iter.ChunksExact Std.U8)
+    (hlen : ce.chunks.length = 64)
+    (hce : ∀ j < ce.chunks.length, (ce.chunks[j]!).val = (b.val.drop (3 * j)).take 3)
+    (s0 : Std.Array Std.I16 256#usize) :
+    sampling.sample_from_binomial_distribution_3_loop0 ⟨ce, 0#usize⟩ s0 ⦃ r => ∀ i < 256,
+      (r[i]!).val = (rbit b.val (6 * i) + rbit b.val (6 * i + 1) + rbit b.val (6 * i + 2)) -
+        (rbit b.val (6 * i + 3) + rbit b.val (6 * i + 4) + rbit b.val (6 * i + 5)) ⦄ := by
+  unfold sampling.sample_from_binomial_distribution_3_loop0
+  refine chunk_loop_spec _ ce.chunks ce.remainder
+    (fun j s => ∀ i < 4 * j, (s[i]!).val = (rbit b.val (6 * i) + rbit b.val (6 * i + 1) +
+      rbit b.val (6 * i + 2)) - (rbit b.val (6 * i + 3) + rbit b.val (6 * i + 4) + rbit b.val (6 * i + 5)))
+    _ ?_ ?_ s0 (fun _ h => absurd h (Nat.not_lt_zero _))
+  · intro j s hj hinv
+    rw [hlen] at hj
+    simp only [sampling.sample_from_binomial_distribution_3_loop0.body]
+    step with chunk_next_lt as ⟨o, it, j', hj', ho, hit⟩
+    subst ho hit
+    have hbl : b.val.length = 192 := hb
+    have hc := hce j.val (by omega)
+    have hcl : (ce.chunks[j.val]!).length = 3 := by
+      simp only [Slice.length, hc, List.length_take, List.length_drop]; omega
+    have hM : ∀ x : Std.U32, (x &&& 2396745#u32).val ≤ 2396745 := fun x => by
+      rw [UScalar.val_and]; exact Nat.and_le_right
+    step*
+    have e2 : iter2 = ⟨⟨0#i32, 24#i32⟩, 6#usize⟩ := by
+      cases iter2; simp_all
+    rw [e2]
+    step with cbd3_inner_spec j (by omega) coin_toss_outcomes s as ⟨r, hr1, hr2⟩
+    refine ⟨j', r, hj', ?_, rfl⟩
+    have byte : ∀ t < 3, (ce.chunks[j.val]!).val[t]! = b.val[3 * j.val + t]! := by
+      intro t ht
+      rw [hc, List.getElem!_take_of_lt _ _ _ ht, List.getElem!_drop]
+    have hbyte : ∀ t (ht : t < 3), (ce.chunks[j.val]!).val[t]'(by
+        have : (ce.chunks[j.val]!).val.length = 3 := hcl
+        omega) = b.val[3 * j.val + t]! := by
+      intro t ht
+      have := byte t ht
+      rwa [getElem!_pos (ce.chunks[j.val]!).val t] at this
+    have hw := word_bit3 b.val (3 * j.val) i i2 i6
+      (by rw [i_post]; simpa using hbyte 0 (by omega)) (by rw [i2_post]; exact hbyte 1 (by omega))
+      (by rw [i6_post]; exact hbyte 2 (by omega))
+      random_bits_as_u24 (by simp only [random_bits_as_u24_post1, i5_post1, i8_post1,
+        i4_post1, i1_post, i3_post, i7_post])
+    have hcoin : coin_toss_outcomes.val = (random_bits_as_u24.val &&& mask3) +
+        ((random_bits_as_u24.val >>> 1) &&& mask3) + ((random_bits_as_u24.val >>> 2) &&& mask3) := by
+      rw [coin_toss_outcomes_post, i11_post, first_bits_post, second_bits_post, third_bits_post,
+        UScalar.val_and, UScalar.val_and, UScalar.val_and, i9_post, i10_post]
+      rfl
+    have htrip : ∀ m < 8, tripAt coin_toss_outcomes (3 * m) =
+        bitZ random_bits_as_u24 (3 * m) + bitZ random_bits_as_u24 (3 * m + 1) +
+          bitZ random_bits_as_u24 (3 * m + 2) := by
+      intro m hm
+      have hb : ∀ k, (bitN random_bits_as_u24.val k : ℤ) = bitZ random_bits_as_u24 k := by
+        intro k
+        have : random_bits_as_u24.val.testBit k = random_bits_as_u24.bv.getLsbD k :=
+          (BitVec.testBit_toNat _).symm.trans rfl
+        simp only [bitN, bitZ, this]; split <;> rfl
+      unfold tripAt
+      rw [hcoin, sum3_field _ m hm]
+      push_cast
+      rw [hb, hb, hb]
+    have hbit : ∀ k < 24, bitZ random_bits_as_u24 k = rbit b.val (24 * j.val + k) := by
+      intro k hk
+      simp only [bitZ, rbit, hw k hk]
+      rw [show (24 * j.val + k) / 8 = 3 * j.val + k / 8 by omega, show (24 * j.val + k) % 8 = k % 8 by omega]
+    intro i hi
+    by_cases hij : i < 4 * j.val
+    · rw [hr2 i (Or.inl hij)]; exact hinv i hij
+    · obtain ⟨q, rfl⟩ : ∃ q, i = 4 * j.val + q := ⟨i - 4 * j.val, by omega⟩
+      have hq : q < 4 := by omega
+      rw [hr1 q hq, show 6 * q = 3 * (2 * q) by ring, show 3 * (2 * q) + 3 = 3 * (2 * q + 1) by ring,
+        htrip _ (by omega), htrip _ (by omega)]
+      rw [hbit _ (by omega), hbit _ (by omega), hbit _ (by omega), hbit _ (by omega), hbit _ (by omega),
+        hbit _ (by omega)]
+      rw [show 24 * j.val + 3 * (2 * q) = 6 * (4 * j.val + q) by ring,
+        show 24 * j.val + (3 * (2 * q) + 1) = 6 * (4 * j.val + q) + 1 by ring,
+        show 24 * j.val + (3 * (2 * q) + 2) = 6 * (4 * j.val + q) + 2 by ring,
+        show 24 * j.val + 3 * (2 * q + 1) = 6 * (4 * j.val + q) + 3 by ring,
+        show 24 * j.val + (3 * (2 * q + 1) + 1) = 6 * (4 * j.val + q) + 4 by ring,
+        show 24 * j.val + (3 * (2 * q + 1) + 2) = 6 * (4 * j.val + q) + 5 by ring]
+  · intro j s hj hinv
+    have hb : sampling.sample_from_binomial_distribution_3_loop0.body
+        (chunkAt ce.chunks ce.remainder j) s = ok (done s) := by
+      simp only [sampling.sample_from_binomial_distribution_3_loop0.body]
+      rw [chunk_next_ge _ _ _ (by omega)]
+      simp
+    dsimp only
+    rw [hb, WP.spec_ok]
+    exact ⟨s, rfl, fun i hi => hinv i (by rw [hlen]; omega)⟩
+
+/-- **`sample_from_binomial_distribution_3`**: coefficient `i` is the sum of bits `6i`, …,
+`6i + 2` of the randomness minus the sum of bits `6i + 3`, …, `6i + 5`. -/
+theorem sample_from_binomial_distribution_3_spec (b : Slice Std.U8) (hb : b.length = 192) :
+    sampling.sample_from_binomial_distribution_3 portableOps b ⦃ re => ∀ i < 256,
+      coeffZ re i = (rbit b.val (6 * i) + rbit b.val (6 * i + 1) + rbit b.val (6 * i + 2)) -
+        (rbit b.val (6 * i + 3) + rbit b.val (6 * i + 4) + rbit b.val (6 * i + 5)) ⦄ := by
+  unfold sampling.sample_from_binomial_distribution_3
+  step with chunks_exact_spec b 3#usize (by decide) as ⟨ce, hlen, hce⟩
+  simp only [core.iter.traits.iterator.Iterator.enumerate.trait_default,
+    core.iter.traits.iterator.Iterator.enumerate.default, bind_ok]
+  step with cbd3_loop_spec b hb ce (by rw [hlen, hb]) hce as ⟨r, hr⟩
+  simp only [lift, Array.to_slice, bind_ok, polynomial.PolynomialRingElement.from_i16_array]
+  step with from_i16_array_spec (Slice.from r.val (by simp; scalar_tac)) (by simp [Slice.length]) as ⟨re, hre⟩
+  rw [bind_i16_zeroize, WP.spec_ok]
+  intro i hi
+  rw [hre i hi, ← hr i hi, Array.getElem!_Nat_eq]
+  simp
+
 end Bridge.MlKem
