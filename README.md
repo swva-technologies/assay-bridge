@@ -55,11 +55,17 @@ For SHA-2 the heuristic is weaker than for SHAKE: SHA-256 and SHA-512 are Merkle
 constructions, and treating each as a random oracle hides attacks on that structure, such as length
 extension (eprint 2022/1061).
 
-**ML-KEM in `libcrux-ml-kem` is translated and tested, not yet proved.** The portable key
-generation, encapsulation, decapsulation and key checks of all three parameter sets (512, 768 and
-1024) are translated in both builds. Run, the translation reproduces all of NIST's ACVP vectors for
-ML-KEM, and so does a pure Lean model of FIPS 203 built on VCVio's ML-KEM specification
-(`Bridge/MlKem/Model.lean`). That the translation equals the model on every input is the next step.
+**ML-KEM in `libcrux-ml-kem` is proved to compute like FIPS 203.** For all three parameter sets
+(512, 768 and 1024), the crate's portable `generate_key_pair`, `encapsulate`, `decapsulate`,
+`validate_public_key` and `validate_private_key` return on every input, with the same bytes as a
+pure Lean model of FIPS 203 built on VCVio's ML-KEM specification (`Bridge/MlKem/Model.lean`):
+`keygen`, `encaps`, `decaps`, `checkEk` and `checkDk`, with SHA3-256, SHA3-512, SHAKE128 and
+SHAKE256 computed by the translated `libcrux-sha3`, which is proved too. Key generation,
+encapsulation and decapsulation assume that rejection sampling for the matrix ends within some
+number of rounds (`matrixWithin`): FIPS 203's loop has no bound, and the crate's runs until it has
+enough coefficients. Implicit rejection is covered: on a ciphertext that does not re-encrypt to
+itself, decapsulation returns `SHAKE256(z ‖ c)`. The headline theorems are in
+`Bridge/MlKem/Fips203.lean` and, for the release build, `Bridge/MlKem/Release.lean`.
 
 **The results hold for builds with and without overflow checks.** Each crate is translated twice:
 as `cargo build` compiles it, where an integer overflow or a failed debug assertion panics, and as
@@ -73,7 +79,7 @@ function, says that the release build returns the same values.
 | `libcrux-sha2` 0.0.11 (portable, and SHA-NI on x86_64) | SHA-256 and SHA-512 | proved, and tested on NIST's vectors; the instruction models tested against the processor |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | key generation, signing and verification proved with the hash code, and tested on NIST's vectors; the model's unforgeability bound carried over in the random-oracle model |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHA-2 parameter sets | key generation, signing and verification proved with the hash code (messages under `2^59 - 257` bytes), and tested on NIST's vectors; the model's unforgeability bound carried over with SHA-256 and SHA-512 as random oracles |
-| `libcrux-ml-kem` 0.0.13 (portable) | ML-KEM (FIPS 203), the three parameter sets | translated, and tested on NIST's vectors against a pure model; not proved |
+| `libcrux-ml-kem` 0.0.13 (portable) | ML-KEM (FIPS 203), the three parameter sets | key generation, encapsulation, decapsulation and key checks proved with the hash code (assuming matrix sampling ends), and tested on NIST's vectors |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
 "Tested on NIST's vectors" means that the Lean translation, when run, reproduces them. The tests run

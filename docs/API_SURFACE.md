@@ -119,25 +119,35 @@ The tests run NIST's ACVP vectors on the translation, in the same two ways as fo
 
 ## `libcrux-ml-kem` 0.0.13, portable
 
-Translated in both builds and **Tested** (`lake exe mlkem_tests`): the portable
-`generate_key_pair`, `encapsulate`, `decapsulate`, `validate_public_key` and `validate_private_key`
-of `mlkem512`, `mlkem768` and `mlkem1024` reproduce all of NIST's ACVP vectors for ML-KEM, and so
-does the model. No theorem relates the translation to the model yet.
+Translated in both builds, **Proved** equal to the model, and **Tested** (`lake exe mlkem_tests`):
+the portable `generate_key_pair`, `encapsulate`, `decapsulate`, `validate_public_key` and
+`validate_private_key` of `mlkem512`, `mlkem768` and `mlkem1024` reproduce all of NIST's ACVP
+vectors for ML-KEM, and so does the model. The hash functions are the translated `libcrux-sha3`,
+proved too, so no hash function is modelled. The one hypothesis, for key generation, encapsulation
+and decapsulation, is `matrixWithin params limit ρ`: rejection sampling ends within `limit` rounds
+for every entry of the matrix of the seed `ρ`. FIPS 203's loop has no bound and the crate's loop
+runs until it has 256 coefficients, so without the hypothesis the crate would not return.
 
 | Declaration | Content | Status |
 |---|---|---|
 | `Bridge.MlKem.keygen`, `encaps`, `decaps`, `checkEk`, `checkDk` (`Bridge/MlKem/Model.lean`) | FIPS 203's ML-KEM on byte strings, built on VCVio's `MLKEM` specification, with `Bridge.MlKem.primitives`: SHA-3 and SHAKE from VCVio's Keccak, and `SampleNTT` reading as much SHAKE128 output as it needs | Definitions |
 | `Bridge.MlKem.sampleNTT_eq`, `keygen_within`, `encaps_within`, `decaps_within` | the model with `SampleNTT` stopped after `limit` iterations (`primitivesWithin`) returns the same, whenever that limit suffices for the matrix (`matrixWithin`) | Proved |
+| `mlkemN::portable::generate_key_pair`, for N = 512, 768, 1024 | `Bridge.MlKem.generate_key_pair_512` and its two siblings (`Bridge/MlKem/Fips203.lean`): on every 64 bytes `d ‖ z` whose matrix seed satisfies `matrixWithin`, the crate returns a key pair whose bytes are `keygen (primitives mlkemN) d z` | Proved |
+| `mlkemN::portable::encapsulate` | `Bridge.MlKem.encapsulate_512` and siblings: on every public key whose seed satisfies `matrixWithin` and every 32 bytes `m`, the ciphertext and shared secret are those of `encaps (primitives mlkemN) ek m`; the key is not checked first, as in the crate | Proved |
+| `mlkemN::portable::decapsulate` | `Bridge.MlKem.decapsulate_512` and siblings: on every private key whose public seed satisfies `matrixWithin` and every ciphertext, the shared secret is `decaps (primitives mlkemN) dk c`, implicit rejection included | Proved |
+| `mlkemN::portable::validate_public_key`, `validate_private_key` | `Bridge.MlKem.validate_public_key_512`, `validate_private_key_512` and siblings: on every input, `checkEk` and `checkDk` | Proved |
+| The same functions in the release build | `Bridge.MlKem.release_generate_key_pair_512` and the other fourteen (`Bridge/MlKem/Release.lean`), with the same hypotheses | Proved |
+| `ind_cca::generate_keypair`, `encapsulate`, `decapsulate`, `validate_public_key`, `validate_private_key` for any parameters | `Bridge.MlKem.generate_keypair_cca_spec`, `encapsulate_cca_spec`, `decapsulate_cca_spec`, `validate_public_key_spec`, `validate_private_key_spec` (`Bridge/MlKem/IndCca.lean`), with `keygen_eq`, `encaps_eq`, `decaps_eq`, `checkEk_eq`, `checkDk_eq` (`Bridge/MlKem/Kem.lean`) relating their bytes to the model | Proved |
 
 ## The release build
 
 The same source translated without overflow checks and debug assertions, as `cargo build --release`
-compiles it, is in the namespaces `libcrux_sha3.unchecked`, `libcrux_sha2.unchecked` and
-`fips205.unchecked`.
+compiles it, is in the namespaces `libcrux_sha3.unchecked`, `libcrux_sha2.unchecked`,
+`fips205.unchecked` and `libcrux_ml_kem.unchecked`.
 
 | Functions | Lean statement | Status |
 |---|---|---|
-| Every translated function `f` of the three crates that can fail | `f.agrees` (`Bridge/Unchecked/Sha3.lean`, `Sha2.lean`, `Fips205.lean`): whenever `f` returns a value on the build with checks, `unchecked.f` returns the same value on the same arguments. A function that takes a random generator may be given another generator that agrees with the first. The two exceptions are the last loops of `SlhDsaSig::serialize` and `deserialize`, whose types differ between the builds; `loop_dropPosition` relates them inside the theorems about their callers. With the tables above, `unchecked.f` returns the model's bytes. The headline file states this for every public function | Proved |
+| Every translated function `f` of the four crates that can fail | `f.agrees` (`Bridge/Unchecked/Sha3.lean`, `Sha2.lean`, `Fips205.lean`, `MlKem.lean`): whenever `f` returns a value on the build with checks, `unchecked.f` returns the same value on the same arguments. A function that takes a random generator may be given another generator that agrees with the first. The two exceptions are the last loops of `SlhDsaSig::serialize` and `deserialize`, whose types differ between the builds; `loop_dropPosition` relates them inside the theorems about their callers. With the tables above, `unchecked.f` returns the model's bytes. The headline file states this for every public function | Proved |
 | The public functions of `fips205` as a signature scheme, for each SHAKE set | `Bridge.Unchecked.uncheckedApi_shake_128s_eq` and its five siblings (`Bridge/Unchecked/Security.lean`): the functions that `Bridge.SlhDsa.Api.scheme` is built from are the same in both builds, so the unforgeability statements hold for the release build | Proved |
 | The same, for each SHA-2 set | `Bridge.Unchecked.uncheckedScheme_sha2_128s_eq` and its five siblings (`Bridge/Unchecked/Sha2Security.lean`): the release build's functions give the same scheme as `Bridge.SlhDsa.crateScheme_sha2_128s` | Proved |
 

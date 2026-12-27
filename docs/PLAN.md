@@ -3,8 +3,9 @@
 Status: **approved by Adam, 2026-12-22**. Milestones 0 to 8 are done, 8a removes their hash
 assumptions, 8b adds SHA-256 with the x86 SHA extensions, proved on a model of the instructions,
 8c covers builds with overflow checks, and 8d carries the unforgeability bound to the SHA-2 sets.
-8e translates ML-KEM and tests it, before its proofs, and 8f adds the checks of § 7 and § 8 that
-the build does not run; milestones 9 and 10 wait for a public model.
+8e translates ML-KEM and tests it, before its proofs, 8f adds the checks of § 7 and § 8 that
+the build does not run, and 8g proves ML-KEM equal to its model; milestones 9 and 10 wait for a
+public model.
 
 ## Summary
 
@@ -17,8 +18,8 @@ the build does not run; milestones 9 and 10 wait for a public model.
 - **SLH-DSA has been done elsewhere.** Two public projects already prove Rust SLH-DSA correct
   through Aeneas (§ 2.3). What remains open is a proof about a crate people already use,
   connected to the model Assay builds on.
-- **ML-KEM in `libcrux-ml-kem` is next** (Adam's choice, 2026-12-25): translated and tested first
-  (milestone 8e), then proved equal to a model built on VCVio's ML-KEM specification.
+- **ML-KEM in `libcrux-ml-kem`** (Adam's choice, 2026-12-25): translated and tested first
+  (milestone 8e), then proved equal to a model built on VCVio's ML-KEM specification (8g).
 - **LMS/HSS, FAEST and SDitH come later**, each behind a condition in § 6. LESS is not
   scheduled: NIST did not advance it to the third round.
 
@@ -349,6 +350,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8d | Security corollaries for the SHA-2 sets | 1,700 (done) | 7, 8c, VCVio's SHA-2 bound |
 | 8e | ML-KEM translated and passing ACVP, with a pure model | 500 (done) | 8c |
 | 8f | Checks of the trusted tools: proof replay, translator from source, differential tests, vendored copies | 300, with 200 of Rust and scripts (done) | 8d |
+| 8g | ML-KEM proved equal to its model, both builds | 13,600 (done) | 8e |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -806,8 +808,42 @@ ML-KEM; no proof yet.
 - NIST's ACVP-Server release moved from 1.1.0.43 to 1.1.0.44, which has the same groups and counts
   for SLH-DSA with fresh values.
 
-**Next:** prove that the translation equals the model (with the SHAKE128 functions), then carry
-over what VCVio proves about ML-KEM. VCVio has no IND-CCA theorem for the full scheme yet.
+**Next:** prove that the translation equals the model (with the SHAKE128 functions), milestone 8g.
+
+### 8g. ML-KEM proved equal to its model
+
+Adam approved this on 2026-12-27.
+
+**Exit:** for the three parameter sets, the portable key generation, encapsulation, decapsulation
+and key checks of both builds return the model's bytes on every input, with the translated hash
+code.
+
+**Done, 2026-12-27.** What it found:
+
+- The headline theorems are in `Bridge/MlKem/Fips203.lean` and `Release.lean`. Key generation,
+  encapsulation and decapsulation need one hypothesis, `matrixWithin params limit ρ`: rejection
+  sampling for every entry of the matrix of `ρ` ends within `limit` rounds. The crate's loop runs
+  until it has 256 coefficients, so without it the crate does not return, while the model reads
+  FIPS 203's unbounded loop as zero. The key checks need nothing.
+- No operation overflows and no debug assertion fails, on any input. The bounds that show it: the
+  forward NTT starts from coefficients of at most 3 (the binomial noise) or below 3329 (a decoded
+  ciphertext), and grows by at most 3328 a layer; the inverse NTT starts at most at 15,812 and reduces to 2497; the products
+  in the NTT domain take inputs of at most 4096.
+- `libcrux` keeps its NTT constants multiplied by `2^16` and leaves a factor `2^-16` after the
+  products in the NTT domain; the proofs follow each Montgomery factor to where the code removes it
+  (`to_standard_domain`, or the constant 1441 after the inverse NTT).
+- The matrix is sampled transposed for encryption: entry `(r, c)` of `sample_matrix_A` is FIPS 203's
+  `Â[r, c]` with `transpose`, and `Â[c, r]` without.
+- Decapsulation's comparison of ciphertexts and its choice between the two keys are constant-time
+  code on bytes; they are proved to compute the comparison and the choice.
+- `libcrux-sha3`'s incremental SHAKE128 (`Bridge/Keccak/Shake128.lean`) is proved to squeeze
+  FIPS 202's SHAKE128 of the absorbed input, block after block.
+- The release build: `derive_agrees_all libcrux_ml_kem` needed new rules for the checked arithmetic
+  of `i16`, `i32`, `u8` and `u16` and for shifts by signed and unsigned distances of any width,
+  which ML-KEM uses and the earlier crates did not, and relations for the vector operations, the hash
+  functions and the variant, whose methods take the hash functions. Five functions `match` on a
+  literal parameter and have short proofs by hand.
+- VCVio has no IND-CCA theorem for the full scheme, so no security statement carries over yet.
 
 ### 8f. Checks of the trusted tools
 
@@ -903,10 +939,9 @@ anything about it. This finds wrong external models, wrong options and bad patch
    compared the same way.
 3. **Model against translation** on the same inputs, before the equivalence proof.
 
-The tests run the translation of the build with overflow checks. For ML-KEM, which has no proof
-yet, they run both builds. A theorem says that the release
-build's translation returns the same (milestone 8c), so a vector that passes on the first passes on
-the second.
+The tests run the translation of the build with overflow checks; for ML-KEM they also run the
+release build, as they did before its proof. A theorem says that the release build's translation
+returns the same (milestones 8c and 8g), so a vector that passes on the first passes on the second.
 
 CI runs a bounded sample on each pull request, and all the vectors once a week
 (`.github/workflows/full-vectors.yml`). The differential tests run on the six fast parameter sets on
