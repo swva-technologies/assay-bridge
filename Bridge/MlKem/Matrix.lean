@@ -370,16 +370,19 @@ def rowSumQ (row s : ℕ → Poly) (K m : ℕ) : Coeff := (rowSum row s K (m / 1
 def VecUSpec (K : ℕ) (row r : ℕ → Poly) (e1 res : Poly) : Prop :=
   VBound res 1664 ∧ ∀ n < 256, coeffQ res n = 512 * invZ (rowSumQ row r K) n + coeffQ e1 n
 
-theorem vecUSpec_of {K : ℕ} {row sv : ℕ → Poly} {e1 pre w q : Poly}
+/-- The inverse NTT of a sum of products, scaled by `1441` and reduced, plus an error `E`. -/
+theorem montAdd_of {K : ℕ} {row sv : ℕ → Poly} {pre w q : Poly} {E : ℕ → ℕ → ℤ}
     (hpre : ∀ r < 16, ∀ l < 16, vecZ pre r l = rowSum row sv K r l) (hwb : VBound w 1664)
-    (hwc : ∀ n < 256, coeffQ w n = invZ (coeffQ pre) n) (he : VBound e1 29128)
-    (hq : ∀ r < 16, ∀ l < 16, vecZ q r l = barRed (montRed (vecZ w r l * 1441) + vecZ e1 r l)) :
-    VecUSpec K row sv e1 q := by
-  have hin : ∀ r < 16, ∀ l < 16, -31625 ≤ montRed (vecZ w r l * 1441) + vecZ e1 r l ∧
-      montRed (vecZ w r l * 1441) + vecZ e1 r l ≤ 31625 := by
+    (hwc : ∀ n < 256, coeffQ w n = invZ (coeffQ pre) n)
+    (hE : ∀ r < 16, ∀ l < 16, -29128 ≤ E r l ∧ E r l ≤ 29128)
+    (hq : ∀ r < 16, ∀ l < 16, vecZ q r l = barRed (montRed (vecZ w r l * 1441) + E r l)) :
+    VBound q 1664 ∧
+      ∀ n < 256, coeffQ q n = 512 * invZ (rowSumQ row sv K) n + (E (n / 16) (n % 16) : Coeff) := by
+  have hin : ∀ r < 16, ∀ l < 16, -31625 ≤ montRed (vecZ w r l * 1441) + E r l ∧
+      montRed (vecZ w r l * 1441) + E r l ≤ 31625 := by
     intro r hr l hl
     have h1 := hwb r hr l hl
-    have h2 := he r hr l hl
+    have h2 := hE r hr l hl
     have h3 := montRed_bound (v := vecZ w r l * 1441) (V := 1664 * 1441) (by omega) (by omega)
       (by norm_num)
     norm_num at h3
@@ -389,8 +392,8 @@ theorem vecUSpec_of {K : ℕ} {row sv : ℕ → Poly} {e1 pre w q : Poly}
   have hr : n / 16 < 16 := by omega
   have hl : n % 16 < 16 := by omega
   have hw := hwb _ hr _ hl
-  have hb : ((barRed (montRed (vecZ w (n / 16) (n % 16) * 1441) + vecZ e1 (n / 16) (n % 16)) : ℤ)
-      : Coeff) = ((montRed (vecZ w (n / 16) (n % 16) * 1441) + vecZ e1 (n / 16) (n % 16) : ℤ) : Coeff) :=
+  have hb : ((barRed (montRed (vecZ w (n / 16) (n % 16) * 1441) + E (n / 16) (n % 16)) : ℤ)
+      : Coeff) = ((montRed (vecZ w (n / 16) (n % 16) * 1441) + E (n / 16) (n % 16) : ℤ) : Coeff) :=
     barRed_zmod _
   have hm : ((montRed (vecZ w (n / 16) (n % 16) * 1441) : ℤ) : Coeff) =
       ((vecZ w (n / 16) (n % 16) * 1441 : ℤ) : Coeff) * 169 := montRed_zmod _ (by omega) (by omega)
@@ -400,8 +403,52 @@ theorem vecUSpec_of {K : ℕ} {row sv : ℕ → Poly} {e1 pre w q : Poly}
     rfl
   have hwn : ((vecZ w (n / 16) (n % 16) : ℤ) : Coeff) = invZ (rowSumQ row sv K) n := by
     rw [← coeffQ_eq, hwc n hn]; exact invZ_congr hpq n hn
-  rw [coeffQ_eq, hq _ hr _ hl, hb, Int.cast_add, hm, Int.cast_mul, hwn, coeffQ_eq]
+  rw [coeffQ_eq, hq _ hr _ hl, hb, Int.cast_add, hm, Int.cast_mul, hwn]
   rw [mul_assoc, show ((1441 : ℤ) : Coeff) * 169 = 512 by decide, mul_comm]
+
+/-- The inverse NTT of a sum of products, scaled by `1441` and reduced, subtracted from `v`. -/
+theorem montSub_of {K : ℕ} {row sv : ℕ → Poly} {pre w q : Poly} {v : Poly}
+    (hpre : ∀ r < 16, ∀ l < 16, vecZ pre r l = rowSum row sv K r l) (hwb : VBound w 1664)
+    (hwc : ∀ n < 256, coeffQ w n = invZ (coeffQ pre) n)
+    (hv : VBound v 29128)
+    (hq : ∀ r < 16, ∀ l < 16, vecZ q r l = barRed (vecZ v r l - montRed (vecZ w r l * 1441))) :
+    VBound q 1664 ∧
+      ∀ n < 256, coeffQ q n = coeffQ v n - 512 * invZ (rowSumQ row sv K) n := by
+  have hin : ∀ r < 16, ∀ l < 16, -31625 ≤ vecZ v r l - montRed (vecZ w r l * 1441) ∧
+      vecZ v r l - montRed (vecZ w r l * 1441) ≤ 31625 := by
+    intro r hr l hl
+    have h1 := hwb r hr l hl
+    have h2 := hv r hr l hl
+    have h3 := montRed_bound (v := vecZ w r l * 1441) (V := 1664 * 1441) (by omega) (by omega)
+      (by norm_num)
+    norm_num at h3
+    omega
+  refine ⟨fun r hr l hl => ?_, fun n hn => ?_⟩
+  · rw [hq r hr l hl]; exact barRed_bound (hin r hr l hl).1 (hin r hr l hl).2
+  have hr : n / 16 < 16 := by omega
+  have hl : n % 16 < 16 := by omega
+  have hw := hwb _ hr _ hl
+  have hb : ((barRed (vecZ v (n / 16) (n % 16) - montRed (vecZ w (n / 16) (n % 16) * 1441)) : ℤ)
+      : Coeff) = ((vecZ v (n / 16) (n % 16) - montRed (vecZ w (n / 16) (n % 16) * 1441) : ℤ) : Coeff) :=
+    barRed_zmod _
+  have hm : ((montRed (vecZ w (n / 16) (n % 16) * 1441) : ℤ) : Coeff) =
+      ((vecZ w (n / 16) (n % 16) * 1441 : ℤ) : Coeff) * 169 := montRed_zmod _ (by omega) (by omega)
+  have hpq : ∀ m < 256, coeffQ pre m = rowSumQ row sv K m := by
+    intro m hm'
+    rw [coeffQ_eq, hpre _ (by omega) _ (by omega)]
+    rfl
+  have hwn : ((vecZ w (n / 16) (n % 16) : ℤ) : Coeff) = invZ (rowSumQ row sv K) n := by
+    rw [← coeffQ_eq, hwc n hn]; exact invZ_congr hpq n hn
+  rw [coeffQ_eq, hq _ hr _ hl, hb, Int.cast_sub, hm, Int.cast_mul, hwn, coeffQ_eq]
+  rw [mul_assoc, show ((1441 : ℤ) : Coeff) * 169 = 512 by decide, mul_comm (invZ _ n)]
+
+/-- Row `i` of `u`, from the inverse NTT of its sum of products and its error. -/
+theorem vecUSpec_of {K : ℕ} {row sv : ℕ → Poly} {e1 pre w q : Poly}
+    (hpre : ∀ r < 16, ∀ l < 16, vecZ pre r l = rowSum row sv K r l) (hwb : VBound w 1664)
+    (hwc : ∀ n < 256, coeffQ w n = invZ (coeffQ pre) n) (he : VBound e1 29128)
+    (hq : ∀ r < 16, ∀ l < 16, vecZ q r l = barRed (montRed (vecZ w r l * 1441) + vecZ e1 r l)) :
+    VecUSpec K row sv e1 q :=
+  montAdd_of (E := vecZ e1) hpre hwb hwc he hq
 
 /-- One pass of the outer loop of `compute_vector_u`: row `i` of `u` is computed. -/
 theorem compute_vector_u_step (K : Usize) (hK : K.val ≤ 4) (A : Std.Array (PolyArr K) K)
@@ -519,3 +566,119 @@ theorem compute_vector_u_spec (K : Usize) (hK : K.val ≤ 4) (A : Std.Array (Pol
   step with compute_vector_u_outer_spec as ⟨t1, p1, ht1⟩
   rw [bind_poly_zeroize]
   exact (WP.spec_ok _).2 ht1
+
+/-! ## `compute_ring_element_v` and `compute_message` -/
+
+/-- The loop of `compute_ring_element_v`: the sum over `j < K` of the products of the `j`-th entries. -/
+theorem compute_ring_element_v_loop_spec (K : Usize) (hK : K.val ≤ 4) (a b : PolyArr K) (res0 prod0 : Poly)
+    (hz : ∀ r < 16, ∀ l < 16, vecZ res0 r l = 0)
+    (ha : ∀ j < K.val, VBound (a[j]!) 4096) (hb : ∀ j < K.val, VBound (b[j]!) 4096) :
+    matrix.compute_ring_element_v_loop portableOps ⟨0#usize, K⟩ a b res0 prod0 ⦃ res =>
+      ∀ r < 16, ∀ l < 16, vecZ res.1 r l = rowSum (fun j => a[j]!) (fun j => b[j]!) K.val r l ⦄ := by
+  unfold matrix.compute_ring_element_v_loop
+  refine range_loop_spec _ K
+    (fun j st => ∀ r < 16, ∀ l < 16, vecZ st.1 r l = rowSum (fun j => a[j]!) (fun j => b[j]!) j r l)
+    _ ?_ ?_ 0#usize (res0, prod0) (by simp) (fun r hr l hl => by rw [hz r hr l hl]; simp [rowSum])
+  · rintro j ⟨t, p⟩ hj hp
+    obtain ⟨j', hj', hn⟩ := Bridge.Refine.next_of_lt _ K hj
+    simp only [matrix.compute_ring_element_v_loop.body, hn]
+    simp only at hp
+    step as ⟨pa, hpa⟩
+    have hpa' : pa = a[j.val]! := by rw [hpa, getElem!_eq_list _ _ (by simpa using hj)]
+    step as ⟨pb, hpb⟩
+    have hpb' : pb = b[j.val]! := by rw [hpb, getElem!_eq_list _ _ (by simpa using hj)]
+    subst hpa' hpb'
+    step with ntt_multiply_prodZ as ⟨prod, hprod⟩
+    step with add_to_ring_element_spec as ⟨sum, hsum⟩
+    · intro r hr l hl
+      rw [hp r hr l hl, hprod r hr l hl]
+      have h1 := rowSum_bound (row := fun j => a[j]!) (s := fun j => b[j]!) (j := j.val)
+        (fun j' h => ha j' (by omega)) (fun j' h => hb j' (by omega)) hr hl
+      have h2 := prodZ_bound (ha j.val hj) (hb j.val hj) hr hl
+      constructor <;> nlinarith
+    refine ⟨j', (sum, prod), hj', ?_, rfl⟩
+    intro r hr l hl
+    simp only
+    rw [hsum r hr l hl, hp r hr l hl, hprod r hr l hl]
+    simp only [rowSum, Finset.sum_range_succ]
+  · rintro j ⟨t, p⟩ hj hp
+    simp only [matrix.compute_ring_element_v_loop.body, Bridge.Refine.next_of_not_lt j K (by omega), bind_ok]
+    exact (WP.spec_ok (done (t, p))).2 ⟨_, rfl, hp⟩
+
+/-- The loop of `compute_message`: the sum over `j < K` of the products of the `j`-th entries. -/
+theorem compute_message_loop_spec (K : Usize) (hK : K.val ≤ 4) (a b : PolyArr K) (res0 prod0 : Poly)
+    (hz : ∀ r < 16, ∀ l < 16, vecZ res0 r l = 0)
+    (ha : ∀ j < K.val, VBound (a[j]!) 4096) (hb : ∀ j < K.val, VBound (b[j]!) 4096) :
+    matrix.compute_message_loop portableOps ⟨0#usize, K⟩ a b res0 prod0 ⦃ res =>
+      ∀ r < 16, ∀ l < 16, vecZ res.1 r l = rowSum (fun j => a[j]!) (fun j => b[j]!) K.val r l ⦄ := by
+  unfold matrix.compute_message_loop
+  refine range_loop_spec _ K
+    (fun j st => ∀ r < 16, ∀ l < 16, vecZ st.1 r l = rowSum (fun j => a[j]!) (fun j => b[j]!) j r l)
+    _ ?_ ?_ 0#usize (res0, prod0) (by simp) (fun r hr l hl => by rw [hz r hr l hl]; simp [rowSum])
+  · rintro j ⟨t, p⟩ hj hp
+    obtain ⟨j', hj', hn⟩ := Bridge.Refine.next_of_lt _ K hj
+    simp only [matrix.compute_message_loop.body, hn]
+    simp only at hp
+    step as ⟨pa, hpa⟩
+    have hpa' : pa = a[j.val]! := by rw [hpa, getElem!_eq_list _ _ (by simpa using hj)]
+    step as ⟨pb, hpb⟩
+    have hpb' : pb = b[j.val]! := by rw [hpb, getElem!_eq_list _ _ (by simpa using hj)]
+    subst hpa' hpb'
+    step with ntt_multiply_prodZ as ⟨prod, hprod⟩
+    step with add_to_ring_element_spec as ⟨sum, hsum⟩
+    · intro r hr l hl
+      rw [hp r hr l hl, hprod r hr l hl]
+      have h1 := rowSum_bound (row := fun j => a[j]!) (s := fun j => b[j]!) (j := j.val)
+        (fun j' h => ha j' (by omega)) (fun j' h => hb j' (by omega)) hr hl
+      have h2 := prodZ_bound (ha j.val hj) (hb j.val hj) hr hl
+      constructor <;> nlinarith
+    refine ⟨j', (sum, prod), hj', ?_, rfl⟩
+    intro r hr l hl
+    simp only
+    rw [hsum r hr l hl, hp r hr l hl, hprod r hr l hl]
+    simp only [rowSum, Finset.sum_range_succ]
+  · rintro j ⟨t, p⟩ hj hp
+    simp only [matrix.compute_message_loop.body, Bridge.Refine.next_of_not_lt j K (by omega), bind_ok]
+    exact (WP.spec_ok (done (t, p))).2 ⟨_, rfl, hp⟩
+
+/-- **`compute_ring_element_v`**: `v = 512 · invNTT (Σⱼ tⱼ ∘ rⱼ) + e₂ + m` modulo `q`. -/
+theorem compute_ring_element_v_spec (K : Usize) (hK : K.val ≤ 4) (t r : PolyArr K) (e2 m : Poly)
+    (ht : ∀ j < K.val, VBound (t[j]!) 4096) (hr : ∀ j < K.val, VBound (r[j]!) 4096)
+    (hem : ∀ r < 16, ∀ l < 16, -29128 ≤ vecZ e2 r l + vecZ m r l ∧ vecZ e2 r l + vecZ m r l ≤ 29128) :
+    matrix.compute_ring_element_v portableOps t r e2 m ⦃ v => VBound v 1664 ∧ ∀ n < 256,
+      coeffQ v n = 512 * invZ (rowSumQ (fun j => t[j]!) (fun j => r[j]!) K.val) n +
+        (coeffQ e2 n + coeffQ m n) ⦄ := by
+  unfold matrix.compute_ring_element_v
+  step with poly_zero_spec as ⟨z, hz⟩
+  step with compute_ring_element_v_loop_spec as ⟨s1, p1, hs1⟩
+  rw [bind_poly_zeroize]
+  step with invert_ntt_montgomery_spec as ⟨w, hwb, hwc⟩
+  · intro r' hr' l hl
+    rw [hs1 r' hr' l hl]
+    have := rowSum_bound (row := fun j => t[j]!) (s := fun j => r[j]!) (j := K.val) ht hr hr' hl
+    constructor <;> nlinarith
+  apply WP.spec_mono (add_message_error_reduce_spec e2 m w hem)
+  intro q hq
+  obtain ⟨hb, hc⟩ := montAdd_of (E := fun r l => vecZ e2 r l + vecZ m r l) hs1 hwb hwc hem hq
+  refine ⟨hb, fun n hn => ?_⟩
+  rw [hc n hn, Int.cast_add]
+  rfl
+
+/-- **`compute_message`**: `w = v - 512 · invNTT (Σⱼ sⱼ ∘ uⱼ)` modulo `q`. -/
+theorem compute_message_spec (K : Usize) (hK : K.val ≤ 4) (v : Poly) (s u : PolyArr K)
+    (hv : VBound v 29128) (hs : ∀ j < K.val, VBound (s[j]!) 4096)
+    (hu : ∀ j < K.val, VBound (u[j]!) 4096) :
+    matrix.compute_message portableOps v s u ⦃ w => VBound w 1664 ∧ ∀ n < 256,
+      coeffQ w n = coeffQ v n - 512 * invZ (rowSumQ (fun j => s[j]!) (fun j => u[j]!) K.val) n ⦄ := by
+  unfold matrix.compute_message
+  step with poly_zero_spec as ⟨z, hz⟩
+  step with compute_message_loop_spec as ⟨s1, p1, hs1⟩
+  rw [bind_poly_zeroize]
+  step with invert_ntt_montgomery_spec as ⟨w, hwb, hwc⟩
+  · intro r' hr' l hl
+    rw [hs1 r' hr' l hl]
+    have := rowSum_bound (row := fun j => s[j]!) (s := fun j => u[j]!) (j := K.val) hs hu hr' hl
+    constructor <;> nlinarith
+  apply WP.spec_mono (subtract_reduce_spec v w hv)
+  intro q hq
+  exact montSub_of hs1 hwb hwc hv hq
