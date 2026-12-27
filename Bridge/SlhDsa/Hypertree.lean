@@ -18,34 +18,6 @@ namespace Bridge.SlhDsa
 
 variable {T : Type} {K LEN M N HP D : Std.Usize} {inst : hashers.Hashers T K LEN M N} {hs : T}
 
-/-- The comparison of two byte lists entry by entry. -/
-theorem allM_eq_bytes : ∀ l l' : List Std.U8, l.length = l'.length →
-    List.allM (fun (x, y) => do
-      let b ← core.cmp.PartialEqU8.ne x y
-      (ok (¬ b) : Result Bool)) (List.zip l l') = ok (decide (l = l')) := by
-  intro l
-  induction l with
-  | nil => intro l' h; cases l' with
-    | nil => simp [pure]
-    | cons _ _ => simp at h
-  | cons x l ih =>
-    intro l' h
-    cases l' with
-    | nil => simp at h
-    | cons y l' =>
-      have := ih l' (by simpa using h)
-      by_cases hxy : x = y
-      · subst hxy
-        simp_all
-      · simp_all [pure]
-
-/-- `==` for byte arrays. -/
-theorem eq_bytes {n : Std.Usize} (a b : Array Std.U8 n) :
-    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b = ok (decide (a = b)) := by
-  rw [core.array.equality.PartialEqArray.eq, ite_eq_left (by simp)]
-  refine (allM_eq_bytes a.val b.val (by simp)).trans ?_
-  refine congrArg ok (decide_eq_decide.2 ⟨fun h => Aeneas.Std.Array.ext _ _ h, fun h => by rw [h]⟩)
-
 /-- `u32::try_from` on a `u64` that fits. -/
 theorem try_from_u64 {n : ℕ} (h : n < 2 ^ 32) :
     U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from (u64 n) = ok (.Ok (u32 n)) := by

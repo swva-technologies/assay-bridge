@@ -650,4 +650,136 @@ theorem decapsulate_cca_spec {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ K.val
   · simp only [hce, ↓reduceIte, ho1]
     rw [show kb.to_slice.val = kb.val by simp [Std.Array.to_slice]]
 
+/-! ## Key validation -/
+
+/-- The 12-bit polynomials of the first `384 K` bytes of a key, each coefficient reduced below `q`. -/
+theorem deserialize_ring_elements_reduced_out_spec {K : Usize} (hK : K.val ≤ 4) (pk : Slice Std.U8)
+    (hpk : pk.length = 384 * K.val) :
+    serialize.deserialize_ring_elements_reduced_out K portableOps pk ⦃ r =>
+      ∀ p (hp : p < K.val), DecodedVecAt (toByteArray pk.val) K.val p hp (r[p]!) ⦄ := by
+  unfold serialize.deserialize_ring_elements_reduced_out
+  step with core.array.from_fn.spec_stateless_getElem! K
+      (serialize.deserialize_ring_elements_reduced_out.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement
+        K portableOps) ()
+      (fun _ _ => True) (fun i _ => by
+        simp only [serialize.deserialize_ring_elements_reduced_out.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement.call_mut]
+        step with poly_zero_spec as ⟨z, _⟩) as ⟨s0, _⟩
+  exact deserialize_ring_elements_reduced_spec hK pk hpk s0
+
+/-- **`validate_public_key`**: whether `ByteEncode₁₂ (ByteDecode₁₂ (t̂))` gives back the first `384 K`
+bytes of the key (FIPS 203, § 7.2). -/
+theorem validate_public_key_spec {K : Usize} (hK : K.val ≤ 4) {PUBLIC_KEY_SIZE : Usize}
+    (hP : PUBLIC_KEY_SIZE.val = 384 * K.val + 32) (pk : Std.Array Std.U8 PUBLIC_KEY_SIZE) :
+    ind_cca.validate_public_key K portableOps pk ⦃ b =>
+      b = (byteEncode12Vec (byteDecode12Vec K.val (toByteArray (pk.val.take (384 * K.val)))) ==
+        toByteArray (pk.val.take (384 * K.val))) ⦄ := by
+  unfold ind_cca.validate_public_key
+  step with ranked_bytes_spec K hK as ⟨i, hi⟩
+  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec ⟨i⟩ pk.to_slice
+    (by simp [hi, hP]) as ⟨s, hs, hsl⟩
+  step with deserialize_ring_elements_reduced_out_spec hK s (by rw [hsl]; simp [hi]) as ⟨t, ht⟩
+  step with core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec ⟨i⟩ pk.to_slice
+    (by simp [hi, hP]) as ⟨sd, hsd, hsdl⟩
+  have hpkl : pk.val.length = 384 * K.val + 32 := by simp [hP]
+  have hsv : s.val = pk.val.take (384 * K.val) := by
+    rw [hs, List.slice, Nat.sub_zero, List.drop_zero]
+    simp [hi, Std.Array.to_slice]
+  rw [hsv] at ht
+  step with serialize_public_key_spec hK PUBLIC_KEY_SIZE hP t
+    (fun p hp => vBound_of_coeffZ _ _ fun n hn =>
+      ⟨by linarith [(ht p hp n hn).2.1], by linarith [(ht p hp n hn).2.2]⟩) sd
+    (by rw [hsdl]; simp [hi, hP]) as ⟨ser, hser1, hser2⟩
+  rw [eq_bytes]
+  simp only [WP.spec_ok]
+  have hserl : ser.val.length = 384 * K.val + 32 := by simp [hP]
+  have hdrop : ser.val.drop (384 * K.val) = pk.val.drop (384 * K.val) := by
+    apply List.ext_getElem (by simp [hserl, hpkl])
+    intro k h1 h2
+    simp only [List.getElem_drop]
+    have hk : k < 32 := by simp [hserl] at h1; omega
+    have := hser2 k hk
+    rw [hsd, List.getElem!_drop, show pk.to_slice.val = pk.val by simp [Std.Array.to_slice], hi,
+      getElem!_pos ser.val (384 * K.val + k) (by omega), getElem!_pos pk.val (384 * K.val + k) (by omega)] at this
+    exact this
+  have hiff : pk = ser ↔ ser.val.take (384 * K.val) = pk.val.take (384 * K.val) := by
+    constructor
+    · rintro rfl
+      rfl
+    · intro h
+      apply Std.Array.ext
+      rw [← List.take_append_drop (384 * K.val) pk.val, ← List.take_append_drop (384 * K.val) ser.val, h, hdrop]
+  have henc : toByteArray (ser.val.take (384 * K.val)) =
+      byteEncode12Vec (byteDecode12Vec K.val (toByteArray (pk.val.take (384 * K.val)))) := by
+    refine encodedVec_eq_get rfl t _ (fun p hp n hn => (ht p hp n hn).1) _ (by simp [hserl]) ?_
+    intro p hp k hk j hj
+    rw [getElem!_pos (ser.val.take (384 * K.val)) (384 * p + k) (by simp [hserl]; omega), List.getElem_take,
+      ← getElem!_pos ser.val (384 * p + k) (by omega)]
+    exact hser1 p hp k hk j hj
+  rw [← henc]
+  by_cases h : ser.val.take (384 * K.val) = pk.val.take (384 * K.val)
+  · simp [hiff.mpr h, h]
+  · have h' : toByteArray (ser.val.take (384 * K.val)) ≠ toByteArray (pk.val.take (384 * K.val)) :=
+      fun e => h (toByteArray_inj.mp e)
+    simp [mt hiff.mp h, h']
+
+/-- `==` of a byte array and a byte slice of the same length. -/
+theorem eq_bytes_slice {n : Usize} (a : Std.Array Std.U8 n) (b : Slice Std.U8) (h : n.val = b.length) :
+    Array.Insts.CoreCmpPartialEqShared0Slice.eq core.cmp.PartialEqU8 a b = ok (decide (a.val = b.val)) := by
+  have key : ∀ l l' : List Std.U8, l.length = l'.length →
+      List.allM (fun (x, y) => core.cmp.PartialEqU8.eq x y) (List.zip l l') = ok (decide (l = l')) := by
+    intro l
+    induction l with
+    | nil => intro l' h; cases l' with
+      | nil => simp [pure]
+      | cons _ _ => simp at h
+    | cons x l ih =>
+      intro l' h
+      cases l' with
+      | nil => simp at h
+      | cons y l' =>
+        have := ih l' (by simpa using h)
+        by_cases hxy : x = y
+        · subst hxy
+          simp_all [liftFun2]
+        · simp_all [pure, liftFun2]
+  rw [Array.Insts.CoreCmpPartialEqShared0Slice.eq, ite_eq_left (by simpa using h)]
+  exact key a.val b.val (by simpa using h)
+
+/-- **`validate_private_key`**: whether the hash in the key is `H(ek)` (FIPS 203, § 7.3). -/
+theorem validate_private_key_spec {K SECRET_KEY_SIZE CIPHERTEXT_SIZE : Usize} (hK : K.val ≤ 4)
+    (hSK : SECRET_KEY_SIZE.val = 768 * K.val + 96) (sk : types.MlKemPrivateKey SECRET_KEY_SIZE)
+    (ct : types.MlKemCiphertext CIPHERTEXT_SIZE) :
+    ind_cca.validate_private_key (hash_functions.portable.PortableHash.Insts.Libcrux_ml_kemHash_functionsHash K)
+      sk ct ⦃ b => b = (Keccak.sha3Digest256 ((toByteArray sk.value.val).extract (384 * K.val) (768 * K.val + 32)) ==
+        (toByteArray sk.value.val).extract (768 * K.val + 32) (768 * K.val + 64)) ⦄ := by
+  unfold ind_cca.validate_private_key ind_cca.validate_private_key_only
+  have hskl : sk.value.val.length = 768 * K.val + 96 := by simp [hSK]
+  step as ⟨i, hi⟩
+  step as ⟨i1, hi1⟩
+  step as ⟨i2, hi2⟩
+  step with core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec ⟨i, i2⟩ sk.value.to_slice
+    (by simp; omega) (by simp [hSK]; omega) as ⟨ek, hek, hekl⟩
+  step with H_spec K ek as ⟨t, ht⟩
+  step as ⟨i3, hi3⟩
+  step as ⟨i4, hi4⟩
+  step with core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec ⟨i3, i4⟩ sk.value.to_slice
+    (by simp; omega) (by simp [hSK]; omega) as ⟨e, he, hel⟩
+  rw [eq_bytes_slice t e (by simp [hel]; omega)]
+  simp only [WP.spec_ok]
+  have hekv : toByteArray ek.val = (toByteArray sk.value.val).extract (384 * K.val) (768 * K.val + 32) := by
+    rw [hek, List.slice, show sk.value.to_slice.val = sk.value.val by simp [Std.Array.to_slice],
+      toByteArray_drop_take, hi, hi2, hi1]
+    congr 1
+    omega
+  have hev : toByteArray e.val = (toByteArray sk.value.val).extract (768 * K.val + 32) (768 * K.val + 64) := by
+    rw [he, List.slice, show sk.value.to_slice.val = sk.value.val by simp [Std.Array.to_slice],
+      toByteArray_drop_take, hi3, hi4, hi1]
+    congr 1
+    omega
+  rw [← hekv, ← hev, ← ht]
+  by_cases h : t.val = e.val
+  · simp [h]
+  · have h' : toByteArray t.val ≠ toByteArray e.val := fun x => h (toByteArray_inj.mp x)
+    simp [h, h']
+
 end Bridge.MlKem
