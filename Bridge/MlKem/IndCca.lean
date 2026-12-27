@@ -352,4 +352,302 @@ theorem generate_keypair_cca_spec {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ 
     show randomness.to_slice.val = randomness.val by simp [Std.Array.to_slice]]
   rfl
 
+/-! ## Encapsulation -/
+
+/-- The bytes of a list's first `n` elements. -/
+theorem toByteArray_take (l : List Std.U8) (n : ℕ) :
+    toByteArray (l.take n) = (toByteArray l).extract 0 n := by
+  apply ByteArray.ext
+  simp [toByteArray, ByteArray.extract, ByteArray.copySlice, List.map_take]
+
+/-- The bytes of a list after its first `n` elements. -/
+theorem toByteArray_drop (l : List Std.U8) (n : ℕ) :
+    toByteArray (l.drop n) = (toByteArray l).extract n l.length := by
+  apply ByteArray.ext
+  simp [toByteArray, ByteArray.extract, ByteArray.copySlice, List.map_drop]
+
+/-- The bytes of a concatenation. -/
+theorem toByteArray_append (a b : List Std.U8) : toByteArray (a ++ b) = toByteArray a ++ toByteArray b := by
+  apply ByteArray.ext
+  simp [toByteArray]
+
+/-- `entropy_preprocess` of ML-KEM copies its 32 bytes. -/
+theorem entropy_preprocess_spec (K : Usize) (randomness : Slice Std.U8) (h : randomness.length = 32) :
+    variant.MlKem.Insts.Libcrux_ml_kemVariantVariant.entropy_preprocess
+      (hash_functions.portable.PortableHash.Insts.Libcrux_ml_kemHash_functionsHash K) randomness
+      ⦃ out => out.val = randomness.val ⦄ := by
+  unfold variant.MlKem.Insts.Libcrux_ml_kemVariantVariant.entropy_preprocess
+  simp only [lift, bind_ok, Std.Array.to_slice_mut]
+  step with core.slice.Slice.copy_from_slice.step_spec _ (Std.Array.repeat 32#usize 0#u8).to_slice randomness
+    (by simp [h]) as ⟨s1, hs1⟩
+  rw [hs1]
+  simp [Std.Array.from_slice, Slice.length] at h ⊢
+  simp [h]
+
+/-- `kdf` of ML-KEM copies the shared secret. -/
+theorem kdf_spec (K CIPHERTEXT_SIZE : Usize) (ss : Slice Std.U8) (h : ss.length = 32)
+    (c : Std.Array Std.U8 CIPHERTEXT_SIZE) :
+    variant.MlKem.Insts.Libcrux_ml_kemVariantVariant.kdf
+      (hash_functions.portable.PortableHash.Insts.Libcrux_ml_kemHash_functionsHash K) ss c
+      ⦃ out => out.val = ss.val ⦄ := by
+  unfold variant.MlKem.Insts.Libcrux_ml_kemVariantVariant.kdf
+  simp only [lift, bind_ok, Std.Array.to_slice_mut]
+  step with core.slice.Slice.copy_from_slice.step_spec _ (Std.Array.repeat 32#usize 0#u8).to_slice ss
+    (by simp [h]) as ⟨s1, hs1⟩
+  rw [hs1]
+  simp [Std.Array.from_slice, Slice.length] at h ⊢
+  simp [h]
+
+/-- The model's encapsulation from the key bytes `ek` and the message `m`: `(K, r) ← G(m ‖ H(ek))`, the
+ciphertext `K-PKE.Encrypt(ek, m, r)` and the shared key `K`. -/
+def encapsOf (k du dv eta1 eta2 limit : ℕ) (ek m : ByteArray) : ByteArray × ByteArray :=
+  let g := Keccak.sha3Digest512 (m ++ Keccak.sha3Digest256 ek)
+  (cipherOf k du dv eta1 eta2 limit (ek.extract 0 (384 * k)) (toVector ek (384 * k) 32) (toVector g 32 32) m,
+    g.extract 0 32)
+
+/-- **`encapsulate`** (IND-CCA): the ciphertext and shared key of `encapsOf`. -/
+theorem encapsulate_cca_spec {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ K.val = 4)
+    (CIPHERTEXT_SIZE PUBLIC_KEY_SIZE T_AS_NTT_ENCODED_SIZE C1_LEN C2_LEN du dv BLOCK_LEN ETA1 ETA1_RANDOMNESS_SIZE
+      ETA2 ETA2_RANDOMNESS_SIZE : Usize)
+    (hP : PUBLIC_KEY_SIZE.val = 384 * K.val + 32) (hT : T_AS_NTT_ENCODED_SIZE.val = 384 * K.val)
+    (hdu : du.val = 10 ∨ du.val = 11) (hdv : dv.val = 4 ∨ dv.val = 5) (hB : BLOCK_LEN.val = 32 * du.val)
+    (hC1 : C1_LEN.val = K.val * (32 * du.val)) (hC2 : C2_LEN.val = 32 * dv.val)
+    (hCT : CIPHERTEXT_SIZE.val = C1_LEN.val + C2_LEN.val)
+    (heta1 : ETA1.val = 2 ∨ ETA1.val = 3) (hR1 : ETA1_RANDOMNESS_SIZE.val = 64 * ETA1.val)
+    (heta2 : ETA2.val = 2 ∨ ETA2.val = 3) (hR2 : ETA2_RANDOMNESS_SIZE.val = 64 * ETA2.val)
+    (pk : types.MlKemPublicKey PUBLIC_KEY_SIZE) (randomness : Std.Array Std.U8 32#usize) (limit : ℕ)
+    (hlim : ∀ a < K.val, ∀ b < K.val, (sampleNTTWithin limit
+      (entrySeed (toVector (toByteArray pk.value.val) (384 * K.val) 32) a b)).isSome) :
+    ind_cca.encapsulate CIPHERTEXT_SIZE T_AS_NTT_ENCODED_SIZE C1_LEN C2_LEN du dv BLOCK_LEN ETA1
+      ETA1_RANDOMNESS_SIZE ETA2 ETA2_RANDOMNESS_SIZE portableOps
+      (hash_functions.portable.PortableHash.Insts.Libcrux_ml_kemHash_functionsHash K)
+      variant.MlKem.Insts.Libcrux_ml_kemVariantVariant pk randomness ⦃ r =>
+      toByteArray r.1.value.val = (encapsOf K.val du.val dv.val ETA1.val ETA2.val limit
+        (toByteArray pk.value.val) (toByteArray randomness.val)).1 ∧
+      toByteArray r.2.val = (encapsOf K.val du.val dv.val ETA1.val ETA2.val limit
+        (toByteArray pk.value.val) (toByteArray randomness.val)).2 ⦄ := by
+  unfold ind_cca.encapsulate
+  simp only [lift, bind_ok]
+  step with entropy_preprocess_spec K randomness.to_slice (by simp) as ⟨m, hm⟩
+  step with into_padded_array_spec 64#usize m.to_slice (by simp) as ⟨th, hth⟩
+  step with Std.Array.index_mut_SliceIndexRangeFromUsizeSlice th ⟨constants.H_DIGEST_SIZE⟩
+    (by simp [constants.H_DIGEST_SIZE]) as ⟨s2, back, hs2, hs2l, hback⟩
+  simp only [types.MlKemPublicKey.as_slice, bind_ok]
+  step with H_spec K pk.value.to_slice as ⟨hpk, hhpk⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s2 hpk.to_slice
+    (by simp [hs2l, constants.H_DIGEST_SIZE]) as ⟨s5, hs5⟩
+  step with G_spec K (back s5).to_slice as ⟨g, hg⟩
+  step with core.slice.Slice.split_at.spec g.to_slice constants.SHARED_SECRET_SIZE
+    (by simp [constants.SHARED_SECRET_SIZE]) as ⟨ss, pr, hssl, hprl, hssv, hprv⟩
+  have h32 : (32#usize : Usize).val = 32 := rfl
+  simp only [constants.SHARED_SECRET_SIZE, h32] at hssv hprv hssl hprl
+  have hgl : g.val.length = 64 := by simp
+  have hcoins : ∀ t (ht : t < 32), toUInt8 (pr.val[t]!) = (toVector (toByteArray g.val) 32 32).get ⟨t, ht⟩ := by
+    intro t ht
+    rw [toVector_get _ _ _ _ ht (by omega), hprv, show g.to_slice.val = g.val by simp [Std.Array.to_slice],
+      getElem!_pos (g.val.drop 32) t (by simp; omega), getElem!_pos g.val (32 + t) (by omega), List.getElem_drop]
+  have hpkl : pk.value.val.length = 384 * K.val + 32 := by simp [hP]
+  step with encrypt_spec hK CIPHERTEXT_SIZE T_AS_NTT_ENCODED_SIZE C1_LEN C2_LEN du dv BLOCK_LEN ETA1
+    ETA1_RANDOMNESS_SIZE ETA2 ETA2_RANDOMNESS_SIZE hT hdu hdv hB hC1 hC2 hCT heta1 hR1 heta2 hR2
+    pk.value.to_slice (by simp [Slice.length, hP]) (toVector (toByteArray pk.value.val) (384 * K.val) 32)
+    (fun t ht => by rw [toVector_get _ _ _ _ ht (by omega)]; simp [Std.Array.to_slice]) limit hlim m pr
+    (by simp [Slice.length] at hprl ⊢; omega) _ hcoins as ⟨c, hc⟩
+  step with kdf_spec K CIPHERTEXT_SIZE ss (by simp [Slice.length] at hssl ⊢; omega) c as ⟨sh, hsh⟩
+  rw [bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _), bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _),
+    bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _)]
+  simp only [types.MlKemCiphertext.Insts.CoreConvertFromArrayU8SIZE.from, bind_ok, WP.spec_ok]
+  have hbs : (back s5).val = m.val ++ hpk.val := by
+    rw [hback, hs5, hth, show m.to_slice.length = 32 by simp [Slice.length],
+      show m.to_slice.val = m.val by simp [Std.Array.to_slice],
+      show hpk.to_slice.val = hpk.val by simp [Std.Array.to_slice],
+      show (constants.H_DIGEST_SIZE).val = m.val.length by simp [constants.H_DIGEST_SIZE]]
+    rw [Bridge.Refine.setSlice!_append _ _ _ (by simp)]
+    simp
+  have hgv : toByteArray g.val = Keccak.sha3Digest512 (toByteArray randomness.val ++
+      Keccak.sha3Digest256 (toByteArray pk.value.val)) := by
+    rw [hg, show (back s5).to_slice.val = (back s5).val by simp [Std.Array.to_slice], hbs, hm,
+      show randomness.to_slice.val = randomness.val by simp [Std.Array.to_slice], toByteArray_append, hhpk,
+      show pk.value.to_slice.val = pk.value.val by simp [Std.Array.to_slice]]
+  refine ⟨?_, ?_⟩
+  · simp only [encapsOf]
+    rw [hc, ← hgv, ← toByteArray_take, show pk.value.to_slice.val = pk.value.val by simp [Std.Array.to_slice], hm,
+      show randomness.to_slice.val = randomness.val by simp [Std.Array.to_slice]]
+  · simp only [encapsOf]
+    rw [hsh, hssv, ← hgv, ← toByteArray_take, show g.to_slice.val = g.val by simp [Std.Array.to_slice]]
+
+/-! ## Decapsulation -/
+
+/-- The bytes of a list's `n` elements after its first `a`. -/
+theorem toByteArray_drop_take (l : List Std.U8) (a n : ℕ) :
+    toByteArray ((l.drop a).take n) = (toByteArray l).extract a (a + n) := by
+  apply ByteArray.ext
+  simp [toByteArray, ByteArray.extract, ByteArray.copySlice, List.map_take, List.map_drop]
+
+/-- Lists of bytes are equal when their bytes are. -/
+theorem toByteArray_inj {a b : List Std.U8} : toByteArray a = toByteArray b ↔ a = b := by
+  constructor
+  · intro h
+    have := congrArg (fun x : ByteArray => x.data.toList.map ofUInt8) h
+    simpa [toByteArray, List.map_map, Function.comp_def] using this
+  · rintro rfl
+    rfl
+
+/-- **`unpack_private_key`**: the four parts of `dk_PKE ‖ ek ‖ h ‖ z`. -/
+theorem unpack_private_key_spec (CPA_SECRET_KEY_SIZE PUBLIC_KEY_SIZE : Usize) (sk : Slice Std.U8)
+    (h : CPA_SECRET_KEY_SIZE.val + PUBLIC_KEY_SIZE.val + 32 ≤ sk.length) :
+    types.unpack_private_key CPA_SECRET_KEY_SIZE PUBLIC_KEY_SIZE sk ⦃ a b c d =>
+      a.val = sk.val.take CPA_SECRET_KEY_SIZE.val ∧
+      b.val = (sk.val.drop CPA_SECRET_KEY_SIZE.val).take PUBLIC_KEY_SIZE.val ∧
+      c.val = (sk.val.drop (CPA_SECRET_KEY_SIZE.val + PUBLIC_KEY_SIZE.val)).take 32 ∧
+      d.val = sk.val.drop (CPA_SECRET_KEY_SIZE.val + PUBLIC_KEY_SIZE.val + 32) ⦄ := by
+  unfold types.unpack_private_key
+  step with core.slice.Slice.split_at.spec sk CPA_SECRET_KEY_SIZE (by omega) as ⟨a, r1, hal, hr1l, ha, hr1⟩
+  step with core.slice.Slice.split_at.spec r1 PUBLIC_KEY_SIZE (by omega) as ⟨b, r2, hbl, hr2l, hb, hr2⟩
+  step with core.slice.Slice.split_at.spec r2 constants.H_DIGEST_SIZE
+    (by simp only [Slice.length] at hr2l hr1l h ⊢; simp [constants.H_DIGEST_SIZE]; omega) as ⟨c, d, hcl, hdl, hc, hd⟩
+  refine ⟨ha, by rw [hb, hr1], ?_, ?_⟩
+  · rw [hc, hr2, hr1, List.drop_drop]
+    simp [constants.H_DIGEST_SIZE]
+  · rw [hd, hr2, hr1, List.drop_drop, List.drop_drop]
+    simp [constants.H_DIGEST_SIZE]
+    omega
+
+/-- The model's decapsulation from the key bytes `dk = dk_PKE ‖ ek ‖ h ‖ z` and the ciphertext `c`:
+`m' = K-PKE.Decrypt(dk_PKE, c)`, `(K', r') ← G(m' ‖ h)`, `K̄ = J(z ‖ c)`, and `K'` if re-encrypting `m'`
+with `r'` gives `c`, `K̄` otherwise. -/
+def decapsOf (k du dv eta1 eta2 limit : ℕ) (dk c : ByteArray) : ByteArray :=
+  let ek := dk.extract (384 * k) (768 * k + 32)
+  let m := messageOf k du dv (dk.extract 0 (384 * k)) (c.extract 0 (k * (32 * du))) (c.extract (k * (32 * du)) c.size)
+  let g := Keccak.sha3Digest512 (m ++ dk.extract (768 * k + 32) (768 * k + 64))
+  let kbar := Keccak.shake256 (dk.extract (768 * k + 64) (768 * k + 96) ++ c) 32
+  let c' := cipherOf k du dv eta1 eta2 limit (ek.extract 0 (384 * k)) (toVector ek (384 * k) 32) (toVector g 32 32) m
+  if c = c' then g.extract 0 32 else kbar
+
+/-- **`decapsulate`** (IND-CCA): the shared key of `decapsOf`. -/
+theorem decapsulate_cca_spec {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ K.val = 4)
+    {SECRET_KEY_SIZE CIPHERTEXT_SIZE : Usize}
+    (CPA_SECRET_KEY_SIZE PUBLIC_KEY_SIZE T_AS_NTT_ENCODED_SIZE C1_LEN C2_LEN du dv BLOCK_LEN ETA1
+      ETA1_RANDOMNESS_SIZE ETA2 ETA2_RANDOMNESS_SIZE IMPLICIT_REJECTION_HASH_INPUT_SIZE : Usize)
+    (hSK : SECRET_KEY_SIZE.val = 768 * K.val + 96) (hS : CPA_SECRET_KEY_SIZE.val = 384 * K.val)
+    (hP : PUBLIC_KEY_SIZE.val = 384 * K.val + 32) (hT : T_AS_NTT_ENCODED_SIZE.val = 384 * K.val)
+    (hdu : du.val = 10 ∨ du.val = 11) (hdv : dv.val = 4 ∨ dv.val = 5) (hB : BLOCK_LEN.val = 32 * du.val)
+    (hC1 : C1_LEN.val = K.val * (32 * du.val)) (hC2 : C2_LEN.val = 32 * dv.val)
+    (hCT : CIPHERTEXT_SIZE.val = C1_LEN.val + C2_LEN.val)
+    (heta1 : ETA1.val = 2 ∨ ETA1.val = 3) (hR1 : ETA1_RANDOMNESS_SIZE.val = 64 * ETA1.val)
+    (heta2 : ETA2.val = 2 ∨ ETA2.val = 3) (hR2 : ETA2_RANDOMNESS_SIZE.val = 64 * ETA2.val)
+    (hI : IMPLICIT_REJECTION_HASH_INPUT_SIZE.val = 32 + CIPHERTEXT_SIZE.val)
+    (sk : types.MlKemPrivateKey SECRET_KEY_SIZE) (ct : types.MlKemCiphertext CIPHERTEXT_SIZE) (limit : ℕ)
+    (hlim : ∀ a < K.val, ∀ b < K.val, (sampleNTTWithin limit
+      (entrySeed (toVector ((toByteArray sk.value.val).extract (384 * K.val) (768 * K.val + 32)) (384 * K.val) 32)
+        a b)).isSome) :
+    ind_cca.decapsulate CPA_SECRET_KEY_SIZE PUBLIC_KEY_SIZE T_AS_NTT_ENCODED_SIZE C1_LEN C2_LEN du dv BLOCK_LEN
+      ETA1 ETA1_RANDOMNESS_SIZE ETA2 ETA2_RANDOMNESS_SIZE IMPLICIT_REJECTION_HASH_INPUT_SIZE portableOps
+      (hash_functions.portable.PortableHash.Insts.Libcrux_ml_kemHash_functionsHash K)
+      variant.MlKem.Insts.Libcrux_ml_kemVariantVariant sk ct ⦃ r =>
+      toByteArray r.val = decapsOf K.val du.val dv.val ETA1.val ETA2.val limit
+        (toByteArray sk.value.val) (toByteArray ct.value.val) ⦄ := by
+  unfold ind_cca.decapsulate
+  simp only [lift, bind_ok]
+  have h32 : (32#usize : Usize).val = 32 := rfl
+  have hskl : sk.value.val.length = 768 * K.val + 96 := by simp [hSK]
+  have hctl : ct.value.val.length = CIPHERTEXT_SIZE.val := by simp
+  step with unpack_private_key_spec CPA_SECRET_KEY_SIZE PUBLIC_KEY_SIZE sk.value.to_slice
+    (by simp [Slice.length, hS, hSK, hP]; omega) as ⟨sk1, pk1, hh, z, hsk1, hpk1, hhv, hzv⟩
+  simp only [show sk.value.to_slice.val = sk.value.val by simp [Std.Array.to_slice], hS, hP] at hsk1 hpk1 hhv hzv
+  step with decrypt_spec (K := K) hK C1_LEN du dv hdu hdv hC1 (by rw [hCT, hC1, hC2]) sk1
+    (by simp [Slice.length, hsk1, hskl]; omega) ct.value as ⟨m, hm⟩
+  step with into_padded_array_spec 64#usize m.to_slice (by simp) as ⟨th, hth⟩
+  step with Std.Array.index_mut_SliceIndexRangeFromUsizeSlice th ⟨constants.SHARED_SECRET_SIZE⟩
+    (by simp [constants.SHARED_SECRET_SIZE]) as ⟨s2, back, hs2, hs2l, hback⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s2 hh
+    (by simp [hs2l, constants.SHARED_SECRET_SIZE, Slice.length, hhv, hskl]; omega) as ⟨s3, hs3⟩
+  step with G_spec K (back s3).to_slice as ⟨g, hg⟩
+  rw [bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _)]
+  step with core.slice.Slice.split_at.spec g.to_slice constants.SHARED_SECRET_SIZE
+    (by simp [constants.SHARED_SECRET_SIZE]) as ⟨ss, pr, hssl, hprl, hssv, hprv⟩
+  simp only [constants.SHARED_SECRET_SIZE, h32] at hssv hprv hssl hprl
+  step with into_padded_array_spec IMPLICIT_REJECTION_HASH_INPUT_SIZE z
+    (by simp [Slice.length, hzv, hskl, hI]; omega) as ⟨th2, hth2⟩
+  step with Std.Array.index_mut_SliceIndexRangeFromUsizeSlice th2 ⟨constants.SHARED_SECRET_SIZE⟩
+    (by simp [constants.SHARED_SECRET_SIZE, hI]) as ⟨s6, back1, hs6, hs6l, hback1⟩
+  simp only [types.MlKemCiphertext.Insts.CoreConvertAsRefSliceU8.as_ref, bind_ok]
+  step with core.slice.Slice.copy_from_slice.step_spec _ s6 ct.value.to_slice
+    (by simp [hs6l, constants.SHARED_SECRET_SIZE, hI]) as ⟨s8, hs8⟩
+  step with PRF_spec K 32#usize (back1 s8).to_slice as ⟨kb, hkb⟩
+  have e1 : 384 * K.val + (384 * K.val + 32) = 768 * K.val + 32 := by omega
+  have e2 : 384 * K.val + (384 * K.val + 32) + 32 = 768 * K.val + 64 := by omega
+  rw [e1] at hhv
+  rw [e2] at hzv
+  have hpkb : toByteArray pk1.val = (toByteArray sk.value.val).extract (384 * K.val) (768 * K.val + 32) := by
+    rw [hpk1, toByteArray_drop_take]
+    congr 1
+  have hgl : g.val.length = 64 := by simp
+  have hcoins : ∀ t (ht : t < 32), toUInt8 (pr.val[t]!) = (toVector (toByteArray g.val) 32 32).get ⟨t, ht⟩ := by
+    intro t ht
+    rw [toVector_get _ _ _ _ ht (by omega), hprv, show g.to_slice.val = g.val by simp [Std.Array.to_slice],
+      getElem!_pos (g.val.drop 32) t (by simp; omega), getElem!_pos g.val (32 + t) (by omega), List.getElem_drop]
+  step with encrypt_spec hK CIPHERTEXT_SIZE T_AS_NTT_ENCODED_SIZE C1_LEN C2_LEN du dv BLOCK_LEN ETA1
+    ETA1_RANDOMNESS_SIZE ETA2 ETA2_RANDOMNESS_SIZE hT hdu hdv hB hC1 hC2 hCT heta1 hR1 heta2 hR2
+    pk1 (by simp [Slice.length, hpk1, hskl]; omega) (toVector (toByteArray pk1.val) (384 * K.val) 32)
+    (fun t ht => by rw [toVector_get _ _ _ _ ht (by simp [hpk1, hskl]; omega)]) limit (by rw [hpkb]; exact hlim)
+    m pr (by simp [Slice.length] at hprl ⊢; omega) _ hcoins as ⟨c', hc'⟩
+  simp only [types.MlKemCiphertext.as_slice, bind_ok]
+  step with kdf_spec K CIPHERTEXT_SIZE kb.to_slice (by simp) ct.value as ⟨o1, ho1⟩
+  step with kdf_spec K CIPHERTEXT_SIZE ss (by simp [Slice.length] at hssl ⊢; omega) ct.value as ⟨o2, ho2⟩
+  step with compare_select_spec ct.value.to_slice c'.to_slice o2.to_slice o1.to_slice (by simp) (by simp) (by simp)
+    as ⟨out, hout⟩
+  rw [bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _), bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _), bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _), bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _), bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _), bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _), bind_zeroize_ok (array_zeroize_ok _ u8_zeroize_ok _), WP.spec_ok]
+  -- The crate's intermediate values as the model's bytes.
+  have hbs : (back s3).val = m.val ++ hh.val := by
+    rw [hback, hs3, hth, show m.to_slice.length = 32 by simp [Slice.length],
+      show m.to_slice.val = m.val by simp [Std.Array.to_slice],
+      show (constants.SHARED_SECRET_SIZE).val = m.val.length by simp [constants.SHARED_SECRET_SIZE]]
+    rw [Bridge.Refine.setSlice!_append _ _ _ (by simp [hhv, hskl])]
+    simp [hhv, hskl]
+  have hmB : toByteArray m.val = messageOf K.val du.val dv.val
+      ((toByteArray sk.value.val).extract 0 (384 * K.val))
+      ((toByteArray ct.value.val).extract 0 (K.val * (32 * du.val)))
+      ((toByteArray ct.value.val).extract (K.val * (32 * du.val)) (toByteArray ct.value.val).size) := by
+    rw [hm, hsk1, toByteArray_take, toByteArray_take, toByteArray_drop, size_toByteArray]
+  have hgv : toByteArray g.val = Keccak.sha3Digest512 (toByteArray m.val ++
+      (toByteArray sk.value.val).extract (768 * K.val + 32) (768 * K.val + 64)) := by
+    rw [hg, show (back s3).to_slice.val = (back s3).val by simp [Std.Array.to_slice], hbs, toByteArray_append, hhv,
+      toByteArray_drop_take]
+  have hb1 : (back1 s8).val = z.val ++ ct.value.val := by
+    have hzl : z.val.length = 32 := by simp [hzv, hskl]
+    rw [hback1, hs8, hth2, show z.length = 32 from hzl,
+      show ct.value.to_slice.val = ct.value.val by simp [Std.Array.to_slice],
+      show (constants.SHARED_SECRET_SIZE).val = z.val.length by simp [constants.SHARED_SECRET_SIZE, hzl]]
+    rw [Bridge.Refine.setSlice!_append _ _ _ (by simp [hI])]
+    simp [hI]
+  have hkbv : toByteArray kb.val = Keccak.shake256 ((toByteArray sk.value.val).extract (768 * K.val + 64)
+      (768 * K.val + 96) ++ toByteArray ct.value.val) 32 := by
+    rw [hkb, show (back1 s8).to_slice.val = (back1 s8).val by simp [Std.Array.to_slice], hb1, toByteArray_append,
+      hzv, toByteArray_drop, hskl]
+  have hc'b : toByteArray c'.val = cipherOf K.val du.val dv.val ETA1.val ETA2.val limit
+      (((toByteArray sk.value.val).extract (384 * K.val) (768 * K.val + 32)).extract 0 (384 * K.val))
+      (toVector ((toByteArray sk.value.val).extract (384 * K.val) (768 * K.val + 32)) (384 * K.val) 32)
+      (toVector (Keccak.sha3Digest512 (messageOf K.val du.val dv.val
+        ((toByteArray sk.value.val).extract 0 (384 * K.val))
+        ((toByteArray ct.value.val).extract 0 (K.val * (32 * du.val)))
+        ((toByteArray ct.value.val).extract (K.val * (32 * du.val)) (toByteArray ct.value.val).size) ++
+        (toByteArray sk.value.val).extract (768 * K.val + 32) (768 * K.val + 64))) 32 32)
+      (messageOf K.val du.val dv.val
+        ((toByteArray sk.value.val).extract 0 (384 * K.val))
+        ((toByteArray ct.value.val).extract 0 (K.val * (32 * du.val)))
+        ((toByteArray ct.value.val).extract (K.val * (32 * du.val)) (toByteArray ct.value.val).size)) := by
+    rw [hc', toByteArray_take, hpkb, hgv, hmB]
+  unfold decapsOf
+  simp only []
+  rw [← hc'b, ← hmB, ← hgv, ← hkbv, hout]
+  simp only [show ct.value.to_slice.val = ct.value.val by simp [Std.Array.to_slice],
+    show c'.to_slice.val = c'.val by simp [Std.Array.to_slice],
+    show o1.to_slice.val = o1.val by simp [Std.Array.to_slice],
+    show o2.to_slice.val = o2.val by simp [Std.Array.to_slice], toByteArray_inj]
+  by_cases hce : ct.value.val = c'.val
+  · simp only [hce, ↓reduceIte, ho2, hssv]
+    rw [show g.to_slice.val = g.val by simp [Std.Array.to_slice], toByteArray_take]
+  · simp only [hce, ↓reduceIte, ho1]
+    rw [show kb.to_slice.val = kb.val by simp [Std.Array.to_slice]]
+
 end Bridge.MlKem
