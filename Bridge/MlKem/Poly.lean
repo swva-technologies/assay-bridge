@@ -287,3 +287,219 @@ theorem ntt_at_layer_1_spec (re : Poly) (zi : Usize) (hzi : zi.val = 63) (b : Us
     simp only [ntt.ntt_at_layer_1_loop.body, Bridge.Refine.next_of_not_lt i 16#usize (by omega)]
     simp at hz hp ⊢
     refine ⟨by omega, fun r hr l hl => by simpa [hr] using hp r hr l hl⟩
+/-! ## The forward layers across vectors -/
+
+/-- One butterfly of whole vectors: `(a + t, a - t)` with `t = montRed (b · ζ)` lane by lane. -/
+theorem ntt_layer_int_vec_step_spec (a b : PV) (z : Std.I16) (hz : -1664 ≤ z.val ∧ z.val ≤ 1664)
+    (ha : ∀ l < 16, -30270 ≤ laneZ a l ∧ laneZ a l ≤ 30270) :
+    ntt.ntt_layer_int_vec_step portableOps a b z ⦃ res => ∀ l < 16,
+      laneZ res.1 l = laneZ a l + montRed (laneZ b l * z.val) ∧
+      laneZ res.2 l = laneZ a l - montRed (laneZ b l * z.val) ⦄ := by
+  unfold ntt.ntt_layer_int_vec_step
+  simp only [vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.montgomery_multiply_by_constant,
+    vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.sub,
+    vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.add,
+    libcrux_secrets.traits.Classify.Blanket.classify]
+  step with montgomery_multiply_by_constant_spec as ⟨t, ht⟩
+  have ht' : ∀ l < 16, laneZ t l = montRed (laneZ b l * z.val) := by
+    intro l hl
+    obtain ⟨k, hk, hk1, hk2⟩ := ht l hl
+    exact eq_montRed hk hk1 hk2 (i16_mul_bound _ _).1 (i16_mul_bound _ _).2
+  have htb : ∀ l < 16, -2497 ≤ laneZ t l ∧ laneZ t l ≤ 2497 := by
+    intro l hl
+    rw [ht' l hl]
+    have h1 := (b.elements[l]!).hmin; have h2 := (b.elements[l]!).hmax
+    simp only [IScalarTy.numBits] at h1 h2
+    exact montRed_mul_bound (b := laneZ b l) (by simp only [laneZ]; omega)
+      (by simp only [laneZ]; omega) hz.1 hz.2
+  step with sub_spec as ⟨b1, hb1⟩
+  · intro j hj
+    have := ha j hj; have := htb j hj
+    simp only [laneZ, i16_min, i16_max] at *; omega
+  step with add_spec as ⟨a1, ha1⟩
+  · intro j hj
+    have := ha j hj; have := htb j hj
+    simp only [laneZ, i16_min, i16_max] at *; omega
+  intro l hl
+  simp only [laneZ] at ht' ⊢
+  rw [ha1 l hl, hb1 l hl, ht' l hl]
+  exact ⟨rfl, rfl⟩
+
+/-- The inner loop of `ntt_at_layer_4_plus`: butterflies between vectors `r` and `r + sv` for
+`ov ≤ r < ov + sv`, all with twiddle `zetaZ zk`. -/
+theorem ntt_at_layer_4_plus_inner_spec (re : Poly) (ov e sv zk : Usize) (he : e.val = ov.val + sv.val)
+    (hfit : ov.val + 2 * sv.val ≤ 16) (hzk : zk.val < 128)
+    (hB : ∀ r, ov.val ≤ r → r < ov.val + sv.val → ∀ l < 16, -30270 ≤ vecZ re r l ∧
+      vecZ re r l ≤ 30270) :
+    ntt.ntt_at_layer_4_plus_loop0_loop0 portableOps ⟨ov, e⟩ zk re sv ⦃ re' =>
+      ∀ r < 16, ∀ l < 16, vecZ re' r l =
+        if ov.val ≤ r ∧ r < ov.val + sv.val then
+          vecZ re r l + montRed (vecZ re (r + sv.val) l * zetaZ zk.val)
+        else if ov.val + sv.val ≤ r ∧ r < ov.val + 2 * sv.val then
+          vecZ re (r - sv.val) l - montRed (vecZ re r l * zetaZ zk.val)
+        else vecZ re r l ⦄ := by
+  unfold ntt.ntt_at_layer_4_plus_loop0_loop0
+  refine range_loop_spec _ e
+    (fun j p => ov.val ≤ j ∧ ∀ r < 16, ∀ l < 16, vecZ p r l =
+      if ov.val ≤ r ∧ r < j then
+        vecZ re r l + montRed (vecZ re (r + sv.val) l * zetaZ zk.val)
+      else if ov.val + sv.val ≤ r ∧ r < j + sv.val then
+        vecZ re (r - sv.val) l - montRed (vecZ re r l * zetaZ zk.val)
+      else vecZ re r l)
+    _ ?_ ?_ ov re (by omega) ⟨le_rfl, fun r _ l _ => by
+      split_ifs <;> first | rfl | omega⟩
+  · rintro j p hj ⟨hov, hp⟩
+    obtain ⟨j', hj', hn⟩ := Bridge.Refine.next_of_lt _ _ hj
+    simp only [ntt.ntt_at_layer_4_plus_loop0_loop0.body, hn]
+    have hje : j.val < ov.val + sv.val := by omega
+    have hj16 : j.val < 16 := by omega
+    have hjs16 : j.val + sv.val < 16 := by omega
+    step as ⟨t, t_post⟩
+    step as ⟨i, i_post⟩
+    step as ⟨t1, t1_post⟩
+    step with zeta_spec as ⟨zt, hzt⟩
+    have hvj : laneZ t = vecZ re j.val := by
+      apply laneZ_ext; intro l hl
+      have h := hp j.val hj16 l hl
+      rw [t_post, ← getElem!_eq_list _ _ (by simpa using hj16)]
+      simp only [vecZ] at h ⊢
+      rw [h]; split_ifs <;> first | rfl | omega
+    have hvi : laneZ t1 = vecZ re (j.val + sv.val) := by
+      apply laneZ_ext; intro l hl
+      have h := hp (j.val + sv.val) hjs16 l hl
+      rw [t1_post, ← getElem!_eq_list _ _ (by simp; omega), i_post]
+      simp only [vecZ] at h ⊢
+      rw [h]; split_ifs <;> first | rfl | omega
+    step with ntt_layer_int_vec_step_spec as ⟨x, y, hxy⟩
+    · rw [hzt]; exact zetaZ_bound hzk
+    · rw [hvj]; exact hB j.val hov hje
+    step*
+    refine ⟨j', ⟨a1⟩, hj', by omega, ?_, rfl⟩
+    intro r hr l hl
+    subst a1_post a_post
+    have hij : i.val ≠ j.val := by omega
+    by_cases hri : r = i.val
+    · subst hri
+      simp only [vecZ]
+      rw [Array.getElem!_Nat_set_eq _ i i.val y ⟨rfl, by simp; omega⟩, (hxy l hl).2, hvj, hvi, hzt]
+      simp only [vecZ, i_post, Nat.add_sub_cancel]
+      split_ifs <;> first | rfl | omega
+    · simp only [vecZ, Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hri)]
+      by_cases hrj : r = j.val
+      · subst hrj
+        rw [Array.getElem!_Nat_set_eq _ j j.val x ⟨rfl, by simp; omega⟩, (hxy l hl).1, hvj, hvi, hzt]
+        simp only [vecZ]
+        split_ifs <;> first | rfl | omega
+      · simp only [Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hrj)]
+        have h := hp r hr l hl
+        simp only [vecZ] at h
+        rw [h]
+        split_ifs <;> first | rfl | omega
+  · rintro j p hj ⟨hov, hp⟩
+    simp only [ntt.ntt_at_layer_4_plus_loop0_loop0.body, Bridge.Refine.next_of_not_lt j e (by omega)]
+    simp
+    intro r hr l hl
+    rw [hp r hr l hl, he, show ov.val + sv.val + sv.val = ov.val + 2 * sv.val by ring]
+
+/-- The vectors after a layer of butterflies between vectors `sv` apart, the group `g` of `2 sv`
+vectors with twiddle `zf g`. -/
+def fwdVec (re : Poly) (zf : ℕ → ℤ) (sv r l : ℕ) : ℤ :=
+  if r % (2 * sv) < sv then vecZ re r l + montRed (vecZ re (r + sv) l * zf (r / (2 * sv)))
+  else vecZ re (r - sv) l - montRed (vecZ re r l * zf (r / (2 * sv)))
+
+/-- **A forward layer across vectors** (`layer` from 4 to 7): butterflies between vectors
+`2^(layer-4)` apart, with twiddles `2^(7-layer) + g`. -/
+theorem ntt_at_layer_4_plus_spec (re : Poly) (layer : Usize) (L : ℕ) (hL : layer.val = L)
+    (hL4 : 4 ≤ L) (hL7 : L ≤ 7) (zi : Usize) (hzi : zi.val = 2 ^ (7 - L) - 1) (b : Usize)
+    (hB : ∀ r < 16, ∀ l < 16, -30270 ≤ vecZ re r l ∧ vecZ re r l ≤ 30270) :
+    ntt.ntt_at_layer_4_plus portableOps zi re layer b ⦃ res => res.1.val = 2 ^ (8 - L) - 1 ∧
+      ∀ r < 16, ∀ l < 16, vecZ res.2 r l =
+        fwdVec re (fun g => zetaZ (2 ^ (7 - L) + g)) (2 ^ (L - 4)) r l ⦄ := by
+  unfold ntt.ntt_at_layer_4_plus
+  step as ⟨st, hst0, hst⟩
+  · rcases System.Platform.numBits_eq with h | h <;> omega
+  step as ⟨rounds, hr0, hrounds⟩
+  · rcases System.Platform.numBits_eq with h | h <;> omega
+  have hst' : st.val = 2 ^ L := by
+    have h32 : 2 ^ 32 ≤ Usize.size := by
+      simp only [Usize.size, Usize.numBits]
+      rcases System.Platform.numBits_eq with h | h <;> simp [h]
+    have hlt : 2 ^ L < 2 ^ 32 := Nat.pow_lt_pow_right (by norm_num) (by omega)
+    rw [hst0, hL, Nat.shiftLeft_eq, one_mul, Nat.mod_eq_of_lt (by omega)]
+  have hr' : rounds.val = 2 ^ (7 - L) := by
+    rw [hr0, hL]
+    interval_cases L <;> rfl
+  have h16 : 16 * 2 ^ (L - 4) = 2 ^ L := by interval_cases L <;> rfl
+  have hrs : 2 ^ (7 - L) * (2 * 2 ^ (L - 4)) = 16 := by interval_cases L <;> rfl
+  have h8 : 2 ^ (8 - L) = 2 * 2 ^ (7 - L) := by interval_cases L <;> rfl
+  have hZ1 : 1 ≤ 2 ^ (7 - L) := Nat.one_le_two_pow
+  have hZ64 : 2 ^ (7 - L) ≤ 8 := by interval_cases L <;> norm_num
+  have hsv1 : 1 ≤ 2 ^ (L - 4) := Nat.one_le_two_pow
+  rw [← h16] at hst'
+  rw [h8]
+  clear hst hst0 hrounds hr0 h16 h8
+  generalize 2 ^ (L - 4) = sv at *
+  generalize 2 ^ (7 - L) = Z at *
+  unfold ntt.ntt_at_layer_4_plus_loop0
+  refine range_loop_spec _ rounds
+    (fun k s => s.1.val = Z - 1 + k ∧ ∀ r < 16, ∀ l < 16, vecZ s.2 r l =
+      if r / (2 * sv) < k then fwdVec re (fun g => zetaZ (Z + g)) sv r l else vecZ re r l)
+    _ ?_ ?_ 0#usize (zi, re) (by simp) ⟨by simp [hzi], fun r _ l _ => by simp⟩
+  · rintro k ⟨z, p⟩ hk ⟨hz, hp⟩
+    obtain ⟨k', hk', hn⟩ := Bridge.Refine.next_of_lt _ _ hk
+    simp only [ntt.ntt_at_layer_4_plus_loop0.body, hn]
+    simp only at hz hp
+    have hkZ : k.val < Z := by omega
+    have hksv : k.val * sv ≤ 7 := by
+      have : k.val * (2 * sv) < 16 := by
+        calc k.val * (2 * sv) < Z * (2 * sv) := Nat.mul_lt_mul_of_pos_right hkZ (by omega)
+          _ = 16 := hrs
+      have e : k.val * (2 * sv) = 2 * (k.val * sv) := by ring
+      omega
+    have hkst : k.val * st.val = 16 * (k.val * sv) := by rw [hst']; ring
+    step*
+    have hov : offset_vec.val = 2 * (k.val * sv) := by
+      simp only [offset_vec_post, offset_post, i_post, hkst]; omega
+    have hsvv : step_vec.val = sv := by simp only [step_vec_post, hst']; omega
+    have hgrp : ∀ r, r / (2 * sv) = k.val ↔ 2 * (k.val * sv) ≤ r ∧ r < 2 * (k.val * sv) + 2 * sv := by
+      intro r
+      rw [Nat.div_eq_iff (by omega), show k.val * (2 * sv) = 2 * (k.val * sv) by ring]
+      omega
+    have hfit : 2 * (k.val * sv) + 2 * sv ≤ 16 := by
+      have : (k.val + 1) * (2 * sv) ≤ Z * (2 * sv) := Nat.mul_le_mul_right _ hkZ
+      rw [show (k.val + 1) * (2 * sv) = 2 * (k.val * sv) + 2 * sv by ring] at this
+      omega
+    step with ntt_at_layer_4_plus_inner_spec as ⟨re1, hre1⟩
+    refine ⟨k', (zeta_i1, re1), hk', by simp only; omega, ?_, rfl⟩
+    intro r hr l hl
+    simp only
+    rw [hre1 r hr l hl, hov, hsvv]
+    have hmod : ∀ r, r / (2 * sv) = k.val → r % (2 * sv) = r - 2 * (k.val * sv) := by
+      intro r h
+      have := Nat.mod_add_div r (2 * sv)
+      rw [h, show 2 * sv * k.val = 2 * (k.val * sv) by ring] at this
+      omega
+    have hz1 : zeta_i1.val = Z + k.val := by omega
+    have hpre : ∀ r < 16, r / (2 * sv) = k.val → ∀ l < 16, vecZ p r l = vecZ re r l := by
+      intro r hr h l hl
+      rw [hp r hr l hl]; split_ifs <;> first | rfl | omega
+    split_ifs with h1 h2 h3 h4 h3
+    · have hk := (hgrp r).2 ⟨h1.1, by omega⟩
+      have hk2 := (hgrp (r + sv)).2 ⟨by omega, by omega⟩
+      rw [hpre r hr hk l hl, hpre (r + sv) (by omega) hk2 l hl, fwdVec, hmod r hk, hk, hz1]
+      split_ifs <;> first | rfl | omega
+    · exact absurd ((hgrp r).2 ⟨h1.1, by omega⟩) (by omega)
+    · have hk := (hgrp r).2 ⟨by omega, by omega⟩
+      have hk2 := (hgrp (r - sv)).2 ⟨by omega, by omega⟩
+      rw [hpre r hr hk l hl, hpre (r - sv) (by omega) hk2 l hl, fwdVec, hmod r hk, hk, hz1]
+      split_ifs <;> first | rfl | omega
+    · exact absurd ((hgrp r).2 ⟨by omega, by omega⟩) (by omega)
+    · have hne : r / (2 * sv) ≠ k.val := fun h => by have := (hgrp r).1 h; omega
+      rw [hp r hr l hl]; split_ifs <;> first | rfl | omega
+    · rw [hp r hr l hl]; split_ifs <;> first | rfl | omega
+  · rintro k ⟨z, p⟩ hk ⟨hz, hp⟩
+    simp only [ntt.ntt_at_layer_4_plus_loop0.body, Bridge.Refine.next_of_not_lt k rounds (by omega)]
+    simp at hz hp ⊢
+    refine ⟨by omega, fun r hr l hl => ?_⟩
+    have hrd : r / (2 * sv) < Z := (Nat.div_lt_iff_lt_mul (by omega)).2 (by omega)
+    simpa [hr', hrd] using hp r hr l hl
