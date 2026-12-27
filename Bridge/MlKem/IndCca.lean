@@ -10,11 +10,11 @@ import Mathlib.Data.LawfulXor.Basic
 `(K, r) = G(m ‖ H(ek))` and encrypts `m` with the coins `r`, and `decapsulate` decrypts, re-encrypts
 and returns `K'` if the ciphertexts agree and `J(z ‖ c)` otherwise, choosing in constant time.
 
-* `is_non_zero_spec`, `compare_spec`, `select_ct_spec`, `compare_select_spec`: the constant-time
+* `is_non_zero_spec`, `compare_ct_spec`, `select_ct_spec`, `compare_select_spec`: the constant-time
   comparison and selection;
 * `H_spec`, `G_spec`: SHA3-256 and SHA3-512;
-* `generate_keypair_cca_spec`, `encapsulate_spec`, `decapsulate_spec`: the bytes of the three
-  algorithms;
+* `generate_keypair_cca_spec`, `encapsulate_cca_spec`, `decapsulate_cca_spec`: the bytes of the three
+  algorithms, `ekOf`, `dkOf`, `encapsOf` and `decapsOf`;
 * `validate_public_key_spec`, `validate_private_key_spec`: the key checks of FIPS 203, § 7.
 -/
 

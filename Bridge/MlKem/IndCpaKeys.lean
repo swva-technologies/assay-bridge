@@ -28,6 +28,8 @@ theorem bytes_per_ring_element_spec : constants.BYTES_PER_RING_ELEMENT ⦃ n => 
 /-- A vector of `K ≤ 4` ring elements takes `384 K` bytes. -/
 theorem ranked_bytes_spec (K : Usize) (hK : K.val ≤ 4) :
     constants.ranked_bytes_per_ring_element K ⦃ n => n.val = 384 * K.val ⦄ := by
+  -- `384 K` does not overflow because `K ≤ 4`, which `step*` finds in the context.
+  have _ := hK
   unfold constants.ranked_bytes_per_ring_element constants.BITS_PER_RING_ELEMENT
     constants.COEFFICIENTS_IN_RING_ELEMENT
   step*
