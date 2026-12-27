@@ -665,7 +665,7 @@ theorem setSlice!_zero (l a : List Std.U8) (h : a.length ≤ l.length) : l.setSl
   simp [List.setSlice!, Nat.min_eq_left h]
 
 /-- Writing `b` over the rest of `a ++ r`, of the same length. -/
-theorem setSlice!_append (a r b : List Std.U8) (h : b.length = r.length) : (a ++ r).setSlice! a.length b = a ++ b := by
+theorem setSlice!_append_same (a r b : List Std.U8) (h : b.length = r.length) : (a ++ r).setSlice! a.length b = a ++ b := by
   simp [List.setSlice!, h]
 
 /-- The model's ciphertext bytes `ByteEncode_du (Compress_du u) ‖ ByteEncode_dv (Compress_dv v)` of
@@ -722,7 +722,7 @@ theorem encrypt_unpacked_spec {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ K.va
     he2.1 he2.2 s2 (by rw [hs2l, hCT, hC2]; simp) as ⟨c2, hc2l, hc2⟩
   rw [bind_zeroize_ok (array_zeroize_ok _ poly_zeroize_ok _), bind_zeroize_ok (poly_zeroize_ok _), WP.spec_ok]
   have hc1l' : c1.val.length = C1_LEN.val := hc1l
-  rw [hback2, hb1, ← hc1l', setSlice!_append _ _ _ (by
+  rw [hback2, hb1, ← hc1l', setSlice!_append_same _ _ _ (by
     rw [show c2.val.length = c2.length from rfl, hc2l, List.length_drop, hrep, hc1l']; omega)]
   unfold cipherOf
   rw [← hc1, ← hc2]
