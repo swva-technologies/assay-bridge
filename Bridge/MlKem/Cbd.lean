@@ -2,6 +2,7 @@ module
 
 public import Bridge.MlKem.Encode
 public import Bridge.MlKem.CbdModel
+public import Bridge.Refine.Byte
 
 /-!
 # The centred binomial samplers of `libcrux-ml-kem`
@@ -531,7 +532,6 @@ theorem cbd3_inner_spec (c : Usize) (hc : c.val < 64) (coin : Std.U32) (sampled 
       rw [offset_post, IScalar.hcast_val_eq, this, Int.emod_eq_of_lt (by omega) (by omega)]
       simp
     step*
-    all_goals try (rw [outcome_1_post, outcome_2_post, e1, e2]; simp [I16.max_eq, I16.min_eq]; omega)
     have hi8 : i8.val = 4 * c.val + q := by rw [i8_post, i7_post, hoff]
     refine ⟨it', a, by rw [hs', h1, h3]; simp; omega, by rw [he', h2], by rw [hk', h3], ?_, ?_, rfl⟩
     · intro q' hq'
@@ -673,5 +673,38 @@ theorem sample_from_binomial_distribution_3_spec (b : Slice Std.U8) (hb : b.leng
   intro i hi
   rw [hre i hi, ← hr i hi, Array.getElem!_Nat_eq]
   simp
+
+theorem rbit_eq_streamBit (l : List Std.U8) (k : ℕ) (hk : k / 8 < l.length) :
+    rbit l k = (streamBit (Bridge.Refine.toByteArray l) k : ℤ) := by
+  have e : (Bridge.Refine.toByteArray l)[k / 8]! = Bridge.Refine.toUInt8 l[k / 8]! := by
+    rw [getElem!_pos (Bridge.Refine.toByteArray l) (k / 8) (by simpa using hk), getElem!_pos l (k / 8) hk]
+    simp [Bridge.Refine.toByteArray, ByteArray.getElem_eq_getElem_data]
+  have t : (Bridge.Refine.toUInt8 l[k / 8]!).toNat.testBit (k % 8) = (l[k / 8]!).bv.getLsbD (k % 8) :=
+    (BitVec.testBit_toNat _).symm.trans rfl
+  simp only [rbit, streamBit, e, t]
+  split <;> rfl
+
+/-- **The η = 2 sampler computes FIPS 203's `SamplePolyCBD_2`**, coefficient by coefficient. -/
+theorem sample_from_binomial_distribution_2_eq (b : Slice Std.U8) (hb : b.length = 128) :
+    sampling.sample_from_binomial_distribution_2 portableOps b ⦃ re => ∀ i (hi : i < 256),
+      coeffQ re i = (MLKEM.Concrete.samplePolyCBD 2 (Bridge.Refine.toByteArray b.val)).get ⟨i, hi⟩ ⦄ := by
+  apply WP.spec_mono (sample_from_binomial_distribution_2_spec b hb)
+  intro re h i hi
+  have hl : b.val.length = 128 := hb
+  rw [coeffQ, h i hi, samplePolyCBD_two_get, rbit_eq_streamBit _ _ (by omega),
+    rbit_eq_streamBit _ _ (by omega), rbit_eq_streamBit _ _ (by omega), rbit_eq_streamBit _ _ (by omega)]
+  push_cast; ring
+
+/-- **The η = 3 sampler computes FIPS 203's `SamplePolyCBD_3`**, coefficient by coefficient. -/
+theorem sample_from_binomial_distribution_3_eq (b : Slice Std.U8) (hb : b.length = 192) :
+    sampling.sample_from_binomial_distribution_3 portableOps b ⦃ re => ∀ i (hi : i < 256),
+      coeffQ re i = (MLKEM.Concrete.samplePolyCBD 3 (Bridge.Refine.toByteArray b.val)).get ⟨i, hi⟩ ⦄ := by
+  apply WP.spec_mono (sample_from_binomial_distribution_3_spec b hb)
+  intro re h i hi
+  have hl : b.val.length = 192 := hb
+  rw [coeffQ, h i hi, samplePolyCBD_three_get, rbit_eq_streamBit _ _ (by omega),
+    rbit_eq_streamBit _ _ (by omega), rbit_eq_streamBit _ _ (by omega), rbit_eq_streamBit _ _ (by omega),
+    rbit_eq_streamBit _ _ (by omega), rbit_eq_streamBit _ _ (by omega)]
+  push_cast; ring
 
 end Bridge.MlKem
