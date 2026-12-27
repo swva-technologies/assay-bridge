@@ -1601,4 +1601,17 @@ theorem deserialize_4_spec (b : Slice Std.U8) (hb : 8 ≤ b.length) :
     · rfl
 
 
+set_option maxHeartbeats 2000000 in
+theorem deserialize_1_spec (b : Slice Std.U8) (hb : 2 ≤ b.length) :
+    vector.portable.serialize.deserialize_1 b ⦃ r => ∀ l < 16, ∀ k < 16, (r.elements[l]!).bv.getLsbD k =
+      if k < 1 then (b.val[(1 * l + k) / 8]!).bv.getLsbD ((1 * l + k) % 8) else false ⦄ := by
+  unfold vector.portable.serialize.deserialize_1
+  step*
+  have hl : 2 ≤ b.val.length := hb
+  have g0 : b.val[0]? = some b.val[0] := List.getElem?_eq_getElem (by omega)
+  have g1 : b.val[1]? = some b.val[1] := List.getElem?_eq_getElem (by omega)
+  intro l hl k hk
+  interval_cases l <;> interval_cases k <;>
+    simp [Array.make, BitVec.getElem_and, BitVec.getElem_ushiftRight, BitVec.getElem_setWidth, *]
+
 end Bridge.MlKem
