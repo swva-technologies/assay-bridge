@@ -415,6 +415,14 @@ theorem getElem!_xofBytes (seed : List Std.U8) (limit i : ℕ) (hi : i < 3 * lim
     (xofBytes seed limit)[i]! = xofOut (shake128State seed) 168 i := by
   simp [xofBytes, hi]
 
+/-- Every number that rejection sampling accepts is below `q`. -/
+theorem accN_lt (b : List Std.U8) (t n : ℕ) (hn : n < (accN b t).length) : (accN b t)[n]! < 3329 := by
+  rw [getElem!_pos (accN b t) n hn]
+  have hm := List.getElem_mem hn
+  simp only [accN, candN, List.mem_flatMap, List.mem_filter, decide_eq_true_eq] at hm
+  obtain ⟨_, _, _, h⟩ := hm
+  exact h
+
 /-- **`sample_from_xof` is `SampleNTT`** for every seed whose matrix entry `limit` iterations
 suffice for. -/
 theorem sample_from_xof_eq {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ K.val = 4)
@@ -422,7 +430,8 @@ theorem sample_from_xof_eq {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ K.val =
     (hlim : ∀ k < K.val, (Bridge.MlKem.sampleNTTWithin limit (toByteArray (seeds[k]!).val)).isSome) :
     sampling.sample_from_xof portableOps (hash_functions.portable.PortableHash.Insts.Libcrux_ml_kemHash_functionsHash K)
       seeds ⦃ r => ∀ k (hk : k < K.val), ∀ n (hn : n < 256),
-        coeffQ (r[k]!) n = ((Bridge.MlKem.sampleNTTWithin limit (toByteArray (seeds[k]!).val)).get (hlim k hk)).coeffs.get ⟨n, hn⟩ ⦄ := by
+        coeffQ (r[k]!) n = ((Bridge.MlKem.sampleNTTWithin limit (toByteArray (seeds[k]!).val)).get (hlim k hk)).coeffs.get ⟨n, hn⟩ ∧
+        0 ≤ coeffZ (r[k]!) n ∧ coeffZ (r[k]!) n < 3329 ⦄ := by
   have hstr : ∀ k < K.val, ∀ i < 3 * limit, (xofBytes (seeds[k]!).val limit)[i]! =
       xofOut (shake128State (seeds[k]!).val) 168 i := fun k _ i hi => getElem!_xofBytes _ _ _ (by omega)
   have hlen : ∀ k < K.val, 256 ≤ (accN (xofBytes (seeds[k]!).val limit) limit).length := by
@@ -437,6 +446,8 @@ theorem sample_from_xof_eq {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ K.val =
     (fun k _ i hi => getElem!_xofBytes _ _ _ hi) hlen)
   intro r hr k hk n hn
   obtain ⟨p, hp, hpc⟩ := sampleNTTWithin_eq _ _ limit (hstr k hk) (hlen k hk)
-  simp only [hp, Option.get_some, hpc n hn, coeffQ, hr k hk n hn, Int.cast_natCast]
+  refine ⟨by simp only [hp, Option.get_some, hpc n hn, coeffQ, hr k hk n hn, Int.cast_natCast], ?_⟩
+  rw [hr k hk n hn]
+  exact ⟨by omega, by exact_mod_cast accN_lt _ _ _ (by have := hlen k hk; omega)⟩
 
 end Bridge.MlKem

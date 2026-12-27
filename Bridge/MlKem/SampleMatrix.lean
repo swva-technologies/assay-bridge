@@ -208,10 +208,10 @@ theorem write_loop_spec {K : Usize} (transpose : Bool) (i : Usize) (hi : i.val <
 /-- The row of the sampling that writes entry `(a, b)`. -/
 def rowIndex (transpose : Bool) (a b : ℕ) : ℕ := if transpose then b else a
 
-/-- Entry `re` is `SampleNTT` of `input` within `limit` iterations. -/
+/-- Entry `re` is `SampleNTT` of `input` within `limit` iterations, with its numbers in `[0, q)`. -/
 def SampledAs (limit : ℕ) (input : ByteArray) (re : Poly) : Prop :=
   ∃ p, Bridge.MlKem.sampleNTTWithin limit input = some p ∧
-    ∀ n (hn : n < 256), coeffQ re n = p.coeffs.get ⟨n, hn⟩
+    ∀ n (hn : n < 256), coeffQ re n = p.coeffs.get ⟨n, hn⟩ ∧ 0 ≤ coeffZ re n ∧ coeffZ re n < 3329
 
 /-- `sample_matrix_A`: entry `(r, c)` is `SampleNTT` of the seed of row `rowIndex` and lane `sampleIndex`. -/
 theorem sample_matrix_A_spec {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ K.val = 4)
@@ -247,8 +247,8 @@ theorem sample_matrix_A_spec {K : Usize} (hK : K.val = 2 ∨ K.val = 3 ∨ K.val
       rw [ite_eq_left hhit]
       have hsk : sampleIndex transpose r c < K.val := by simp only [sampleIndex]; split <;> omega
       obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 (hlim _ hi _ hsk)
-      refine ⟨p, by rw [hh, hp], fun n hn => ?_⟩
-      rw [hsam _ hsk n hn]
+      refine ⟨p, by rw [hh, hp], fun n hn => ⟨?_, (hsam _ hsk n hn).2⟩⟩
+      rw [(hsam _ hsk n hn).1]
       congr 2
       simp only [hs1 _ hsk, hp, Option.get_some]
     · have hhit : hits transpose i.val r c = false := by
