@@ -682,3 +682,15 @@ theorem compute_message_spec (K : Usize) (hK : K.val ≤ 4) (v : Poly) (s u : Po
   apply WP.spec_mono (subtract_reduce_spec v w hv)
   intro q hq
   exact montSub_of hs1 hwb hwc hv hq
+
+/-! ## The sums of products, modulo `q` -/
+
+/-- **A sum of products modulo `q`** is `2^-16` times the sum of the model's products. -/
+theorem rowSumQ_eq {row s : ℕ → Poly} {K : ℕ} (hrow : ∀ j < K, VBound (row j) 4096)
+    (hs : ∀ j < K, VBound (s j) 4096) (m : ℕ) (hm : m < 256) :
+    rowSumQ row s K m = 169 * ∑ j ∈ Finset.range K, mulZ (coeffQ (row j)) (coeffQ (s j)) m := by
+  unfold rowSumQ rowSum
+  rw [Int.cast_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl (fun j hj => ?_)
+  have hj' := Finset.mem_range.1 hj
+  exact mulLane_coeffQ _ _ (hrow j hj') (hs j hj') m hm

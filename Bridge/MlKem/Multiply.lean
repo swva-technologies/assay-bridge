@@ -133,6 +133,31 @@ theorem mulLane_zmod (a b : ℕ → ℤ) (r l : ℕ) (hr : r < 16) (hl : l < 16)
         ((a (l - 1) * b l + a l * b (l - 1) : ℤ) : Coeff) * 169 := montRed_zmod _ (by omega) (by omega)
     rw [e1]; push_cast; ring
 
+/-- **One lane of a product modulo `q`** is `2^-16` times the model's coefficient. -/
+theorem mulLane_coeffQ (f g : Poly) (hf : VBound f 4096) (hg : VBound g 4096) (n : ℕ) (hn : n < 256) :
+    ((mulLane (vecZ f (n / 16)) (vecZ g (n / 16)) (mulZetaOf (n / 16)) (n % 16) : ℤ) : Coeff) =
+      169 * mulZ (coeffQ f) (coeffQ g) n := by
+  have hr : n / 16 < 16 := by omega
+  have hl : n % 16 < 16 := Nat.mod_lt _ (by norm_num)
+  rw [mulLane_zmod _ _ _ _ hr hl (hf _ hr) (hg _ hr)]
+  unfold mulZ
+  simp only [coeffQ_eq]
+  have e0 : n / 2 * 2 / 16 = n / 16 := by omega
+  have e1 : (n / 2 * 2 + 1) / 16 = n / 16 := by omega
+  have e4 : n / 4 = 4 * (n / 16) + n % 16 / 4 := by omega
+  have e5 : n / 2 % 2 = n % 16 / 2 % 2 := by omega
+  rw [e0, e1, e4, e5]
+  split_ifs with h1 h2 h3 h3 h2 <;> try (exfalso; omega)
+  · have e2 : n / 2 * 2 % 16 = n % 16 := by omega
+    have e3 : (n / 2 * 2 + 1) % 16 = n % 16 + 1 := by omega
+    rw [e2, e3]; ring_nf
+  · have e2 : n / 2 * 2 % 16 = n % 16 := by omega
+    have e3 : (n / 2 * 2 + 1) % 16 = n % 16 + 1 := by omega
+    rw [e2, e3]; ring_nf
+  · have e2 : n / 2 * 2 % 16 = n % 16 - 1 := by omega
+    have e3 : (n / 2 * 2 + 1) % 16 = n % 16 := by omega
+    rw [e2, e3]
+
 /-- **The product in the NTT domain modulo `q`**: `2^-16` times the model's product, with every
 coefficient in `[-3328, 3328]`. -/
 theorem mulLane_coeff (f g res : Poly) (hf : VBound f 4096) (hg : VBound g 4096)
@@ -174,24 +199,8 @@ theorem mulLane_coeff (f g res : Poly) (hf : VBound f 4096) (hg : VBound g 4096)
       omega
   · have hr : n / 16 < 16 := by omega
     have hl : n % 16 < 16 := Nat.mod_lt _ (by norm_num)
-    rw [coeffQ_eq, hres _ hr _ hl, mulLane_zmod _ _ _ _ hr hl (hf _ hr) (hg _ hr)]
-    unfold mulZ
-    simp only [coeffQ_eq]
-    have e0 : n / 2 * 2 / 16 = n / 16 := by omega
-    have e1 : (n / 2 * 2 + 1) / 16 = n / 16 := by omega
-    have e4 : n / 4 = 4 * (n / 16) + n % 16 / 4 := by omega
-    have e5 : n / 2 % 2 = n % 16 / 2 % 2 := by omega
-    rw [e0, e1, e4, e5]
-    split_ifs with h1 h2 h3 h3 h2 <;> try (exfalso; omega)
-    · have e2 : n / 2 * 2 % 16 = n % 16 := by omega
-      have e3 : (n / 2 * 2 + 1) % 16 = n % 16 + 1 := by omega
-      rw [e2, e3]; ring_nf
-    · have e2 : n / 2 * 2 % 16 = n % 16 := by omega
-      have e3 : (n / 2 * 2 + 1) % 16 = n % 16 + 1 := by omega
-      rw [e2, e3]; ring_nf
-    · have e2 : n / 2 * 2 % 16 = n % 16 - 1 := by omega
-      have e3 : (n / 2 * 2 + 1) % 16 = n % 16 := by omega
-      rw [e2, e3]
+    rw [coeffQ_eq, hres _ hr _ hl]
+    exact mulLane_coeffQ f g hf hg n hn
 
 /-- **The product in the NTT domain**: `2^-16` times the model's product modulo `q`. -/
 theorem ntt_multiply_full (f g : Poly) (hf : VBound f 4096) (hg : VBound g 4096) :
