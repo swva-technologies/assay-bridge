@@ -42,6 +42,7 @@ public import Bridge.SlhDsa.Fips205
 public import Bridge.SlhDsa.Fips205Security
 public import Bridge.SlhDsa.Fips205Sha2
 public import Bridge.SlhDsa.Fips205Sha2Security
+public import Bridge.MlKem.Model
 public import Bridge.SlhDsa.Fips205Sha2Sign
 public import Bridge.SlhDsa.Fips205Sign
 public import Bridge.SlhDsa.Fors

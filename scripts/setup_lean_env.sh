@@ -675,11 +675,12 @@ manual_curl_install() {
     done
   fi
 
-  # Download elan in the background and run its installer, which adds `elan` and the proxies
-  # that select the toolchain each project's lean-toolchain names. It installs no toolchain.
-  local elan_bg_pid=""
+  # Download elan and run its installer, which adds `elan` and the proxies that select the
+  # toolchain each project's lean-toolchain names. It installs no toolchain. It must finish
+  # before the toolchain is extracted below: the installer deletes directories under
+  # toolchains/ named in an obsolete format, and the archive's own directory looks like one.
   if [ ! -x "${elan_bin_dir}/elan" ]; then
-    (
+    if (
       local arch_name expected_sha
       case "$(uname -m)" in
         x86_64|amd64)
@@ -708,11 +709,14 @@ manual_curl_install() {
       "${elan_tmp}/elan-init" -y --no-modify-path \
         --default-toolchain none >/dev/null
       [ -x "${elan_bin_dir}/elan" ]
-    ) &
-    elan_bg_pid=$!
+    ); then
+      log_elapsed "elan installed (SHA-256 verified)"
+    else
+      log_elapsed "warning: elan installation failed; toolchain symlinks will be used instead"
+    fi
   fi
 
-  # Install Lean toolchain (foreground — critical path)
+  # Install Lean toolchain
   if [ ! -d "${toolchain_dir}/bin" ]; then
     log_elapsed "downloading Lean toolchain ${TOOLCHAIN}"
 
@@ -752,15 +756,6 @@ manual_curl_install() {
     log_elapsed "Lean toolchain installed to ${toolchain_dir}"
   else
     log_elapsed "Lean toolchain already present at ${toolchain_dir}"
-  fi
-
-  # Wait for elan background download
-  if [ -n "${elan_bg_pid}" ]; then
-    if wait "${elan_bg_pid}" 2>/dev/null; then
-      log_elapsed "elan installed (SHA-256 verified)"
-    else
-      log_elapsed "warning: elan installation failed; toolchain symlinks will be used instead"
-    fi
   fi
 
   # Without elan's proxies, link lean/lake/leanc straight to this toolchain
@@ -875,7 +870,7 @@ if [ "${TOOLCHAIN_FRESHLY_INSTALLED}" -eq 1 ]; then
 fi
 
 log_elapsed "Lean environment is ready"
-log_elapsed "lake version: $(lake --version)"
+log_elapsed "lake version: $(cd "${ROOT_DIR}" && lake --version)"
 
 configure_lake_cache || true
 

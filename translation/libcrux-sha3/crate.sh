@@ -19,9 +19,11 @@ START_FROM=(
   "crate::portable::shake128"
   "crate::portable::shake256"
   "crate::portable::incremental"
+  "{impl core::clone::Clone for crate::portable::KeccakState}"
 )
 
-# Of the incremental API, only SHAKE256's Xof impl: its other items are not needed.
+# Of the incremental API, only SHAKE256's Xof impl, for fips205, and the SHAKE128 functions that
+# libcrux-ml-kem calls: its other items are not needed.
 incremental="crate::portable::incremental"
 EXCLUDE=(
   "$incremental::cshake"
@@ -35,8 +37,7 @@ EXCLUDE=(
   "{impl $incremental::private::Sealed for $incremental::Shake128Xof}"
   "{impl $incremental::Xof<_> for $incremental::Shake128Xof}"
 )
-for incremental_function in shake128_init shake128_absorb_final shake128_squeeze_first_three_blocks \
-  shake128_squeeze_first_five_blocks shake128_squeeze_next_block shake256_init \
+for incremental_function in shake128_squeeze_first_five_blocks shake256_init \
   shake256_absorb_final shake256_squeeze_first_block shake256_squeeze_next_block; do
   EXCLUDE+=("$incremental::$incremental_function")
 done
