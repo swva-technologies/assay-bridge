@@ -607,3 +607,72 @@ theorem ntt_at_layer_7_spec (re : Poly)
     norm_num at hst
     rw [hp r hr l hl, hst]
     split_ifs <;> first | rfl | omega
+
+/-! ## Maps over the vectors of a polynomial -/
+
+/-- **Loop rule for a map over the 16 vectors.** If iteration `i` replaces vector `i`, still the
+original one, by a vector related to it by `P i`, the loop relates each vector of the result to the
+original one. -/
+theorem vecs_spec (body : core.ops.range.Range Usize × Poly →
+      Result (ControlFlow (core.ops.range.Range Usize × Poly) Poly))
+    (P : ℕ → PV → PV → Prop) (re0 : Poly)
+    (hdone : ∀ (i : Usize) (p : Poly), ¬ i.val < 16 → body (⟨i, 16#usize⟩, p) = ok (done p))
+    (hstep : ∀ (i : Usize) (p : Poly), i.val < 16 → p.coefficients[i.val]! = re0.coefficients[i.val]! →
+      body (⟨i, 16#usize⟩, p) ⦃ r =>
+      ∃ (i' : Usize) (y : PV), i'.val = i.val + 1 ∧ P i.val (p.coefficients[i.val]!) y ∧
+        r = cont (⟨i', 16#usize⟩, ⟨p.coefficients.set i y⟩) ⦄) :
+    loop body (⟨0#usize, 16#usize⟩, re0) ⦃ w =>
+      ∀ j < 16, P j (re0.coefficients[j]!) (w.coefficients[j]!) ⦄ := by
+  apply loop.spec_decr_nat (fun x => 16 - x.1.start.val)
+    (fun x => x.1.«end» = 16#usize ∧ x.1.start.val ≤ 16 ∧
+      (∀ j < x.1.start.val, P j (re0.coefficients[j]!) (x.2.coefficients[j]!)) ∧
+      (∀ j, x.1.start.val ≤ j → x.2.coefficients[j]! = re0.coefficients[j]!))
+  · rintro ⟨⟨i, e⟩, v⟩ ⟨rfl, hi, hP, hsame⟩
+    dsimp only at hi hP hsame ⊢
+    by_cases h : i.val < 16
+    · apply WP.spec_mono (hstep i v h (hsame _ le_rfl))
+      rintro r ⟨i', y, hi', hy, rfl⟩
+      dsimp only
+      refine ⟨⟨rfl, by omega, ?_, ?_⟩, by omega⟩
+      · intro j hj
+        by_cases hji : j = i.val
+        · subst hji
+          rw [hsame _ le_rfl] at hy
+          simpa [Array.getElem!_Nat_set_eq, h] using hy
+        · rw [Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hji)]
+          exact hP j (by omega)
+      · intro j hj
+        rw [Array.getElem!_Nat_set_ne _ _ _ _ (by omega)]
+        exact hsame j (by omega)
+    · rw [hdone i v h, WP.spec_ok]
+      intro j hj; exact hP j (by omega)
+  · exact ⟨rfl, by simp, by simp, by simp⟩
+
+/-- Barrett reduction of every coefficient. -/
+theorem poly_barrett_reduce_spec (re : Poly)
+    (hB : ∀ r < 16, ∀ l < 16, -31625 ≤ vecZ re r l ∧ vecZ re r l ≤ 31625) :
+    polynomial.poly_barrett_reduce portableOps re ⦃ re' => ∀ r < 16, ∀ l < 16,
+      vecZ re' r l = barRed (vecZ re r l) ⦄ := by
+  unfold polynomial.poly_barrett_reduce polynomial.poly_barrett_reduce_loop
+  simp only [polynomial.VECTORS_IN_RING_ELEMENT]
+  refine WP.spec_mono (vecs_spec _ (fun r v w => ∀ l < 16, laneZ w l = barRed (laneZ v l)) re ?_ ?_)
+    (fun _ h r hr l hl => h r hr l hl)
+  · intro i p hi
+    simp [polynomial.poly_barrett_reduce_loop.body, Bridge.Refine.next_of_not_lt i 16#usize (by simpa using hi)]
+  · intro i p hi hp
+    obtain ⟨i', hi', hn⟩ := Bridge.Refine.next_of_lt _ 16#usize (by simpa using hi)
+    simp only [polynomial.poly_barrett_reduce_loop.body, hn,
+      vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.barrett_reduce]
+    step as ⟨t, ht⟩
+    have htp : t = p.coefficients[i.val]! := by rw [ht, getElem!_eq_list _ _ (by simpa using hi)]
+    step with barrett_reduce_vec_spec as ⟨t1, ht1⟩
+    · intro j hj
+      have := hB i.val hi j hj
+      rw [htp, hp]; exact this
+    step as ⟨a, ha⟩
+    refine ⟨i', t1, hi', fun l hl => ?_, by rw [ha]⟩
+    obtain ⟨Q, hQ, h1, h2⟩ := ht1 l hl
+    have := hB i.val hi l hl
+    rw [htp, hp] at hQ
+    simp only [laneZ, hp]
+    exact eq_barRed this.1 this.2 hQ h1 h2

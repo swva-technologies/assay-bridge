@@ -258,6 +258,15 @@ theorem barrett_reduce_eq (v : Std.I16) (h1 : -31625 ≤ v.val) (h2 : v.val ≤ 
   have : Q = Q' := by omega
   subst this; exact hQ
 
+/-- A value `v - Q · q` in `[-1664, 1664]` is `barRed v`. -/
+theorem eq_barRed {v y Q : ℤ} (h1 : -31625 ≤ v) (h2 : v ≤ 31625) (hy : y = v - Q * 3329)
+    (hy1 : -1664 ≤ y) (hy2 : y ≤ 1664) : y = barRed v := by
+  obtain ⟨-, -, a3, a4⟩ := barrett_arith v h1 h2
+  unfold barRed at *
+  generalize (v * 20159 + 33554432) / 67108864 = Q' at *
+  have : Q = Q' := by omega
+  subst this; exact hy
+
 /-- The bound of `barRed`. -/
 theorem barRed_bound {v : ℤ} (h1 : -31625 ≤ v) (h2 : v ≤ 31625) :
     -1664 ≤ barRed v ∧ barRed v ≤ 1664 := by
