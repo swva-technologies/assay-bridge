@@ -298,3 +298,199 @@ theorem compute_As_plus_e_spec (K : Usize) (hK : K.val ≤ 4) (t0 : PolyArr K)
   step with compute_As_plus_e_outer_spec as ⟨t1, p1, ht1⟩
   rw [bind_poly_zeroize]
   exact (WP.spec_ok _).2 ht1
+
+/-! ## `compute_vector_u` -/
+
+theorem compute_vector_u_inner_spec (K : Usize) (hK : K.val ≤ 4) (row : PolyArr K) (s : PolyArr K)
+    (i : Usize) (hi : i.val < K.val) (t0 : PolyArr K) (prod0 : Poly)
+    (hrow : ∀ j < K.val, VBound (row[j]!) 4096) (hs : ∀ j < K.val, VBound (s[j]!) 4096)
+    (hz : ∀ r < 16, ∀ l < 16, vecZ (t0[i.val]!) r l = 0) :
+    matrix.compute_vector_u_loop0_loop0 portableOps (enumAt row.to_slice 0#usize) s t0 prod0 i
+      ⦃ res => (∀ r < 16, ∀ l < 16, vecZ (res.1[i.val]!) r l =
+          rowSum (fun j => row[j]!) (fun j => s[j]!) K.val r l) ∧
+        ∀ i' ≠ i.val, res.1[i']! = t0[i']! ⦄ := by
+  unfold matrix.compute_vector_u_loop0_loop0
+  have hlen : row.to_slice.length = K.val := by simp
+  refine enum_loop_spec _ row.to_slice
+    (fun j st => (∀ r < 16, ∀ l < 16, vecZ (st.1[i.val]!) r l =
+        rowSum (fun j => row[j]!) (fun j => s[j]!) j r l) ∧ ∀ i' ≠ i.val, st.1[i']! = t0[i']!)
+    _ ?_ ?_ (t0, prod0) ⟨fun r hr l hl => by rw [hz r hr l hl]; simp [rowSum], fun _ _ => rfl⟩
+  · rintro j ⟨t, p⟩ hj ⟨hp, ho⟩
+    rw [hlen] at hj
+    simp only [matrix.compute_vector_u_loop0_loop0.body]
+    step with enum_next_lt as ⟨o, it, j', hj', ho', hit⟩
+    subst ho' hit
+    simp only [Array.val_to_slice] at hp ho ⊢
+    have hrj : (row.val)[j.val]! = row[j.val]! := (Array.getElem!_Nat_eq _ _).symm
+    step as ⟨pre, hpre⟩
+    have hpre' : pre = s[j.val]! := by rw [hpre, getElem!_eq_list _ _ (by simpa using hj)]
+    step with ntt_multiply_prodZ as ⟨prod, hprod⟩
+    rw [hrj, hpre'] at hprod
+    step as ⟨pre1, back, hpre1, hback⟩
+    have hpre1' : pre1 = t[i.val]! := by rw [hpre1, getElem!_eq_list _ _ (by simpa using hi)]
+    step with add_to_ring_element_spec as ⟨sum, hsum⟩
+    · intro r hr l hl
+      rw [hpre1', hp r hr l hl, hprod r hr l hl]
+      have h1 := rowSum_bound (row := fun j => row[j]!) (s := fun j => s[j]!) (j := j.val)
+        (fun j' h => hrow j' (by omega)) (fun j' h => hs j' (by omega)) hr hl
+      have h2 := prodZ_bound (hrow j.val hj) (hs j.val hj) hr hl
+      constructor <;> nlinarith
+    refine ⟨j', (back sum, prod), hj', ?_, ?_, rfl⟩
+    · intro r hr l hl
+      simp only
+      rw [hback, Array.getElem!_Nat_set_eq _ i i.val sum ⟨rfl, by simp; omega⟩, hsum r hr l hl,
+        hpre1', hp r hr l hl, hprod r hr l hl]
+      simp only [rowSum, Finset.sum_range_succ]
+    · intro i' hi'
+      simp only
+      rw [hback, Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hi')]
+      exact ho i' hi'
+  · rintro j ⟨t, p⟩ hj ⟨hp, ho⟩
+    simp only [matrix.compute_vector_u_loop0_loop0.body, enum_next_ge row.to_slice j (by omega)]
+    rw [hlen] at hp
+    simp only [bind_ok]
+    exact (WP.spec_ok (done (t, p))).2 ⟨_, rfl, hp, ho⟩
+
+
+theorem invZ_congr {a b : ℕ → Coeff} (h : ∀ m < 256, a m = b m) : ∀ n < 256, invZ a n = invZ b n := by
+  intro n hn
+  unfold invZ
+  refine invLayer_congr 0 (by norm_num) (fun m5 h5 => ?_) hn
+  refine invLayer_congr 1 (by norm_num) (fun m4 h4 => ?_) h5
+  refine invLayer_congr 2 (by norm_num) (fun m3 h3 => ?_) h4
+  refine invLayer_congr 3 (by norm_num) (fun m2 h2 => ?_) h3
+  refine invLayer_congr 4 (by norm_num) (fun m1 h1 => ?_) h2
+  refine invLayer_congr 5 (by norm_num) (fun m0 h0 => ?_) h1
+  exact invLayer_congr 6 (by norm_num) h h0
+
+/-- The sum of row `i` of products, as coefficients modulo `q`. -/
+def rowSumQ (row s : ℕ → Poly) (K m : ℕ) : Coeff := (rowSum row s K (m / 16) (m % 16) : Coeff)
+
+/-- Row `i` of `u` in `compute_vector_u`, modulo `q`, and its bound. -/
+def VecUSpec (K : ℕ) (row r : ℕ → Poly) (e1 res : Poly) : Prop :=
+  VBound res 1664 ∧ ∀ n < 256, coeffQ res n = 512 * invZ (rowSumQ row r K) n + coeffQ e1 n
+
+theorem vecUSpec_of {K : ℕ} {row sv : ℕ → Poly} {e1 pre w q : Poly}
+    (hpre : ∀ r < 16, ∀ l < 16, vecZ pre r l = rowSum row sv K r l) (hwb : VBound w 1664)
+    (hwc : ∀ n < 256, coeffQ w n = invZ (coeffQ pre) n) (he : VBound e1 29128)
+    (hq : ∀ r < 16, ∀ l < 16, vecZ q r l = barRed (montRed (vecZ w r l * 1441) + vecZ e1 r l)) :
+    VecUSpec K row sv e1 q := by
+  have hin : ∀ r < 16, ∀ l < 16, -31625 ≤ montRed (vecZ w r l * 1441) + vecZ e1 r l ∧
+      montRed (vecZ w r l * 1441) + vecZ e1 r l ≤ 31625 := by
+    intro r hr l hl
+    have h1 := hwb r hr l hl
+    have h2 := he r hr l hl
+    have h3 := montRed_bound (v := vecZ w r l * 1441) (V := 1664 * 1441) (by omega) (by omega)
+      (by norm_num)
+    norm_num at h3
+    omega
+  refine ⟨fun r hr l hl => ?_, fun n hn => ?_⟩
+  · rw [hq r hr l hl]; exact barRed_bound (hin r hr l hl).1 (hin r hr l hl).2
+  have hr : n / 16 < 16 := by omega
+  have hl : n % 16 < 16 := by omega
+  have hw := hwb _ hr _ hl
+  have hb : ((barRed (montRed (vecZ w (n / 16) (n % 16) * 1441) + vecZ e1 (n / 16) (n % 16)) : ℤ)
+      : Coeff) = ((montRed (vecZ w (n / 16) (n % 16) * 1441) + vecZ e1 (n / 16) (n % 16) : ℤ) : Coeff) :=
+    barRed_zmod _
+  have hm : ((montRed (vecZ w (n / 16) (n % 16) * 1441) : ℤ) : Coeff) =
+      ((vecZ w (n / 16) (n % 16) * 1441 : ℤ) : Coeff) * 169 := montRed_zmod _ (by omega) (by omega)
+  have hpq : ∀ m < 256, coeffQ pre m = rowSumQ row sv K m := by
+    intro m hm'
+    rw [coeffQ_eq, hpre _ (by omega) _ (by omega)]
+    rfl
+  have hwn : ((vecZ w (n / 16) (n % 16) : ℤ) : Coeff) = invZ (rowSumQ row sv K) n := by
+    rw [← coeffQ_eq, hwc n hn]; exact invZ_congr hpq n hn
+  rw [coeffQ_eq, hq _ hr _ hl, hb, Int.cast_add, hm, Int.cast_mul, hwn, coeffQ_eq]
+  rw [mul_assoc, show ((1441 : ℤ) : Coeff) * 169 = 512 by decide, mul_comm]
+
+/-- One pass of the outer loop of `compute_vector_u`: row `i` of `u` is computed. -/
+theorem compute_vector_u_step (K : Usize) (hK : K.val ≤ 4) (A : Std.Array (PolyArr K) K)
+    (rv e1 : PolyArr K)
+    (hA : ∀ i < K.val, ∀ j < K.val, VBound ((A[i]!)[j]!) 4096) (hr : ∀ j < K.val, VBound (rv[j]!) 4096)
+    (he : ∀ i < K.val, VBound (e1[i]!) 29128) (i : Usize) (t : PolyArr K) (p : Poly)
+    (hi : i.val < K.val)
+    (hp : ∀ i' < i.val, VecUSpec K.val (fun j => (A[i']!)[j]!) (fun j => rv[j]!) (e1[i']!) (t[i']!))
+    (hzz : ∀ i' < K.val, i.val ≤ i' → ∀ r < 16, ∀ l < 16, vecZ (t[i']!) r l = 0) :
+    matrix.compute_vector_u_loop0.body portableOps rv e1 (enumAt A.to_slice i) t p ⦃ res =>
+      ∃ (j' : Usize) (st' : PolyArr K × Poly), j'.val = i.val + 1 ∧
+        (∀ i' < i.val + 1, VecUSpec K.val (fun j => (A[i']!)[j]!) (fun j => rv[j]!) (e1[i']!) (st'.1[i']!)) ∧
+        (∀ i' < K.val, i.val + 1 ≤ i' → ∀ r < 16, ∀ l < 16, vecZ (st'.1[i']!) r l = 0) ∧
+        res = cont (enumAt A.to_slice j', st') ⦄ := by
+  have hlen : A.to_slice.length = K.val := by simp
+  unfold matrix.compute_vector_u_loop0.body
+  step with enum_next_lt as ⟨o, it, i', hi', ho', hit⟩
+  subst ho' hit
+  simp only [Array.val_to_slice] at hp hzz ⊢
+  have hAi : (A.val)[i.val]! = A[i.val]! := (Array.getElem!_Nat_eq _ _).symm
+  rw [hAi]
+  simp only [lift, bind_ok, core.slice.Slice.iter,
+    core.iter.traits.iterator.Iterator.enumerate.trait_default,
+    core.iter.traits.iterator.Iterator.enumerate.default]
+  change (do
+    let (result1, product1) ← matrix.compute_vector_u_loop0_loop0 portableOps
+      (enumAt A[i.val]!.to_slice 0#usize) rv t p i
+    let (pre, index_mut_back) ← result1.index_mut_usize i
+    let pre1 ← invert_ntt.invert_ntt_montgomery K portableOps pre
+    let (pre2, index_mut_back1) ← (index_mut_back pre1).index_mut_usize i
+    let pre3 ← Array.index_usize e1 i
+    let pre4 ← polynomial.PolynomialRingElement.add_error_reduce portableOps pre2 pre3
+    ok (cont (enumAt A.to_slice i', index_mut_back1 pre4, product1))) ⦃ _ ⦄
+  step with compute_vector_u_inner_spec as ⟨t1, p1, ht1, ho1⟩
+  step as ⟨pre, back, hpre, hback⟩
+  have hpre' : pre = t1[i.val]! := by rw [hpre, getElem!_eq_list _ _ (by simpa using hi)]
+  step with invert_ntt_montgomery_spec as ⟨w, hwb, hwc⟩
+  · intro r hr' l hl
+    rw [hpre', ht1 r hr' l hl]
+    have := rowSum_bound (row := fun j => (A[i.val]!)[j]!) (s := fun j => rv[j]!) (j := K.val)
+      (fun j' h => hA i.val hi j' h) (fun j' h => hr j' h) hr' hl
+    constructor <;> nlinarith
+  step as ⟨pre2, back1, hpre2, hback1⟩
+  have hpre2' : pre2 = w := by
+    rw [hpre2, ← getElem!_eq_list _ _ (by simpa using hi), hback,
+      Array.getElem!_Nat_set_eq _ i i.val w ⟨rfl, by simp; omega⟩]
+  clear hpre2
+  step with Array.index_usize_spec e1 i (by simp; omega) as ⟨pe, hpe⟩
+  have hpe' : pe = e1[i.val]! := by rw [hpe, getElem!_eq_list _ _ (by simpa using hi)]
+  step with add_error_reduce_spec pre2 pe (by rw [hpe']; exact he i.val hi) as ⟨q, hq⟩
+  subst hback1 hback
+  refine ⟨i', (((t1.set i w).set i q), p1), hi', ?_, ?_, rfl⟩
+  · intro i'' hi''
+    dsimp only
+    by_cases hii : i'' = i.val
+    · subst hii
+      rw [Array.getElem!_Nat_set_eq _ i i.val q ⟨rfl, by simp; omega⟩]
+      rw [hpe', hpre2'] at hq
+      exact vecUSpec_of (fun r hr l hl => by rw [hpre']; exact ht1 r hr l hl) hwb hwc
+        (he i.val hi) hq
+    · rw [Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hii), Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hii),
+        ho1 i'' hii]
+      exact hp i'' (by omega)
+  · intro i'' hi'' hle r hr' l hl
+    dsimp only
+    rw [Array.getElem!_Nat_set_ne _ _ _ _ (by omega),
+      Array.getElem!_Nat_set_ne _ _ _ _ (by omega), ho1 i'' (by omega)]
+    exact hzz i'' hi'' (by omega) r hr' l hl
+
+theorem compute_vector_u_outer_spec (K : Usize) (hK : K.val ≤ 4) (A : Std.Array (PolyArr K) K)
+    (rv e1 : PolyArr K) (res0 : PolyArr K) (prod0 : Poly)
+    (hz : ∀ i < K.val, ∀ r < 16, ∀ l < 16, vecZ (res0[i]!) r l = 0)
+    (hA : ∀ i < K.val, ∀ j < K.val, VBound ((A[i]!)[j]!) 4096) (hr : ∀ j < K.val, VBound (rv[j]!) 4096)
+    (he : ∀ i < K.val, VBound (e1[i]!) 29128) :
+    matrix.compute_vector_u_loop0 portableOps (enumAt A.to_slice 0#usize) rv e1 res0 prod0
+      ⦃ res => ∀ i < K.val, VecUSpec K.val (fun j => (A[i]!)[j]!) (fun j => rv[j]!) (e1[i]!) (res.1[i]!) ⦄ := by
+  unfold matrix.compute_vector_u_loop0
+  have hlen : A.to_slice.length = K.val := by simp
+  refine enum_loop_spec _ A.to_slice
+    (fun i st => (∀ i' < i, VecUSpec K.val (fun j => (A[i']!)[j]!) (fun j => rv[j]!) (e1[i']!) (st.1[i']!)) ∧
+      ∀ i' < K.val, i ≤ i' → ∀ r < 16, ∀ l < 16, vecZ (st.1[i']!) r l = 0)
+    _ ?_ ?_ (res0, prod0) ?_
+  rotate_left 2
+  · exact ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun i' hi' _ => hz i' hi'⟩
+  · rintro i ⟨t, p⟩ hi ⟨hp, hzz⟩
+    rw [hlen] at hi
+    exact WP.spec_mono (compute_vector_u_step K hK A rv e1 hA hr he i t p hi hp hzz)
+      (fun _ ⟨j', st', h1, h2, h3, h4⟩ => ⟨j', st', h1, ⟨h2, h3⟩, h4⟩)
+  · rintro i ⟨t, p⟩ hi ⟨hp, _⟩
+    simp only [matrix.compute_vector_u_loop0.body, enum_next_ge A.to_slice i (by omega), bind_ok]
+    rw [hlen] at hp
+    exact (WP.spec_ok (done (t, p))).2 ⟨_, rfl, hp⟩
