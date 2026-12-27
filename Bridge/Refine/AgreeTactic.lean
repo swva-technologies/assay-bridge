@@ -174,11 +174,22 @@ def returned? (e : Expr) : Option Expr :=
 
 /-- The rules for the checked operations, by operation. -/
 def checkedRules : List (Name × List Name) :=
-  [(``HAdd.hAdd, [``Agrees.usize_add, ``Agrees.u32_add, ``Agrees.u64_add]),
-   (``HSub.hSub, [``Agrees.usize_sub, ``Agrees.u32_sub, ``Agrees.u64_sub]),
-   (``HMul.hMul, [``Agrees.usize_mul, ``Agrees.u32_mul, ``Agrees.u64_mul]),
-   (``HShiftLeft.hShiftLeft, [``Agrees.u32_shl, ``Agrees.u64_shl]),
-   (``HShiftRight.hShiftRight, [``Agrees.u32_shr, ``Agrees.u64_shr])]
+  [(``HAdd.hAdd, [``Agrees.usize_add, ``Agrees.u32_add, ``Agrees.u64_add, ``Agrees.i16_add,
+      ``Agrees.i32_add, ``Agrees.u8_add, ``Agrees.u16_add]),
+   (``HSub.hSub, [``Agrees.usize_sub, ``Agrees.u32_sub, ``Agrees.u64_sub, ``Agrees.i16_sub,
+      ``Agrees.i32_sub, ``Agrees.u8_sub, ``Agrees.u16_sub]),
+   (``HMul.hMul, [``Agrees.usize_mul, ``Agrees.u32_mul, ``Agrees.u64_mul, ``Agrees.i16_mul,
+      ``Agrees.i32_mul, ``Agrees.u8_mul, ``Agrees.u16_mul]),
+   (``HShiftLeft.hShiftLeft, [``Agrees.u32_shl, ``Agrees.u64_shl, ``Agrees.u8_shl_i,
+      ``Agrees.u16_shl_i, ``Agrees.u32_shl_i, ``Agrees.u64_shl_i, ``Agrees.usize_shl_i,
+      ``Agrees.i16_shl_i, ``Agrees.i32_shl_i,
+      ``Agrees.u8_shl_u, ``Agrees.u16_shl_u, ``Agrees.u32_shl_u,
+      ``Agrees.u64_shl_u, ``Agrees.usize_shl_u, ``Agrees.i16_shl_u, ``Agrees.i32_shl_u]),
+   (``HShiftRight.hShiftRight, [``Agrees.u32_shr, ``Agrees.u64_shr, ``Agrees.u8_shr_i,
+      ``Agrees.u16_shr_i, ``Agrees.u32_shr_i, ``Agrees.u64_shr_i, ``Agrees.usize_shr_i,
+      ``Agrees.i16_shr_i, ``Agrees.i32_shr_i,
+      ``Agrees.u8_shr_u, ``Agrees.u16_shr_u, ``Agrees.u32_shr_u,
+      ``Agrees.u64_shr_u, ``Agrees.usize_shr_u, ``Agrees.i16_shr_u, ``Agrees.i32_shr_u])]
 
 /-- Steps that only the checked version may have. -/
 def droppable : List Name := [``Aeneas.Std.massert, ``HMod.hMod, ``HAdd.hAdd]
@@ -277,7 +288,9 @@ partial def agreeCore (g : MVarId) : MetaM (List MVarId) := g.withContext do
   else
     let x ← headStep x
     let y ← headStep y
-    if ← same x y then
+    -- A relation without `refl` (one that ties methods to other dictionaries) needs a theorem.
+    if ← pure (t.getAppFn.isConst && (← getEnv).contains (t.getAppFn.constName! ++ `refl)) <&&>
+        same x y then
       let .const rel us := t.getAppFn | return [g]
       g.assign (mkAppN (.const (rel ++ `refl) us) t.getAppArgs.pop)
       return []
@@ -327,6 +340,12 @@ partial def agreeSteps (g : MVarId) (x y : Expr) : MetaM (List MVarId) := do
     g.assign (mkApp2 (.const ``Agrees.refl u) α x)
     return []
   let isBind (e : Expr) : Bool := e.isAppOfArity ``Aeneas.Std.bind 4
+  -- A checked operation as the last step on the left: make it a sequence ending in `ok`.
+  if !isBind x && checkedRules.any (fun (op, _) => x.isAppOf op) then
+    let x' ← mkAppM ``Aeneas.Std.bind #[x, ← mkAppOptM ``Aeneas.Std.Result.ok #[α]]
+    let g' ← goal x' y
+    g.assign (← mkAppOptM ``Agrees.of_bind_left #[none, x, y, g'])
+    return ← agreeSteps g'.mvarId! x' y
   -- Steps that always return.
   if isBind x then
     let a ← headStep x.appFn!.appArg!
@@ -400,7 +419,9 @@ partial def agreeSteps (g : MVarId) (x y : Expr) : MetaM (List MVarId) := do
     if ← same xs[1]! ys[1]! then
       let g₁ ← goal xs[3]! ys[3]!
       let g₂ ← goal xs[4]! ys[4]!
-      g.assign (← mkAppOptM ``Agrees.ite
+      -- The two conditions may name constants that differ only by namespace, which are
+      -- definitionally equal once unfolded (the translator marks constants irreducible).
+      g.assign (← withTransparency .all <| mkAppOptM ``Agrees.ite
         #[none, xs[1]!, xs[2]!, ys[2]!, xs[3]!, xs[4]!, ys[3]!, ys[4]!, g₁, g₂])
       return (← agreeCore g₁.mvarId!) ++ (← agreeCore g₂.mvarId!)
   if let some xm ← matchMatcherApp? x then

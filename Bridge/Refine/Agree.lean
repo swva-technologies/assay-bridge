@@ -179,6 +179,240 @@ theorem u64_shr {a : Std.U64} {s : Std.U32} (h : Agrees (k (Std.U64.wrapping_shr
 
 end
 
+/-! ## Signed integers and shifts by a signed distance -/
+
+section
+
+/-- A checked add on `i16` on the left is the wrapping one. -/
+theorem i16_add {y : Result β} {f : Std.I16 → Result β} {a b : Std.I16}
+    (h : Agrees (f (Std.I16.wrapping_add a b)) y) : Agrees (Std.bind (a + b) f) y :=
+  step i16_add_eq_ok h
+
+/-- A checked sub on `i16` on the left is the wrapping one. -/
+theorem i16_sub {y : Result β} {f : Std.I16 → Result β} {a b : Std.I16}
+    (h : Agrees (f (Std.I16.wrapping_sub a b)) y) : Agrees (Std.bind (a - b) f) y :=
+  step i16_sub_eq_ok h
+
+/-- A checked mul on `i16` on the left is the wrapping one. -/
+theorem i16_mul {y : Result β} {f : Std.I16 → Result β} {a b : Std.I16}
+    (h : Agrees (f (Std.I16.wrapping_mul a b)) y) : Agrees (Std.bind (a * b) f) y :=
+  step i16_mul_eq_ok h
+
+/-- A checked add on `i32` on the left is the wrapping one. -/
+theorem i32_add {y : Result β} {f : Std.I32 → Result β} {a b : Std.I32}
+    (h : Agrees (f (Std.I32.wrapping_add a b)) y) : Agrees (Std.bind (a + b) f) y :=
+  step i32_add_eq_ok h
+
+/-- A checked sub on `i32` on the left is the wrapping one. -/
+theorem i32_sub {y : Result β} {f : Std.I32 → Result β} {a b : Std.I32}
+    (h : Agrees (f (Std.I32.wrapping_sub a b)) y) : Agrees (Std.bind (a - b) f) y :=
+  step i32_sub_eq_ok h
+
+/-- A checked mul on `i32` on the left is the wrapping one. -/
+theorem i32_mul {y : Result β} {f : Std.I32 → Result β} {a b : Std.I32}
+    (h : Agrees (f (Std.I32.wrapping_mul a b)) y) : Agrees (Std.bind (a * b) f) y :=
+  step i32_mul_eq_ok h
+
+/-- A checked left shift on `u8` by a signed distance on the left is the wrapping one. -/
+theorem u8_shl_i {y : Result β} {f : Std.U8 → Result β} {a : Std.U8} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.U8.wrapping_shl a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step u8_shl_i_eq_ok h
+
+/-- A checked right shift on `u8` by a signed distance on the left is the wrapping one. -/
+theorem u8_shr_i {y : Result β} {f : Std.U8 → Result β} {a : Std.U8} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.U8.wrapping_shr a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step u8_shr_i_eq_ok h
+
+/-- A checked left shift on `u16` by a signed distance on the left is the wrapping one. -/
+theorem u16_shl_i {y : Result β} {f : Std.U16 → Result β} {a : Std.U16} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.U16.wrapping_shl a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step u16_shl_i_eq_ok h
+
+/-- A checked right shift on `u16` by a signed distance on the left is the wrapping one. -/
+theorem u16_shr_i {y : Result β} {f : Std.U16 → Result β} {a : Std.U16} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.U16.wrapping_shr a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step u16_shr_i_eq_ok h
+
+/-- A checked left shift on `u32` by a signed distance on the left is the wrapping one. -/
+theorem u32_shl_i {y : Result β} {f : Std.U32 → Result β} {a : Std.U32} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.U32.wrapping_shl a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step u32_shl_i_eq_ok h
+
+/-- A checked right shift on `u32` by a signed distance on the left is the wrapping one. -/
+theorem u32_shr_i {y : Result β} {f : Std.U32 → Result β} {a : Std.U32} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.U32.wrapping_shr a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step u32_shr_i_eq_ok h
+
+/-- A checked left shift on `u64` by a signed distance on the left is the wrapping one. -/
+theorem u64_shl_i {y : Result β} {f : Std.U64 → Result β} {a : Std.U64} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.U64.wrapping_shl a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step u64_shl_i_eq_ok h
+
+/-- A checked right shift on `u64` by a signed distance on the left is the wrapping one. -/
+theorem u64_shr_i {y : Result β} {f : Std.U64 → Result β} {a : Std.U64} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.U64.wrapping_shr a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step u64_shr_i_eq_ok h
+
+/-- A checked left shift on `usize` by a signed distance on the left is the wrapping one. -/
+theorem usize_shl_i {y : Result β} {f : Std.Usize → Result β} {a : Std.Usize} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.Usize.wrapping_shl a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step usize_shl_i_eq_ok h
+
+/-- A checked right shift on `usize` by a signed distance on the left is the wrapping one. -/
+theorem usize_shr_i {y : Result β} {f : Std.Usize → Result β} {a : Std.Usize} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.Usize.wrapping_shr a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step usize_shr_i_eq_ok h
+
+/-- A checked left shift on `i16` by a signed distance on the left is the wrapping one. -/
+theorem i16_shl_i {y : Result β} {f : Std.I16 → Result β} {a : Std.I16} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.I16.wrapping_shl a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step i16_shl_i_eq_ok h
+
+/-- A checked right shift on `i16` by a signed distance on the left is the wrapping one. -/
+theorem i16_shr_i {y : Result β} {f : Std.I16 → Result β} {a : Std.I16} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.I16.wrapping_shr a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step i16_shr_i_eq_ok h
+
+/-- A checked left shift on `i32` by a signed distance on the left is the wrapping one. -/
+theorem i32_shl_i {y : Result β} {f : Std.I32 → Result β} {a : Std.I32} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.I32.wrapping_shl a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step i32_shl_i_eq_ok h
+
+/-- A checked right shift on `i32` by a signed distance on the left is the wrapping one. -/
+theorem i32_shr_i {y : Result β} {f : Std.I32 → Result β} {a : Std.I32} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.I32.wrapping_shr a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step i32_shr_i_eq_ok h
+
+/-- A checked add on `u8` on the left is the wrapping one. -/
+theorem u8_add {y : Result β} {f : Std.U8 → Result β} {a b : Std.U8}
+    (h : Agrees (f (Std.U8.wrapping_add a b)) y) : Agrees (Std.bind (a + b) f) y :=
+  step u8_add_eq_ok h
+
+/-- A checked sub on `u8` on the left is the wrapping one. -/
+theorem u8_sub {y : Result β} {f : Std.U8 → Result β} {a b : Std.U8}
+    (h : Agrees (f (Std.U8.wrapping_sub a b)) y) : Agrees (Std.bind (a - b) f) y :=
+  step u8_sub_eq_ok h
+
+/-- A checked mul on `u8` on the left is the wrapping one. -/
+theorem u8_mul {y : Result β} {f : Std.U8 → Result β} {a b : Std.U8}
+    (h : Agrees (f (Std.U8.wrapping_mul a b)) y) : Agrees (Std.bind (a * b) f) y :=
+  step u8_mul_eq_ok h
+
+/-- A checked add on `u16` on the left is the wrapping one. -/
+theorem u16_add {y : Result β} {f : Std.U16 → Result β} {a b : Std.U16}
+    (h : Agrees (f (Std.U16.wrapping_add a b)) y) : Agrees (Std.bind (a + b) f) y :=
+  step u16_add_eq_ok h
+
+/-- A checked sub on `u16` on the left is the wrapping one. -/
+theorem u16_sub {y : Result β} {f : Std.U16 → Result β} {a b : Std.U16}
+    (h : Agrees (f (Std.U16.wrapping_sub a b)) y) : Agrees (Std.bind (a - b) f) y :=
+  step u16_sub_eq_ok h
+
+/-- A checked mul on `u16` on the left is the wrapping one. -/
+theorem u16_mul {y : Result β} {f : Std.U16 → Result β} {a b : Std.U16}
+    (h : Agrees (f (Std.U16.wrapping_mul a b)) y) : Agrees (Std.bind (a * b) f) y :=
+  step u16_mul_eq_ok h
+
+/-- A checked left shift on `u8` by an unsigned distance on the left is the wrapping one. -/
+theorem u8_shl_u {y : Result β} {f : Std.U8 → Result β} {a : Std.U8} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.U8.wrapping_shl a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step u8_shl_u_eq_ok h
+
+/-- A checked right shift on `u8` by an unsigned distance on the left is the wrapping one. -/
+theorem u8_shr_u {y : Result β} {f : Std.U8 → Result β} {a : Std.U8} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.U8.wrapping_shr a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step u8_shr_u_eq_ok h
+
+/-- A checked left shift on `u16` by an unsigned distance on the left is the wrapping one. -/
+theorem u16_shl_u {y : Result β} {f : Std.U16 → Result β} {a : Std.U16} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.U16.wrapping_shl a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step u16_shl_u_eq_ok h
+
+/-- A checked right shift on `u16` by an unsigned distance on the left is the wrapping one. -/
+theorem u16_shr_u {y : Result β} {f : Std.U16 → Result β} {a : Std.U16} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.U16.wrapping_shr a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step u16_shr_u_eq_ok h
+
+/-- A checked left shift on `u32` by an unsigned distance on the left is the wrapping one. -/
+theorem u32_shl_u {y : Result β} {f : Std.U32 → Result β} {a : Std.U32} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.U32.wrapping_shl a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step u32_shl_u_eq_ok h
+
+/-- A checked right shift on `u32` by an unsigned distance on the left is the wrapping one. -/
+theorem u32_shr_u {y : Result β} {f : Std.U32 → Result β} {a : Std.U32} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.U32.wrapping_shr a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step u32_shr_u_eq_ok h
+
+/-- A checked left shift on `u64` by an unsigned distance on the left is the wrapping one. -/
+theorem u64_shl_u {y : Result β} {f : Std.U64 → Result β} {a : Std.U64} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.U64.wrapping_shl a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step u64_shl_u_eq_ok h
+
+/-- A checked right shift on `u64` by an unsigned distance on the left is the wrapping one. -/
+theorem u64_shr_u {y : Result β} {f : Std.U64 → Result β} {a : Std.U64} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.U64.wrapping_shr a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step u64_shr_u_eq_ok h
+
+/-- A checked left shift on `usize` by an unsigned distance on the left is the wrapping one. -/
+theorem usize_shl_u {y : Result β} {f : Std.Usize → Result β} {a : Std.Usize} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.Usize.wrapping_shl a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step usize_shl_u_eq_ok h
+
+/-- A checked right shift on `usize` by an unsigned distance on the left is the wrapping one. -/
+theorem usize_shr_u {y : Result β} {f : Std.Usize → Result β} {a : Std.Usize} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.Usize.wrapping_shr a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step usize_shr_u_eq_ok h
+
+/-- A checked left shift on `i16` by an unsigned distance on the left is the wrapping one. -/
+theorem i16_shl_u {y : Result β} {f : Std.I16 → Result β} {a : Std.I16} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.I16.wrapping_shl a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step i16_shl_u_eq_ok h
+
+/-- A checked right shift on `i16` by an unsigned distance on the left is the wrapping one. -/
+theorem i16_shr_u {y : Result β} {f : Std.I16 → Result β} {a : Std.I16} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.I16.wrapping_shr a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step i16_shr_u_eq_ok h
+
+/-- A checked left shift on `i32` by an unsigned distance on the left is the wrapping one. -/
+theorem i32_shl_u {y : Result β} {f : Std.I32 → Result β} {a : Std.I32} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.I32.wrapping_shl a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step i32_shl_u_eq_ok h
+
+/-- A checked right shift on `i32` by an unsigned distance on the left is the wrapping one. -/
+theorem i32_shr_u {y : Result β} {f : Std.I32 → Result β} {a : Std.I32} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.I32.wrapping_shr a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step i32_shr_u_eq_ok h
+
+end
+
 /-! ## Recursion and loops -/
 
 /-- The weakest-precondition semantics in which a failing program meets every condition. -/
