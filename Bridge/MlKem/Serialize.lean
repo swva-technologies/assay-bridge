@@ -19,6 +19,16 @@ theorem as_u8_spec (x : Std.I16) :
     I16.Insts.Libcrux_secretsIntCastOps.as_u8 x ⦃ r => r.bv = x.bv.signExtend 8 ⦄ := by
   simp [I16.Insts.Libcrux_secretsIntCastOps.as_u8, IScalar.hcast]
 
+@[step]
+theorem as_i16_spec (x : Std.U8) :
+    U8.Insts.Libcrux_secretsIntCastOps.as_i16 x ⦃ r => r.bv = x.bv.setWidth 16 ⦄ := by
+  simp [U8.Insts.Libcrux_secretsIntCastOps.as_i16, UScalar.hcast]
+
+@[step]
+theorem i16_as_i16_spec (x : Std.I16) :
+    I16.Insts.Libcrux_secretsIntCastOps.as_i16 x ⦃ r => r.bv = x.bv ⦄ := by
+  simp [I16.Insts.Libcrux_secretsIntCastOps.as_i16, IScalar.cast_bv_eq]
+
 /-- The bits of an `i16` above `d` are zero. -/
 def LowBits (x : Std.I16) (d : ℕ) : Prop := ∀ k (hk : k < 16), d ≤ k → x.bv[k] = false
 
@@ -966,5 +976,629 @@ theorem serialize_1_spec (v : PV) (hv : ∀ l < 16, LowBits v.elements[l]! 1) :
   intro i hi j hj
   interval_cases i <;> interval_cases j <;>
     simp [Array.make, BitVec.getElem_signExtend, BitVec.getElem_shiftLeft, BitVec.getElem_or, *]
+
+theorem deserialize_12_int_spec (b : Slice Std.U8) (hb : 3 ≤ b.length) :
+    vector.portable.serialize.deserialize_12_int b ⦃ r =>
+      (∀ k < 16, r.1.bv.getLsbD k = if k < 12 then (b.val[(0 + k) / 8]!).bv.getLsbD ((0 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.bv.getLsbD k = if k < 12 then (b.val[(12 + k) / 8]!).bv.getLsbD ((12 + k) % 8) else false) ⦄ := by
+  unfold vector.portable.serialize.deserialize_12_int
+  step*
+  have hl : 3 ≤ b.val.length := hb
+  have g0 : b.val[0]? = some b.val[0] := List.getElem?_eq_getElem (by omega)
+  have g1 : b.val[1]? = some b.val[1] := List.getElem?_eq_getElem (by omega)
+  have g2 : b.val[2]? = some b.val[2] := List.getElem?_eq_getElem (by omega)
+  refine ⟨?_, ?_⟩ <;> intro k hk <;> interval_cases k <;>
+    simp [BitVec.getElem_sshiftRight, BitVec.getElem_shiftLeft, BitVec.getElem_and,
+    BitVec.getElem_or, BitVec.getElem_setWidth, BitVec.msb_eq_getLsbD_last, *]
+
+
+theorem deserialize_12_spec (b : Slice Std.U8) (hb : 24 ≤ b.length) :
+    vector.portable.serialize.deserialize_12 b ⦃ r => ∀ l < 16, ∀ k < 16, (r.elements[l]!).bv.getLsbD k =
+      if k < 12 then (b.val[(12 * l + k) / 8]!).bv.getLsbD ((12 * l + k) % 8) else false ⦄ := by
+  unfold vector.portable.serialize.deserialize_12
+  have hL : 24 ≤ b.val.length := hb
+  step as ⟨s0, hs0, hl0⟩
+  step with deserialize_12_int_spec s0 (by omega) as ⟨r0, p0_0, p0_1⟩
+  step as ⟨s1, hs1, hl1⟩
+  step with deserialize_12_int_spec s1 (by omega) as ⟨r1, p1_0, p1_1⟩
+  step as ⟨s2, hs2, hl2⟩
+  step with deserialize_12_int_spec s2 (by omega) as ⟨r2, p2_0, p2_1⟩
+  step as ⟨s3, hs3, hl3⟩
+  step with deserialize_12_int_spec s3 (by omega) as ⟨r3, p3_0, p3_1⟩
+  step as ⟨s4, hs4, hl4⟩
+  step with deserialize_12_int_spec s4 (by omega) as ⟨r4, p4_0, p4_1⟩
+  step as ⟨s5, hs5, hl5⟩
+  step with deserialize_12_int_spec s5 (by omega) as ⟨r5, p5_0, p5_1⟩
+  step as ⟨s6, hs6, hl6⟩
+  step with deserialize_12_int_spec s6 (by omega) as ⟨r6, p6_0, p6_1⟩
+  step as ⟨s7, hs7, hl7⟩
+  step with deserialize_12_int_spec s7 (by omega) as ⟨r7, p7_0, p7_1⟩
+  obtain ⟨b0_0, b0_1⟩ := r0
+  obtain ⟨b1_0, b1_1⟩ := r1
+  obtain ⟨b2_0, b2_1⟩ := r2
+  obtain ⟨b3_0, b3_1⟩ := r3
+  obtain ⟨b4_0, b4_1⟩ := r4
+  obtain ⟨b5_0, b5_1⟩ := r5
+  obtain ⟨b6_0, b6_1⟩ := r6
+  obtain ⟨b7_0, b7_1⟩ := r7
+  apply (WP.spec_ok _).2
+  intro l hl k hk
+  rw [Array.getElem!_Nat_eq]
+  interval_cases l
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[0]! = b0_0 from rfl, p0_0 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (0 + k) / 8 = (12 * 0 + k) / 8 by omega, show (0 + k) % 8 = (12 * 0 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[1]! = b0_1 from rfl, p0_1 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (12 + k) / 8 = (12 * 1 + k) / 8 by omega, show (12 + k) % 8 = (12 * 1 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[2]! = b1_0 from rfl, p1_0 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 3 + (0 + k) / 8 = (12 * 2 + k) / 8 by omega, show (0 + k) % 8 = (12 * 2 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[3]! = b1_1 from rfl, p1_1 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 3 + (12 + k) / 8 = (12 * 3 + k) / 8 by omega, show (12 + k) % 8 = (12 * 3 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[4]! = b2_0 from rfl, p2_0 k hk, hs2]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 6 + (0 + k) / 8 = (12 * 4 + k) / 8 by omega, show (0 + k) % 8 = (12 * 4 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[5]! = b2_1 from rfl, p2_1 k hk, hs2]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 6 + (12 + k) / 8 = (12 * 5 + k) / 8 by omega, show (12 + k) % 8 = (12 * 5 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[6]! = b3_0 from rfl, p3_0 k hk, hs3]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 9 + (0 + k) / 8 = (12 * 6 + k) / 8 by omega, show (0 + k) % 8 = (12 * 6 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[7]! = b3_1 from rfl, p3_1 k hk, hs3]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 9 + (12 + k) / 8 = (12 * 7 + k) / 8 by omega, show (12 + k) % 8 = (12 * 7 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[8]! = b4_0 from rfl, p4_0 k hk, hs4]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 12 + (0 + k) / 8 = (12 * 8 + k) / 8 by omega, show (0 + k) % 8 = (12 * 8 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[9]! = b4_1 from rfl, p4_1 k hk, hs4]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 12 + (12 + k) / 8 = (12 * 9 + k) / 8 by omega, show (12 + k) % 8 = (12 * 9 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[10]! = b5_0 from rfl, p5_0 k hk, hs5]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 15 + (0 + k) / 8 = (12 * 10 + k) / 8 by omega, show (0 + k) % 8 = (12 * 10 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[11]! = b5_1 from rfl, p5_1 k hk, hs5]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 15 + (12 + k) / 8 = (12 * 11 + k) / 8 by omega, show (12 + k) % 8 = (12 * 11 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[12]! = b6_0 from rfl, p6_0 k hk, hs6]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 18 + (0 + k) / 8 = (12 * 12 + k) / 8 by omega, show (0 + k) % 8 = (12 * 12 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[13]! = b6_1 from rfl, p6_1 k hk, hs6]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 18 + (12 + k) / 8 = (12 * 13 + k) / 8 by omega, show (12 + k) % 8 = (12 * 13 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[14]! = b7_0 from rfl, p7_0 k hk, hs7]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 21 + (0 + k) / 8 = (12 * 14 + k) / 8 by omega, show (0 + k) % 8 = (12 * 14 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[15]! = b7_1 from rfl, p7_1 k hk, hs7]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 21 + (12 + k) / 8 = (12 * 15 + k) / 8 by omega, show (12 + k) % 8 = (12 * 15 + k) % 8 by omega]
+    · rfl
+
+
+set_option maxHeartbeats 2000000 in
+theorem deserialize_11_int_spec (b : Slice Std.U8) (hb : 11 ≤ b.length) :
+    vector.portable.serialize.deserialize_11_int b ⦃ r =>
+      (∀ k < 16, r.1.bv.getLsbD k = if k < 11 then (b.val[(0 + k) / 8]!).bv.getLsbD ((0 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.1.bv.getLsbD k = if k < 11 then (b.val[(11 + k) / 8]!).bv.getLsbD ((11 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.1.bv.getLsbD k = if k < 11 then (b.val[(22 + k) / 8]!).bv.getLsbD ((22 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.1.bv.getLsbD k = if k < 11 then (b.val[(33 + k) / 8]!).bv.getLsbD ((33 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.1.bv.getLsbD k = if k < 11 then (b.val[(44 + k) / 8]!).bv.getLsbD ((44 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.1.bv.getLsbD k = if k < 11 then (b.val[(55 + k) / 8]!).bv.getLsbD ((55 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.2.1.bv.getLsbD k = if k < 11 then (b.val[(66 + k) / 8]!).bv.getLsbD ((66 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.2.2.bv.getLsbD k = if k < 11 then (b.val[(77 + k) / 8]!).bv.getLsbD ((77 + k) % 8) else false) ⦄ := by
+  unfold vector.portable.serialize.deserialize_11_int
+  step*
+  have hl : 11 ≤ b.val.length := hb
+  have g0 : b.val[0]? = some b.val[0] := List.getElem?_eq_getElem (by omega)
+  have g1 : b.val[1]? = some b.val[1] := List.getElem?_eq_getElem (by omega)
+  have g2 : b.val[2]? = some b.val[2] := List.getElem?_eq_getElem (by omega)
+  have g3 : b.val[3]? = some b.val[3] := List.getElem?_eq_getElem (by omega)
+  have g4 : b.val[4]? = some b.val[4] := List.getElem?_eq_getElem (by omega)
+  have g5 : b.val[5]? = some b.val[5] := List.getElem?_eq_getElem (by omega)
+  have g6 : b.val[6]? = some b.val[6] := List.getElem?_eq_getElem (by omega)
+  have g7 : b.val[7]? = some b.val[7] := List.getElem?_eq_getElem (by omega)
+  have g8 : b.val[8]? = some b.val[8] := List.getElem?_eq_getElem (by omega)
+  have g9 : b.val[9]? = some b.val[9] := List.getElem?_eq_getElem (by omega)
+  have g10 : b.val[10]? = some b.val[10] := List.getElem?_eq_getElem (by omega)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro k hk <;> interval_cases k <;>
+    simp [BitVec.getElem_sshiftRight, BitVec.getElem_shiftLeft, BitVec.getElem_and,
+    BitVec.getElem_or, BitVec.getElem_setWidth, BitVec.msb_eq_getLsbD_last, *]
+
+
+theorem deserialize_11_spec (b : Slice Std.U8) (hb : 22 ≤ b.length) :
+    vector.portable.serialize.deserialize_11 b ⦃ r => ∀ l < 16, ∀ k < 16, (r.elements[l]!).bv.getLsbD k =
+      if k < 11 then (b.val[(11 * l + k) / 8]!).bv.getLsbD ((11 * l + k) % 8) else false ⦄ := by
+  unfold vector.portable.serialize.deserialize_11
+  have hL : 22 ≤ b.val.length := hb
+  step as ⟨s0, hs0, hl0⟩
+  step with deserialize_11_int_spec s0 (by omega) as ⟨r0, p0_0, p0_1, p0_2, p0_3, p0_4, p0_5, p0_6, p0_7⟩
+  step as ⟨s1, hs1, hl1⟩
+  step with deserialize_11_int_spec s1 (by omega) as ⟨r1, p1_0, p1_1, p1_2, p1_3, p1_4, p1_5, p1_6, p1_7⟩
+  obtain ⟨b0_0, b0_1, b0_2, b0_3, b0_4, b0_5, b0_6, b0_7⟩ := r0
+  obtain ⟨b1_0, b1_1, b1_2, b1_3, b1_4, b1_5, b1_6, b1_7⟩ := r1
+  apply (WP.spec_ok _).2
+  intro l hl k hk
+  rw [Array.getElem!_Nat_eq]
+  interval_cases l
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[0]! = b0_0 from rfl, p0_0 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (0 + k) / 8 = (11 * 0 + k) / 8 by omega, show (0 + k) % 8 = (11 * 0 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[1]! = b0_1 from rfl, p0_1 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (11 + k) / 8 = (11 * 1 + k) / 8 by omega, show (11 + k) % 8 = (11 * 1 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[2]! = b0_2 from rfl, p0_2 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (22 + k) / 8 = (11 * 2 + k) / 8 by omega, show (22 + k) % 8 = (11 * 2 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[3]! = b0_3 from rfl, p0_3 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (33 + k) / 8 = (11 * 3 + k) / 8 by omega, show (33 + k) % 8 = (11 * 3 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[4]! = b0_4 from rfl, p0_4 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (44 + k) / 8 = (11 * 4 + k) / 8 by omega, show (44 + k) % 8 = (11 * 4 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[5]! = b0_5 from rfl, p0_5 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (55 + k) / 8 = (11 * 5 + k) / 8 by omega, show (55 + k) % 8 = (11 * 5 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[6]! = b0_6 from rfl, p0_6 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (66 + k) / 8 = (11 * 6 + k) / 8 by omega, show (66 + k) % 8 = (11 * 6 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[7]! = b0_7 from rfl, p0_7 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (77 + k) / 8 = (11 * 7 + k) / 8 by omega, show (77 + k) % 8 = (11 * 7 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[8]! = b1_0 from rfl, p1_0 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 11 + (0 + k) / 8 = (11 * 8 + k) / 8 by omega, show (0 + k) % 8 = (11 * 8 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[9]! = b1_1 from rfl, p1_1 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 11 + (11 + k) / 8 = (11 * 9 + k) / 8 by omega, show (11 + k) % 8 = (11 * 9 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[10]! = b1_2 from rfl, p1_2 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 11 + (22 + k) / 8 = (11 * 10 + k) / 8 by omega, show (22 + k) % 8 = (11 * 10 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[11]! = b1_3 from rfl, p1_3 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 11 + (33 + k) / 8 = (11 * 11 + k) / 8 by omega, show (33 + k) % 8 = (11 * 11 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[12]! = b1_4 from rfl, p1_4 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 11 + (44 + k) / 8 = (11 * 12 + k) / 8 by omega, show (44 + k) % 8 = (11 * 12 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[13]! = b1_5 from rfl, p1_5 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 11 + (55 + k) / 8 = (11 * 13 + k) / 8 by omega, show (55 + k) % 8 = (11 * 13 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[14]! = b1_6 from rfl, p1_6 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 11 + (66 + k) / 8 = (11 * 14 + k) / 8 by omega, show (66 + k) % 8 = (11 * 14 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[15]! = b1_7 from rfl, p1_7 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 11 + (77 + k) / 8 = (11 * 15 + k) / 8 by omega, show (77 + k) % 8 = (11 * 15 + k) % 8 by omega]
+    · rfl
+
+
+set_option maxHeartbeats 2000000 in
+theorem deserialize_10_int_spec (b : Slice Std.U8) (hb : 10 ≤ b.length) :
+    vector.portable.serialize.deserialize_10_int b ⦃ r =>
+      (∀ k < 16, r.1.bv.getLsbD k = if k < 10 then (b.val[(0 + k) / 8]!).bv.getLsbD ((0 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.1.bv.getLsbD k = if k < 10 then (b.val[(10 + k) / 8]!).bv.getLsbD ((10 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.1.bv.getLsbD k = if k < 10 then (b.val[(20 + k) / 8]!).bv.getLsbD ((20 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.1.bv.getLsbD k = if k < 10 then (b.val[(30 + k) / 8]!).bv.getLsbD ((30 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.1.bv.getLsbD k = if k < 10 then (b.val[(40 + k) / 8]!).bv.getLsbD ((40 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.1.bv.getLsbD k = if k < 10 then (b.val[(50 + k) / 8]!).bv.getLsbD ((50 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.2.1.bv.getLsbD k = if k < 10 then (b.val[(60 + k) / 8]!).bv.getLsbD ((60 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.2.2.bv.getLsbD k = if k < 10 then (b.val[(70 + k) / 8]!).bv.getLsbD ((70 + k) % 8) else false) ⦄ := by
+  unfold vector.portable.serialize.deserialize_10_int
+  step*
+  have hl : 10 ≤ b.val.length := hb
+  have g0 : b.val[0]? = some b.val[0] := List.getElem?_eq_getElem (by omega)
+  have g1 : b.val[1]? = some b.val[1] := List.getElem?_eq_getElem (by omega)
+  have g2 : b.val[2]? = some b.val[2] := List.getElem?_eq_getElem (by omega)
+  have g3 : b.val[3]? = some b.val[3] := List.getElem?_eq_getElem (by omega)
+  have g4 : b.val[4]? = some b.val[4] := List.getElem?_eq_getElem (by omega)
+  have g5 : b.val[5]? = some b.val[5] := List.getElem?_eq_getElem (by omega)
+  have g6 : b.val[6]? = some b.val[6] := List.getElem?_eq_getElem (by omega)
+  have g7 : b.val[7]? = some b.val[7] := List.getElem?_eq_getElem (by omega)
+  have g8 : b.val[8]? = some b.val[8] := List.getElem?_eq_getElem (by omega)
+  have g9 : b.val[9]? = some b.val[9] := List.getElem?_eq_getElem (by omega)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro k hk <;> interval_cases k <;>
+    simp [BitVec.getElem_sshiftRight, BitVec.getElem_shiftLeft, BitVec.getElem_and,
+    BitVec.getElem_or, BitVec.getElem_setWidth, BitVec.msb_eq_getLsbD_last, *]
+
+
+theorem deserialize_10_spec (b : Slice Std.U8) (hb : 20 ≤ b.length) :
+    vector.portable.serialize.deserialize_10 b ⦃ r => ∀ l < 16, ∀ k < 16, (r.elements[l]!).bv.getLsbD k =
+      if k < 10 then (b.val[(10 * l + k) / 8]!).bv.getLsbD ((10 * l + k) % 8) else false ⦄ := by
+  unfold vector.portable.serialize.deserialize_10
+  have hL : 20 ≤ b.val.length := hb
+  step as ⟨s0, hs0, hl0⟩
+  step with deserialize_10_int_spec s0 (by omega) as ⟨r0, p0_0, p0_1, p0_2, p0_3, p0_4, p0_5, p0_6, p0_7⟩
+  step as ⟨s1, hs1, hl1⟩
+  step with deserialize_10_int_spec s1 (by omega) as ⟨r1, p1_0, p1_1, p1_2, p1_3, p1_4, p1_5, p1_6, p1_7⟩
+  obtain ⟨b0_0, b0_1, b0_2, b0_3, b0_4, b0_5, b0_6, b0_7⟩ := r0
+  obtain ⟨b1_0, b1_1, b1_2, b1_3, b1_4, b1_5, b1_6, b1_7⟩ := r1
+  apply (WP.spec_ok _).2
+  intro l hl k hk
+  rw [Array.getElem!_Nat_eq]
+  interval_cases l
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[0]! = b0_0 from rfl, p0_0 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (0 + k) / 8 = (10 * 0 + k) / 8 by omega, show (0 + k) % 8 = (10 * 0 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[1]! = b0_1 from rfl, p0_1 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (10 + k) / 8 = (10 * 1 + k) / 8 by omega, show (10 + k) % 8 = (10 * 1 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[2]! = b0_2 from rfl, p0_2 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (20 + k) / 8 = (10 * 2 + k) / 8 by omega, show (20 + k) % 8 = (10 * 2 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[3]! = b0_3 from rfl, p0_3 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (30 + k) / 8 = (10 * 3 + k) / 8 by omega, show (30 + k) % 8 = (10 * 3 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[4]! = b0_4 from rfl, p0_4 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (40 + k) / 8 = (10 * 4 + k) / 8 by omega, show (40 + k) % 8 = (10 * 4 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[5]! = b0_5 from rfl, p0_5 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (50 + k) / 8 = (10 * 5 + k) / 8 by omega, show (50 + k) % 8 = (10 * 5 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[6]! = b0_6 from rfl, p0_6 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (60 + k) / 8 = (10 * 6 + k) / 8 by omega, show (60 + k) % 8 = (10 * 6 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[7]! = b0_7 from rfl, p0_7 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (70 + k) / 8 = (10 * 7 + k) / 8 by omega, show (70 + k) % 8 = (10 * 7 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[8]! = b1_0 from rfl, p1_0 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 10 + (0 + k) / 8 = (10 * 8 + k) / 8 by omega, show (0 + k) % 8 = (10 * 8 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[9]! = b1_1 from rfl, p1_1 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 10 + (10 + k) / 8 = (10 * 9 + k) / 8 by omega, show (10 + k) % 8 = (10 * 9 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[10]! = b1_2 from rfl, p1_2 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 10 + (20 + k) / 8 = (10 * 10 + k) / 8 by omega, show (20 + k) % 8 = (10 * 10 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[11]! = b1_3 from rfl, p1_3 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 10 + (30 + k) / 8 = (10 * 11 + k) / 8 by omega, show (30 + k) % 8 = (10 * 11 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[12]! = b1_4 from rfl, p1_4 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 10 + (40 + k) / 8 = (10 * 12 + k) / 8 by omega, show (40 + k) % 8 = (10 * 12 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[13]! = b1_5 from rfl, p1_5 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 10 + (50 + k) / 8 = (10 * 13 + k) / 8 by omega, show (50 + k) % 8 = (10 * 13 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[14]! = b1_6 from rfl, p1_6 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 10 + (60 + k) / 8 = (10 * 14 + k) / 8 by omega, show (60 + k) % 8 = (10 * 14 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[15]! = b1_7 from rfl, p1_7 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 10 + (70 + k) / 8 = (10 * 15 + k) / 8 by omega, show (70 + k) % 8 = (10 * 15 + k) % 8 by omega]
+    · rfl
+
+
+set_option maxHeartbeats 2000000 in
+theorem deserialize_5_int_spec (b : Slice Std.U8) (hb : 5 ≤ b.length) :
+    vector.portable.serialize.deserialize_5_int b ⦃ r =>
+      (∀ k < 16, r.1.bv.getLsbD k = if k < 5 then (b.val[(0 + k) / 8]!).bv.getLsbD ((0 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.1.bv.getLsbD k = if k < 5 then (b.val[(5 + k) / 8]!).bv.getLsbD ((5 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.1.bv.getLsbD k = if k < 5 then (b.val[(10 + k) / 8]!).bv.getLsbD ((10 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.1.bv.getLsbD k = if k < 5 then (b.val[(15 + k) / 8]!).bv.getLsbD ((15 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.1.bv.getLsbD k = if k < 5 then (b.val[(20 + k) / 8]!).bv.getLsbD ((20 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.1.bv.getLsbD k = if k < 5 then (b.val[(25 + k) / 8]!).bv.getLsbD ((25 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.2.1.bv.getLsbD k = if k < 5 then (b.val[(30 + k) / 8]!).bv.getLsbD ((30 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.2.2.bv.getLsbD k = if k < 5 then (b.val[(35 + k) / 8]!).bv.getLsbD ((35 + k) % 8) else false) ⦄ := by
+  unfold vector.portable.serialize.deserialize_5_int
+  step*
+  have hl : 5 ≤ b.val.length := hb
+  have g0 : b.val[0]? = some b.val[0] := List.getElem?_eq_getElem (by omega)
+  have g1 : b.val[1]? = some b.val[1] := List.getElem?_eq_getElem (by omega)
+  have g2 : b.val[2]? = some b.val[2] := List.getElem?_eq_getElem (by omega)
+  have g3 : b.val[3]? = some b.val[3] := List.getElem?_eq_getElem (by omega)
+  have g4 : b.val[4]? = some b.val[4] := List.getElem?_eq_getElem (by omega)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro k hk <;> interval_cases k <;>
+    simp [BitVec.getElem_shiftLeft, BitVec.getElem_and,
+    BitVec.getElem_or, BitVec.getElem_ushiftRight, BitVec.getElem_setWidth, *]
+
+
+theorem deserialize_5_spec (b : Slice Std.U8) (hb : 10 ≤ b.length) :
+    vector.portable.serialize.deserialize_5 b ⦃ r => ∀ l < 16, ∀ k < 16, (r.elements[l]!).bv.getLsbD k =
+      if k < 5 then (b.val[(5 * l + k) / 8]!).bv.getLsbD ((5 * l + k) % 8) else false ⦄ := by
+  unfold vector.portable.serialize.deserialize_5
+  have hL : 10 ≤ b.val.length := hb
+  step as ⟨s0, hs0, hl0⟩
+  step with deserialize_5_int_spec s0 (by omega) as ⟨r0, p0_0, p0_1, p0_2, p0_3, p0_4, p0_5, p0_6, p0_7⟩
+  step as ⟨s1, hs1, hl1⟩
+  step with deserialize_5_int_spec s1 (by omega) as ⟨r1, p1_0, p1_1, p1_2, p1_3, p1_4, p1_5, p1_6, p1_7⟩
+  obtain ⟨b0_0, b0_1, b0_2, b0_3, b0_4, b0_5, b0_6, b0_7⟩ := r0
+  obtain ⟨b1_0, b1_1, b1_2, b1_3, b1_4, b1_5, b1_6, b1_7⟩ := r1
+  apply (WP.spec_ok _).2
+  intro l hl k hk
+  rw [Array.getElem!_Nat_eq]
+  interval_cases l
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[0]! = b0_0 from rfl, p0_0 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (0 + k) / 8 = (5 * 0 + k) / 8 by omega, show (0 + k) % 8 = (5 * 0 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[1]! = b0_1 from rfl, p0_1 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (5 + k) / 8 = (5 * 1 + k) / 8 by omega, show (5 + k) % 8 = (5 * 1 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[2]! = b0_2 from rfl, p0_2 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (10 + k) / 8 = (5 * 2 + k) / 8 by omega, show (10 + k) % 8 = (5 * 2 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[3]! = b0_3 from rfl, p0_3 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (15 + k) / 8 = (5 * 3 + k) / 8 by omega, show (15 + k) % 8 = (5 * 3 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[4]! = b0_4 from rfl, p0_4 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (20 + k) / 8 = (5 * 4 + k) / 8 by omega, show (20 + k) % 8 = (5 * 4 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[5]! = b0_5 from rfl, p0_5 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (25 + k) / 8 = (5 * 5 + k) / 8 by omega, show (25 + k) % 8 = (5 * 5 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[6]! = b0_6 from rfl, p0_6 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (30 + k) / 8 = (5 * 6 + k) / 8 by omega, show (30 + k) % 8 = (5 * 6 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[7]! = b0_7 from rfl, p0_7 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (35 + k) / 8 = (5 * 7 + k) / 8 by omega, show (35 + k) % 8 = (5 * 7 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[8]! = b1_0 from rfl, p1_0 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 5 + (0 + k) / 8 = (5 * 8 + k) / 8 by omega, show (0 + k) % 8 = (5 * 8 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[9]! = b1_1 from rfl, p1_1 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 5 + (5 + k) / 8 = (5 * 9 + k) / 8 by omega, show (5 + k) % 8 = (5 * 9 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[10]! = b1_2 from rfl, p1_2 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 5 + (10 + k) / 8 = (5 * 10 + k) / 8 by omega, show (10 + k) % 8 = (5 * 10 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[11]! = b1_3 from rfl, p1_3 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 5 + (15 + k) / 8 = (5 * 11 + k) / 8 by omega, show (15 + k) % 8 = (5 * 11 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[12]! = b1_4 from rfl, p1_4 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 5 + (20 + k) / 8 = (5 * 12 + k) / 8 by omega, show (20 + k) % 8 = (5 * 12 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[13]! = b1_5 from rfl, p1_5 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 5 + (25 + k) / 8 = (5 * 13 + k) / 8 by omega, show (25 + k) % 8 = (5 * 13 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[14]! = b1_6 from rfl, p1_6 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 5 + (30 + k) / 8 = (5 * 14 + k) / 8 by omega, show (30 + k) % 8 = (5 * 14 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[15]! = b1_7 from rfl, p1_7 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 5 + (35 + k) / 8 = (5 * 15 + k) / 8 by omega, show (35 + k) % 8 = (5 * 15 + k) % 8 by omega]
+    · rfl
+
+
+set_option maxHeartbeats 2000000 in
+theorem deserialize_4_int_spec (b : Slice Std.U8) (hb : 4 ≤ b.length) :
+    vector.portable.serialize.deserialize_4_int b ⦃ r =>
+      (∀ k < 16, r.1.bv.getLsbD k = if k < 4 then (b.val[(0 + k) / 8]!).bv.getLsbD ((0 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.1.bv.getLsbD k = if k < 4 then (b.val[(4 + k) / 8]!).bv.getLsbD ((4 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.1.bv.getLsbD k = if k < 4 then (b.val[(8 + k) / 8]!).bv.getLsbD ((8 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.1.bv.getLsbD k = if k < 4 then (b.val[(12 + k) / 8]!).bv.getLsbD ((12 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.1.bv.getLsbD k = if k < 4 then (b.val[(16 + k) / 8]!).bv.getLsbD ((16 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.1.bv.getLsbD k = if k < 4 then (b.val[(20 + k) / 8]!).bv.getLsbD ((20 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.2.1.bv.getLsbD k = if k < 4 then (b.val[(24 + k) / 8]!).bv.getLsbD ((24 + k) % 8) else false) ∧
+      (∀ k < 16, r.2.2.2.2.2.2.2.bv.getLsbD k = if k < 4 then (b.val[(28 + k) / 8]!).bv.getLsbD ((28 + k) % 8) else false) ⦄ := by
+  unfold vector.portable.serialize.deserialize_4_int
+  step*
+  have hl : 4 ≤ b.val.length := hb
+  have g0 : b.val[0]? = some b.val[0] := List.getElem?_eq_getElem (by omega)
+  have g1 : b.val[1]? = some b.val[1] := List.getElem?_eq_getElem (by omega)
+  have g2 : b.val[2]? = some b.val[2] := List.getElem?_eq_getElem (by omega)
+  have g3 : b.val[3]? = some b.val[3] := List.getElem?_eq_getElem (by omega)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro k hk <;> interval_cases k <;>
+    simp [BitVec.getElem_and,
+    BitVec.getElem_ushiftRight, BitVec.getElem_setWidth, *]
+
+
+theorem deserialize_4_spec (b : Slice Std.U8) (hb : 8 ≤ b.length) :
+    vector.portable.serialize.deserialize_4 b ⦃ r => ∀ l < 16, ∀ k < 16, (r.elements[l]!).bv.getLsbD k =
+      if k < 4 then (b.val[(4 * l + k) / 8]!).bv.getLsbD ((4 * l + k) % 8) else false ⦄ := by
+  unfold vector.portable.serialize.deserialize_4
+  have hL : 8 ≤ b.val.length := hb
+  step as ⟨s0, hs0, hl0⟩
+  step with deserialize_4_int_spec s0 (by omega) as ⟨r0, p0_0, p0_1, p0_2, p0_3, p0_4, p0_5, p0_6, p0_7⟩
+  step as ⟨s1, hs1, hl1⟩
+  step with deserialize_4_int_spec s1 (by omega) as ⟨r1, p1_0, p1_1, p1_2, p1_3, p1_4, p1_5, p1_6, p1_7⟩
+  obtain ⟨b0_0, b0_1, b0_2, b0_3, b0_4, b0_5, b0_6, b0_7⟩ := r0
+  obtain ⟨b1_0, b1_1, b1_2, b1_3, b1_4, b1_5, b1_6, b1_7⟩ := r1
+  apply (WP.spec_ok _).2
+  intro l hl k hk
+  rw [Array.getElem!_Nat_eq]
+  interval_cases l
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[0]! = b0_0 from rfl, p0_0 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (0 + k) / 8 = (4 * 0 + k) / 8 by omega, show (0 + k) % 8 = (4 * 0 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[1]! = b0_1 from rfl, p0_1 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (4 + k) / 8 = (4 * 1 + k) / 8 by omega, show (4 + k) % 8 = (4 * 1 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[2]! = b0_2 from rfl, p0_2 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (8 + k) / 8 = (4 * 2 + k) / 8 by omega, show (8 + k) % 8 = (4 * 2 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[3]! = b0_3 from rfl, p0_3 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (12 + k) / 8 = (4 * 3 + k) / 8 by omega, show (12 + k) % 8 = (4 * 3 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[4]! = b0_4 from rfl, p0_4 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (16 + k) / 8 = (4 * 4 + k) / 8 by omega, show (16 + k) % 8 = (4 * 4 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[5]! = b0_5 from rfl, p0_5 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (20 + k) / 8 = (4 * 5 + k) / 8 by omega, show (20 + k) % 8 = (4 * 5 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[6]! = b0_6 from rfl, p0_6 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (24 + k) / 8 = (4 * 6 + k) / 8 by omega, show (24 + k) % 8 = (4 * 6 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[7]! = b0_7 from rfl, p0_7 k hk, hs0]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 0 + (28 + k) / 8 = (4 * 7 + k) / 8 by omega, show (28 + k) % 8 = (4 * 7 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[8]! = b1_0 from rfl, p1_0 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 4 + (0 + k) / 8 = (4 * 8 + k) / 8 by omega, show (0 + k) % 8 = (4 * 8 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[9]! = b1_1 from rfl, p1_1 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 4 + (4 + k) / 8 = (4 * 9 + k) / 8 by omega, show (4 + k) % 8 = (4 * 9 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[10]! = b1_2 from rfl, p1_2 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 4 + (8 + k) / 8 = (4 * 10 + k) / 8 by omega, show (8 + k) % 8 = (4 * 10 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[11]! = b1_3 from rfl, p1_3 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 4 + (12 + k) / 8 = (4 * 11 + k) / 8 by omega, show (12 + k) % 8 = (4 * 11 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[12]! = b1_4 from rfl, p1_4 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 4 + (16 + k) / 8 = (4 * 12 + k) / 8 by omega, show (16 + k) % 8 = (4 * 12 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[13]! = b1_5 from rfl, p1_5 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 4 + (20 + k) / 8 = (4 * 13 + k) / 8 by omega, show (20 + k) % 8 = (4 * 13 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[14]! = b1_6 from rfl, p1_6 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 4 + (24 + k) / 8 = (4 * 14 + k) / 8 by omega, show (24 + k) % 8 = (4 * 14 + k) % 8 by omega]
+    · rfl
+  · rw [show (Array.make 16#usize _ _ : Std.Array Std.I16 16#usize).val[15]! = b1_7 from rfl, p1_7 k hk, hs1]
+    split_ifs with hkd
+    · rw [List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩]
+      rw [show 4 + (28 + k) / 8 = (4 * 15 + k) / 8 by omega, show (28 + k) % 8 = (4 * 15 + k) % 8 by omega]
+    · rfl
+
 
 end Bridge.MlKem
