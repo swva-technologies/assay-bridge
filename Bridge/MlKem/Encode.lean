@@ -899,4 +899,60 @@ theorem deserialize_then_decompress_5_spec (b : Slice Std.U8) (hb : b.length = 1
     rwa [show 16 * (n / 16) + n % 16 = n by omega] at this
 
 
+/-- **`deserialize_then_decompress_message`** decompresses each bit of the message. -/
+theorem deserialize_then_decompress_message_spec (b : Std.Array Std.U8 32#usize) :
+    serialize.deserialize_then_decompress_message portableOps b ⦃ re =>
+      ∀ n < 256, ∃ N, DecodedAt 1 b.val n N ∧ coeffZ re n = (decompressNat 1 N.toNat : ℤ) ⦄ := by
+  unfold serialize.deserialize_then_decompress_message serialize.deserialize_then_decompress_message_loop
+  step with poly_zero_spec as ⟨re0, hre0⟩
+  apply range_loop_spec _ 16#usize (fun j re => ∀ r < j, ∀ l < 16, ∃ N,
+    DecodedAt 1 b.val (16 * r + l) N ∧ vecZ re r l = (decompressNat 1 N.toNat : ℤ))
+  · intro j re hj hinv
+    obtain ⟨j', hj', hn⟩ := Bridge.Refine.next_of_lt _ 16#usize (by simpa using hj)
+    have hj16 : j.val < 16 := by simpa using hj
+    simp only [serialize.deserialize_then_decompress_message_loop.body, hn,
+      vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.deserialize_1,
+      vector.portable.deserialize_1,
+      vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.decompress_1,
+      SharedASlice.Insts.Libcrux_secretsTraitsClassifyRefSharedASlice.classify_ref, bind_ok]
+    step*
+    step with deserialize_1_spec s (by omega) as ⟨v, hv⟩
+    have hbits := fun l (hl : l < 16) => lane_of_bits (v.elements[l]!) 1 (by norm_num) _ (hv l hl)
+    step with decompress_1_spec v (fun l hl => ⟨(hbits l hl).1, by simpa using (hbits l hl).2.1⟩)
+      as ⟨w, hw⟩
+    step as ⟨a, ha⟩
+    refine ⟨j', ⟨a⟩, hj', ?_, rfl⟩
+    intro r hr l hl
+    have hbl : b.val.length = 32 := by simp
+    rw [Array.val_to_slice, i2_post, i1_post] at s_post
+    by_cases hrj : r = j.val
+    · subst hrj
+      obtain ⟨h1, h2, h3⟩ := hbits l hl
+      have e : vecZ { coefficients := a } j.val l = (w.elements[l]!).val := by
+        simp only [vecZ, laneZ, ha]
+        rw [Array.getElem!_Nat_set_eq _ _ _ _ ⟨rfl, by simpa using hj16⟩]
+      rw [e, hw l hl]
+      refine ⟨_, ⟨h1, h2, fun t ht => ?_⟩, rfl⟩
+      rw [h3 t ht, s_post, List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩,
+        show 2 * j.val + (1 * l + t) / 8 = (1 * (16 * j.val + l) + t) / 8 by omega,
+        show (1 * l + t) % 8 = (1 * (16 * j.val + l) + t) % 8 by omega]
+    · have e : vecZ { coefficients := a } r l = vecZ re r l := by
+        simp only [vecZ, ha]
+        rw [Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hrj)]
+      rw [e]
+      exact hinv r (by omega) l hl
+  · intro j re hj hinv
+    have hb : serialize.deserialize_then_decompress_message_loop.body portableOps b
+        ⟨j, 16#usize⟩ re = ok (done re) := by
+      simp [serialize.deserialize_then_decompress_message_loop.body,
+        Bridge.Refine.next_of_not_lt j 16#usize (by simp at hj ⊢; omega)]
+    dsimp only
+    rw [hb, WP.spec_ok]
+    refine ⟨re, rfl, fun n hn => ?_⟩
+    have := hinv (n / 16) (by have : (16#usize).val = 16 := rfl; omega) (n % 16)
+      (Nat.mod_lt _ (by decide))
+    rwa [show 16 * (n / 16) + n % 16 = n by omega] at this
+  · scalar_tac
+  · intro r hr; simp at hr
+
 end Bridge.MlKem
