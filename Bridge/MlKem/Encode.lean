@@ -352,4 +352,53 @@ theorem compress_then_serialize_5_spec (re : Poly) (hre : VBound re 3328) (out :
   · scalar_tac
   · exact ⟨hout, fun k hk => by simp at hk⟩
 
+/-- **`compress_then_serialize_message`** writes the bit of each coefficient compressed to one
+bit. -/
+theorem compress_then_serialize_message_spec (re : Poly) (hre : VBound re 3328) :
+    serialize.compress_then_serialize_message portableOps re ⦃ r => ∀ k < 32, ∀ j < 8,
+      r.val[k]!.bv.getLsbD j = (compressedZ 1 re ((8 * k + j) / 1)).testBit ((8 * k + j) % 1) ⦄ := by
+  unfold serialize.compress_then_serialize_message serialize.compress_then_serialize_message_loop
+  apply range_loop_spec _ 16#usize (fun i s => ∀ k < 2 * i, ∀ j < 8,
+    s.val[k]!.bv.getLsbD j = (compressedZ 1 re ((8 * k + j) / 1)).testBit ((8 * k + j) % 1))
+  · intro i s hi hinv
+    obtain ⟨i', hi', hn⟩ := Bridge.Refine.next_of_lt _ 16#usize (by simpa using hi)
+    simp only [serialize.compress_then_serialize_message_loop.body, hn,
+      serialize.to_unsigned_field_modulus,
+      vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.to_unsigned_representative,
+      vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.compress_1,
+      vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.serialize_1,
+      vector.portable.serialize_1, Array.Insts.Libcrux_secretsTraitsDeclassifyArray.declassify,
+      bind_ok]
+    have hi16 : i.val < 16 := by simpa using hi
+    step as ⟨t, ht⟩
+    have e0 : t = re.coefficients[i.val]! := by rw [ht, getElem!_eq_list _ _ (by simpa using hi16)]
+    step with to_unsigned_representative_spec as ⟨c, hc⟩
+    rw [e0] at hc
+    have hu := unsigned_lane re i.val hi16 hre c hc
+    step with compress_1_spec c (fun l hl => ⟨(hu l hl).1, (hu l hl).2.1⟩) as ⟨y, hy⟩
+    have hw := compressed_lane re i.val hi16 hre c y hc 1 hy
+    step with serialize_1_spec y (fun l hl => lowBits_of_lt _ _ (hw l hl).1 (hw l hl).2.1)
+      as ⟨b, hb⟩
+    step*
+    refine ⟨i', index_mut_back s2, hi', ?_, rfl⟩
+    rw [s_post2, s2_post, s1_post, i1_post]
+    apply write_bits _ _ 2 i.val (by simp) (by simp; omega) _ hinv
+    intro k hk j hj
+    have hl : (8 * k + j) / 1 < 16 := by omega
+    rw [Array.val_to_slice, ← Array.getElem!_Nat_eq, hb k hk j hj,
+      getLsbD_of_nonneg _ (hw _ hl).1, (hw _ hl).2.2,
+      show (8 * (2 * i.val + k) + j) / 1 = 16 * i.val + (8 * k + j) / 1 by omega,
+      show (8 * (2 * i.val + k) + j) % 1 = (8 * k + j) % 1 by omega]
+    rfl
+  · intro i s hi hinv
+    have hb : serialize.compress_then_serialize_message_loop.body portableOps re
+        ⟨i, 16#usize⟩ s = ok (done s) := by
+      simp [serialize.compress_then_serialize_message_loop.body,
+        Bridge.Refine.next_of_not_lt i 16#usize (by simp at hi ⊢; omega)]
+    dsimp only
+    rw [hb, WP.spec_ok]
+    exact ⟨s, rfl, fun k hk j hj => hinv k (by have : (16#usize).val = 16 := rfl; omega) j hj⟩
+  · scalar_tac
+  · intro k hk; simp at hk
+
 end Bridge.MlKem
