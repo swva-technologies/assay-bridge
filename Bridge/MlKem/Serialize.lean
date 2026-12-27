@@ -795,4 +795,176 @@ theorem serialize_4_spec (v : PV) (hv : ∀ l < 16, LowBits v.elements[l]! 4) :
 
 
 
+set_option maxHeartbeats 2000000 in
+theorem serialize_1_spec (v : PV) (hv : ∀ l < 16, LowBits v.elements[l]! 1) :
+    vector.portable.serialize.serialize_1 v ⦃ r =>
+      ∀ i < 2, ∀ j < 8, r[i]!.bv.getLsbD j = (v.elements[(8 * i + j) / 1]!).bv.getLsbD ((8 * i + j) % 1) ⦄ := by
+  unfold vector.portable.serialize.serialize_1
+  step*
+  have hL : v.elements.val.length = 16 := by simp
+  have g0 : v.elements[0]! = v.elements.val[0] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 0 (by omega)]
+  have h0 := hv 0 (by omega)
+  rw [g0] at h0
+  have := h0 1 (by omega) (by omega)
+  have := h0 2 (by omega) (by omega)
+  have := h0 3 (by omega) (by omega)
+  have := h0 4 (by omega) (by omega)
+  have := h0 5 (by omega) (by omega)
+  have := h0 6 (by omega) (by omega)
+  have := h0 7 (by omega) (by omega)
+  have g1 : v.elements[1]! = v.elements.val[1] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 1 (by omega)]
+  have h1 := hv 1 (by omega)
+  rw [g1] at h1
+  have := h1 1 (by omega) (by omega)
+  have := h1 2 (by omega) (by omega)
+  have := h1 3 (by omega) (by omega)
+  have := h1 4 (by omega) (by omega)
+  have := h1 5 (by omega) (by omega)
+  have := h1 6 (by omega) (by omega)
+  have := h1 7 (by omega) (by omega)
+  have g2 : v.elements[2]! = v.elements.val[2] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 2 (by omega)]
+  have h2 := hv 2 (by omega)
+  rw [g2] at h2
+  have := h2 1 (by omega) (by omega)
+  have := h2 2 (by omega) (by omega)
+  have := h2 3 (by omega) (by omega)
+  have := h2 4 (by omega) (by omega)
+  have := h2 5 (by omega) (by omega)
+  have := h2 6 (by omega) (by omega)
+  have := h2 7 (by omega) (by omega)
+  have g3 : v.elements[3]! = v.elements.val[3] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 3 (by omega)]
+  have h3 := hv 3 (by omega)
+  rw [g3] at h3
+  have := h3 1 (by omega) (by omega)
+  have := h3 2 (by omega) (by omega)
+  have := h3 3 (by omega) (by omega)
+  have := h3 4 (by omega) (by omega)
+  have := h3 5 (by omega) (by omega)
+  have := h3 6 (by omega) (by omega)
+  have := h3 7 (by omega) (by omega)
+  have g4 : v.elements[4]! = v.elements.val[4] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 4 (by omega)]
+  have h4 := hv 4 (by omega)
+  rw [g4] at h4
+  have := h4 1 (by omega) (by omega)
+  have := h4 2 (by omega) (by omega)
+  have := h4 3 (by omega) (by omega)
+  have := h4 4 (by omega) (by omega)
+  have := h4 5 (by omega) (by omega)
+  have := h4 6 (by omega) (by omega)
+  have := h4 7 (by omega) (by omega)
+  have g5 : v.elements[5]! = v.elements.val[5] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 5 (by omega)]
+  have h5 := hv 5 (by omega)
+  rw [g5] at h5
+  have := h5 1 (by omega) (by omega)
+  have := h5 2 (by omega) (by omega)
+  have := h5 3 (by omega) (by omega)
+  have := h5 4 (by omega) (by omega)
+  have := h5 5 (by omega) (by omega)
+  have := h5 6 (by omega) (by omega)
+  have := h5 7 (by omega) (by omega)
+  have g6 : v.elements[6]! = v.elements.val[6] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 6 (by omega)]
+  have h6 := hv 6 (by omega)
+  rw [g6] at h6
+  have := h6 1 (by omega) (by omega)
+  have := h6 2 (by omega) (by omega)
+  have := h6 3 (by omega) (by omega)
+  have := h6 4 (by omega) (by omega)
+  have := h6 5 (by omega) (by omega)
+  have := h6 6 (by omega) (by omega)
+  have := h6 7 (by omega) (by omega)
+  have g7 : v.elements[7]! = v.elements.val[7] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 7 (by omega)]
+  have h7 := hv 7 (by omega)
+  rw [g7] at h7
+  have := h7 1 (by omega) (by omega)
+  have := h7 2 (by omega) (by omega)
+  have := h7 3 (by omega) (by omega)
+  have := h7 4 (by omega) (by omega)
+  have := h7 5 (by omega) (by omega)
+  have := h7 6 (by omega) (by omega)
+  have := h7 7 (by omega) (by omega)
+  have g8 : v.elements[8]! = v.elements.val[8] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 8 (by omega)]
+  have h8 := hv 8 (by omega)
+  rw [g8] at h8
+  have := h8 1 (by omega) (by omega)
+  have := h8 2 (by omega) (by omega)
+  have := h8 3 (by omega) (by omega)
+  have := h8 4 (by omega) (by omega)
+  have := h8 5 (by omega) (by omega)
+  have := h8 6 (by omega) (by omega)
+  have := h8 7 (by omega) (by omega)
+  have g9 : v.elements[9]! = v.elements.val[9] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 9 (by omega)]
+  have h9 := hv 9 (by omega)
+  rw [g9] at h9
+  have := h9 1 (by omega) (by omega)
+  have := h9 2 (by omega) (by omega)
+  have := h9 3 (by omega) (by omega)
+  have := h9 4 (by omega) (by omega)
+  have := h9 5 (by omega) (by omega)
+  have := h9 6 (by omega) (by omega)
+  have := h9 7 (by omega) (by omega)
+  have g10 : v.elements[10]! = v.elements.val[10] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 10 (by omega)]
+  have h10 := hv 10 (by omega)
+  rw [g10] at h10
+  have := h10 1 (by omega) (by omega)
+  have := h10 2 (by omega) (by omega)
+  have := h10 3 (by omega) (by omega)
+  have := h10 4 (by omega) (by omega)
+  have := h10 5 (by omega) (by omega)
+  have := h10 6 (by omega) (by omega)
+  have := h10 7 (by omega) (by omega)
+  have g11 : v.elements[11]! = v.elements.val[11] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 11 (by omega)]
+  have h11 := hv 11 (by omega)
+  rw [g11] at h11
+  have := h11 1 (by omega) (by omega)
+  have := h11 2 (by omega) (by omega)
+  have := h11 3 (by omega) (by omega)
+  have := h11 4 (by omega) (by omega)
+  have := h11 5 (by omega) (by omega)
+  have := h11 6 (by omega) (by omega)
+  have := h11 7 (by omega) (by omega)
+  have g12 : v.elements[12]! = v.elements.val[12] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 12 (by omega)]
+  have h12 := hv 12 (by omega)
+  rw [g12] at h12
+  have := h12 1 (by omega) (by omega)
+  have := h12 2 (by omega) (by omega)
+  have := h12 3 (by omega) (by omega)
+  have := h12 4 (by omega) (by omega)
+  have := h12 5 (by omega) (by omega)
+  have := h12 6 (by omega) (by omega)
+  have := h12 7 (by omega) (by omega)
+  have g13 : v.elements[13]! = v.elements.val[13] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 13 (by omega)]
+  have h13 := hv 13 (by omega)
+  rw [g13] at h13
+  have := h13 1 (by omega) (by omega)
+  have := h13 2 (by omega) (by omega)
+  have := h13 3 (by omega) (by omega)
+  have := h13 4 (by omega) (by omega)
+  have := h13 5 (by omega) (by omega)
+  have := h13 6 (by omega) (by omega)
+  have := h13 7 (by omega) (by omega)
+  have g14 : v.elements[14]! = v.elements.val[14] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 14 (by omega)]
+  have h14 := hv 14 (by omega)
+  rw [g14] at h14
+  have := h14 1 (by omega) (by omega)
+  have := h14 2 (by omega) (by omega)
+  have := h14 3 (by omega) (by omega)
+  have := h14 4 (by omega) (by omega)
+  have := h14 5 (by omega) (by omega)
+  have := h14 6 (by omega) (by omega)
+  have := h14 7 (by omega) (by omega)
+  have g15 : v.elements[15]! = v.elements.val[15] := by rw [Array.getElem!_Nat_eq, getElem!_pos v.elements.val 15 (by omega)]
+  have h15 := hv 15 (by omega)
+  rw [g15] at h15
+  have := h15 1 (by omega) (by omega)
+  have := h15 2 (by omega) (by omega)
+  have := h15 3 (by omega) (by omega)
+  have := h15 4 (by omega) (by omega)
+  have := h15 5 (by omega) (by omega)
+  have := h15 6 (by omega) (by omega)
+  have := h15 7 (by omega) (by omega)
+  clear hv
+  intro i hi j hj
+  interval_cases i <;> interval_cases j <;>
+    simp [Array.make, BitVec.getElem_signExtend, BitVec.getElem_shiftLeft, BitVec.getElem_or, *]
+
 end Bridge.MlKem
