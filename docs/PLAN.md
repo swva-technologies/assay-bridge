@@ -2,7 +2,8 @@
 
 Status: **approved by Adam, 2026-12-22**. Milestones 0 to 8 are done, 8a removes their hash
 assumptions, 8b adds SHA-256 with the x86 SHA extensions, proved on a model of the instructions,
-and 8c covers builds with overflow checks; milestones 9 and 10 wait for a public model.
+8c covers builds with overflow checks, and 8d carries the unforgeability bound to the SHA-2 sets.
+8e translates ML-KEM and tests it, before its proofs; milestones 9 and 10 wait for a public model.
 
 ## Summary
 
@@ -15,6 +16,8 @@ and 8c covers builds with overflow checks; milestones 9 and 10 wait for a public
 - **SLH-DSA has been done elsewhere.** Two public projects already prove Rust SLH-DSA correct
   through Aeneas (§ 2.3). What remains open is a proof about a crate people already use,
   connected to the model Assay builds on.
+- **ML-KEM in `libcrux-ml-kem` is next** (Adam's choice, 2026-12-25): translated and tested first
+  (milestone 8e), then proved equal to a model built on VCVio's ML-KEM specification.
 - **LMS/HSS, FAEST and SDitH come later**, each behind a condition in § 6. LESS is not
   scheduled: NIST did not advance it to the third round.
 
@@ -142,6 +145,7 @@ Downloads are crates.io totals on 2026-12-22. "Trial" is the result with Aeneas 
 | SHA-3 | `libcrux-sha3` 0.0.13 | Apache-2.0 | 7.2M downloads, active. The crate forbids `unsafe`; SIMD is in separate modules. Pre-release by its own account | `portable::shake256`: 1,472 lines of Lean; the only untranslated bodies are two debug-assertion closures |
 | SHA-3 | `keccak` 0.2.4 | Apache-2.0/MIT | 233M downloads, active; `unsafe` in its SIMD backends | Fails on function pointers. The portable permutation alone did not finish in 200 s |
 | SHA-2 | `libcrux-sha2` 0.0.11 | Apache-2.0 | Active; portable code generated from HACL\* | SHA-256 and SHA-512 translate with no errors: 3,406 lines, 14 external functions |
+| ML-KEM | **`libcrux-ml-kem` 0.0.13** | Apache-2.0 | Active; portable code beside AVX2 and Neon code, chosen at run time | Trial 2026-12-25: the portable functions of the three sets translate with no errors with checks, one without (a negation); milestone 8e |
 | SLH-DSA | **`fips205` 0.5.0** | MIT/Apache-2.0 | 1.2M downloads, active, no `unsafe`, states constant-time key generation and signing at source level, no audit found | Fails as published. After a patch of about 200 lines, no Aeneas errors (§ 2.5) |
 | SLH-DSA | `slh-dsa` 0.2.0 | Apache-2.0/MIT | 2.4M downloads, active, no `unsafe`, unaudited | Fails with 721 internal errors, from `hybrid-array` and `typenum` |
 | LMS/HSS | `hbs-lms` 0.1.1 | Apache-2.0 | 45K downloads, last release 2024-09-08, last commit written 2024-09-30 and merged 2025-11-17, no `unsafe` | Verification only: 1,700 lines, three nested-borrow errors |
@@ -342,6 +346,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8b | SHA-NI SHA-256 on x86, with a proved model of the instructions | 700 (done) | 8a |
 | 8c | Builds with overflow checks and debug assertions | 2,500 (done) | 8b |
 | 8d | Security corollaries for the SHA-2 sets | 1,700 (done) | 7, 8c, VCVio's SHA-2 bound |
+| 8e | ML-KEM translated and passing ACVP, with a pure model | 500 (done) | 8c |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -761,6 +766,47 @@ extension (eprint 2022/1061). VCVio's bound is about 0.5 to 1 bit below the SHAK
 (about 125.7 bits for SLH-DSA-SHA2-128s at `2^64` queries). A proof from an ideal compression
 function, which would close this gap, is planned in VCVio.
 
+### 8e. ML-KEM translated, with a model
+
+Adam chose ML-KEM on 2026-12-25, after a review of what the bridge should cover next. The crate is
+`libcrux-ml-kem` 0.0.13, the portable code of the three parameter sets of FIPS 203.
+
+**Exit:** both builds of the portable key generation, encapsulation, decapsulation and key checks
+translate and compile; the translation and a pure model reproduce all of NIST's ACVP vectors for
+ML-KEM; no proof yet.
+
+**Done, 2026-12-25.** What it found:
+
+- With checks, the crate translates with no errors. Without them, Aeneas cannot translate the
+  wrapping negation of an `i16` in `ntt_multiply`; the source patch writes it as `0 - x`, which is
+  the same value in both builds. The crate's tests (nine unit tests and a doc test) pass with it, on the
+  portable code. The Lean of both builds needs an output patch of about 160 lines:
+  a const generic that Aeneas leaves implicit, closures whose type Lean cannot infer, external
+  functions called on mutable references, and names that a parameter shadows.
+- The crate calls `libcrux-sha3`'s incremental SHAKE128 (`shake128_init`,
+  `shake128_absorb_final`, `shake128_squeeze_first_three_blocks`, `shake128_squeeze_next_block`) and
+  clones its state. These are now translated with the rest of `libcrux-sha3`, not yet proved.
+- Its other external functions are the casts and barriers of `libcrux-secrets`, `black_box`,
+  `zeroize` and iterators over arrays. They are defined in `FunsExternal.lean`; the array iterator
+  and `black_box`, which `fips205` needs too, moved to `Translated/CoreExternal.lean`. In the
+  release build Aeneas leaves some shift amounts as `i32`, `u8` or `usize` where the shift takes a
+  `u32`; `UncheckedExternal.lean` adds three coercions, scoped to that translation.
+- `Bridge/MlKem/Model.lean` builds FIPS 203 on VCVio's `MLKEM` specification, with SHA-3 and SHAKE
+  from VCVio's Keccak. VCVio's executable instance reads a fixed 840 bytes of SHAKE128 for a matrix
+  entry; FIPS 203's `SampleNTT` reads until it has 256 numbers. The model's `sampleNTT` does that,
+  and `sampleNTTWithin` stops after a given number of iterations; `keygen_within`,
+  `encaps_within` and `decaps_within` say that the algorithms return the same with both when the
+  limit suffices. The tests run the second with 280 iterations and fail if they are too few.
+- Run, both translations and the model reproduce all 240 ACVP tests: 75 key generations and 165
+  tests of encapsulation, decapsulation (with implicit rejection) and the two key checks. On random
+  seeds the three also agree with each other, and reject a modified ciphertext. All of it takes about
+  2 minutes, so CI runs every test.
+- NIST's ACVP-Server release moved from 1.1.0.43 to 1.1.0.44, which has the same groups and counts
+  for SLH-DSA with fresh values.
+
+**Next:** prove that the translation equals the model (with the SHAKE128 functions), then carry
+over what VCVio proves about ML-KEM. VCVio has no IND-CCA theorem for the full scheme yet.
+
 ### 9. LMS/HSS
 
 **Starts when** a public Assay model of LMS/HSS exists. Repeat the crate survey first: `hbs-lms` is the only crate found with
@@ -802,7 +848,8 @@ anything about it. This finds wrong external models, wrong options and bad patch
    mismatch means the translation, or our model of the Rust library, is wrong.
 3. **Model against translation** on the same inputs, before the equivalence proof.
 
-The tests run the translation of the build with overflow checks. A theorem says that the release
+The tests run the translation of the build with overflow checks. For ML-KEM, which has no proof
+yet, they run both builds. A theorem says that the release
 build's translation returns the same (milestone 8c), so a vector that passes on the first passes on
 the second.
 
@@ -831,6 +878,8 @@ An end-to-end claim relies on all of the following.
 | Aeneas's Rust library models, and ours in `FunsExternal.lean` | A model that differs from Rust | Definitions only; review; differential tests |
 | The models of the x86 intrinsics (`Bridge/X86/Intrinsics.lean`) | A model that differs from the processor | Transcribed from Intel's pseudocode, importing nothing; compared with the processor on every CI run (`scripts/check_intrinsics.sh`) |
 | The check for the SHA extensions (`shani::available`, not translated) | A wrong answer | The proofs hold for either answer; a wrong `true` makes the processor fault on an instruction it lacks, without changing any bytes |
+| `Translated/CoreExternal.lean`, shared by the crates | The same | The same |
+| The coercions of shift amounts in `Translated/LibcruxMlKem/UncheckedExternal.lean` | A shift by a different amount | Scoped to the release build of `libcrux-ml-kem`; that build passes the same tests |
 | The copies of `libcrux-sha2` and `libcrux-sha3` in the fork | A copy that differs from the translated source | The fork's `vendor/README.md` says how to rebuild each copy from the published archive and the patch |
 | Source and output patches | A patch that changes behaviour | Kept small, reasoned, offered upstream; the crate's tests |
 | rustc from MIR down, LLVM, linker, CPU | Miscompilation | None here |

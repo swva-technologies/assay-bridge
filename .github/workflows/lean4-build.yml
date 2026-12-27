@@ -19,4 +19,4 @@ jobs:
     with:
       roots: Bridge Translated
       source-dirs: Bridge Translated
-      test-command: ./scripts/check_layering.sh && ./scripts/check_intrinsics.sh && ./scripts/fetch_vectors.sh && lake exe translation_tests && lake exe acvp_tests
+      test-command: ./scripts/check_layering.sh && ./scripts/check_intrinsics.sh && ./scripts/fetch_vectors.sh && lake exe translation_tests && lake exe acvp_tests && lake exe mlkem_tests

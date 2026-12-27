@@ -1,0 +1,182 @@
+Repair the Lean that Aeneas generates for libcrux-ml-kem. No change alters what the code computes.
+
+* `PRFxN` of the trait `Hash`: its const generic `LEN` becomes an explicit argument, and the two
+  calls pass it. Aeneas declares it implicit in the trait's structure, but writes the instance as if
+  it were explicit. (The same repair as for `traits::Absorb` in `libcrux-sha3`.)
+* The seven closures that build an array of zero polynomials: `call_once` passes its own closure `c`
+  to `call_mut` instead of `()`. The two are equal, since these closures capture nothing, but the
+  type of `c` tells Lean the const generics.
+* `black_box` and `classify_mut_slice`, where they are called on a mutable reference, become the
+  versions `black_box_mut` and `classify_mut_slice_mut` of `FunsExternal.lean`, which also return how
+  to write to the reference. The generated code uses that, but the generated type of the external
+  function does not have it.
+* Some names get their full path where Lean would take them for something else: `vector.…` and
+  `matrix.…` in functions with a parameter called `vector` or `matrix`, and the `clone` of
+  `KeccakState` inside the trait instance of the same name.
+
+--- a/Translated/LibcruxMlKem/Funs.lean
++++ b/Translated/LibcruxMlKem/Funs.lean
+@@ -126,14 +126,15 @@
+   "core::clone::Clone<libcrux_sha3::portable::KeccakState>"]
+ def libcrux_sha3.portable.KeccakState.Insts.CoreCloneClone : core.clone.Clone
+   libcrux_sha3.portable.KeccakState := {
+-  clone := libcrux_sha3.portable.KeccakState.Insts.CoreCloneClone.clone
++  clone :=
++    _root_.libcrux_sha3.portable.KeccakState.Insts.CoreCloneClone.clone
+ }
+ 
+ /-- [libcrux_ml_kem::constant_time_ops::barrier::ct_barrier_u8]:
+     Source: 'src/constant_time_ops.rs', lines 26:4-47:5 -/
+ def constant_time_ops.barrier.ct_barrier_u8
+   (value : Std.U8) : Result Std.U8 := do
+-  let (i, black_box_back) ← core.hint.black_box value
++  let (i, black_box_back) ← core.hint.black_box_mut value
+   let value1 := black_box_back i
+   let _ ← U8.Insts.Libcrux_secretsZeroizationZeroize.zeroize value1
+   ok value1
+@@ -2743,12 +2744,12 @@
+ def
+   vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.montgomery_multiply_by_constant
+   (vector : vector.portable.vector_type.PortableVector) (constant : Std.I16) :
+-  Result vector.portable.vector_type.PortableVector
++  Result libcrux_ml_kem.vector.portable.vector_type.PortableVector
+   := do
+   let i ←
+     libcrux_secrets.traits.Classify.Blanket.classify
+       I16.Insts.Libcrux_secretsTraitsScalar constant
+-  vector.portable.arithmetic.montgomery_multiply_by_constant vector i
++  libcrux_ml_kem.vector.portable.arithmetic.montgomery_multiply_by_constant vector i
+ 
+ /-- [libcrux_ml_kem::vector::portable::arithmetic::barrett_reduce]: loop body 0:
+     Source: 'src/vector/portable/arithmetic.rs', lines 315:4-338:5 -/
+@@ -2799,9 +2800,9 @@
+ def
+   vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.barrett_reduce
+   (vector : vector.portable.vector_type.PortableVector) :
+-  Result vector.portable.vector_type.PortableVector
++  Result libcrux_ml_kem.vector.portable.vector_type.PortableVector
+   := do
+-  vector.portable.arithmetic.barrett_reduce vector
++  libcrux_ml_kem.vector.portable.arithmetic.barrett_reduce vector
+ 
+ /-- [libcrux_ml_kem::vector::portable::arithmetic::cond_subtract_3329]: loop body 0:
+     Source: 'src/vector/portable/arithmetic.rs', lines 223:4-237:5
+@@ -3001,7 +3002,7 @@
+   Result (Slice Std.U8)
+   := do
+   let (s, classify_mut_slice_back) ←
+-    libcrux_secrets.int.classify_public.classify_mut_slice bytes
++    libcrux_secrets.int.classify_public.classify_mut_slice_mut bytes
+   let s1 ← vector.portable.vector_type.to_bytes x s
+   ok (classify_mut_slice_back s1)
+ 
+@@ -3758,7 +3759,7 @@
+   Result T
+   := do
+   vectortraitsOperationsInst.montgomery_multiply_by_constant vector
+-    vector.traits.MONTGOMERY_R_SQUARED_MOD_FIELD_MODULUS
++    libcrux_ml_kem.vector.traits.MONTGOMERY_R_SQUARED_MOD_FIELD_MODULUS
+ 
+ /-- [libcrux_ml_kem::polynomial::add_standard_error_reduce]: loop body 0:
+     Source: 'src/polynomial.rs', lines 505:4-557:5 -/
+@@ -4590,7 +4591,7 @@
+   := do
+   let (pre, _) ←
+     ind_cpa.generate_keypair_unpacked.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement.call_mut
+-      vectortraitsOperationsInst hash_functionsHashInst variantVariantInst () i
++      vectortraitsOperationsInst hash_functionsHashInst variantVariantInst c i
+   ok pre
+ 
+ /-- Trait implementation: [libcrux_ml_kem::ind_cpa::generate_keypair_unpacked::{impl core::ops::function::FnOnce<(usize,), libcrux_ml_kem::polynomial::PolynomialRingElement<Vector>> for libcrux_ml_kem::ind_cpa::generate_keypair_unpacked::{closure}<'_0, '_1, '_2, Vector, Hasher, Scheme, K, ETA1, ETA1_RANDOMNESS_SIZE>}]
+@@ -5407,7 +5408,7 @@
+   let prf_inputs := Array.repeat K a
+   let (domain_separator1, prf_inputs1) ←
+     utils.prf_input_inc prf_inputs domain_separator
+-  let prf_outputs ← hash_functionsHashInst.PRFxN prf_inputs1
++  let prf_outputs ← hash_functionsHashInst.PRFxN ETA_RANDOMNESS_SIZE prf_inputs1
+   let re_as_ntt1 ←
+     ind_cpa.sample_vector_cbd_then_ntt_loop ETA vectortraitsOperationsInst
+       { start := 0#usize, «end» := K } re_as_ntt prf_outputs
+@@ -5826,7 +5827,7 @@
+   := do
+   let (pre, _) ←
+     serialize.deserialize_ring_elements_reduced_out.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement.call_mut
+-      vectortraitsOperationsInst () i
++      vectortraitsOperationsInst c i
+   ok pre
+ 
+ /-- Trait implementation: [libcrux_ml_kem::serialize::deserialize_ring_elements_reduced_out::{impl core::ops::function::FnOnce<(usize,), libcrux_ml_kem::polynomial::PolynomialRingElement<Vector>> for libcrux_ml_kem::serialize::deserialize_ring_elements_reduced_out::{closure}<'_0, Vector, K>}]
+@@ -6758,7 +6759,7 @@
+   := do
+   let (pre, _) ←
+     matrix.compute_vector_u.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement.call_mut
+-      vectortraitsOperationsInst () i
++      vectortraitsOperationsInst c i
+   ok pre
+ 
+ /-- Trait implementation: [libcrux_ml_kem::matrix::compute_vector_u::{impl core::ops::function::FnOnce<(usize,), libcrux_ml_kem::polynomial::PolynomialRingElement<Vector>> for libcrux_ml_kem::matrix::compute_vector_u::{closure}<'_0, '_1, '_2, Vector, K>}]
+@@ -6982,7 +6983,7 @@
+   := do
+   let (pre, _) ←
+     ind_cpa.encrypt_c1.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement.call_mut
+-      vectortraitsOperationsInst hash_functionsHashInst () i
++      vectortraitsOperationsInst hash_functionsHashInst c i
+   ok pre
+ 
+ /-- Trait implementation: [libcrux_ml_kem::ind_cpa::encrypt_c1::{impl core::ops::function::FnOnce<(usize,), libcrux_ml_kem::polynomial::PolynomialRingElement<Vector>> for libcrux_ml_kem::ind_cpa::encrypt_c1::{closure#1}<'_0, '_1, '_2, Vector, Hasher, K, C1_LEN, U_COMPRESSION_FACTOR, BLOCK_LEN, ETA1, ETA1_RANDOMNESS_SIZE, ETA2, ETA2_RANDOMNESS_SIZE>}]
+@@ -7062,7 +7063,7 @@
+   := do
+   let (pre, _) ←
+     ind_cpa.encrypt_c1.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement.call_mut
+-      vectortraitsOperationsInst hash_functionsHashInst () i
++      vectortraitsOperationsInst hash_functionsHashInst c i
+   ok pre
+ 
+ /-- Trait implementation: [libcrux_ml_kem::ind_cpa::encrypt_c1::{impl core::ops::function::FnOnce<(usize,), libcrux_ml_kem::polynomial::PolynomialRingElement<Vector>> for libcrux_ml_kem::ind_cpa::encrypt_c1::{closure}<'_0, '_1, '_2, Vector, Hasher, K, C1_LEN, U_COMPRESSION_FACTOR, BLOCK_LEN, ETA1, ETA1_RANDOMNESS_SIZE, ETA2, ETA2_RANDOMNESS_SIZE>}]
+@@ -7370,7 +7371,7 @@
+   let prf_inputs := Array.repeat K a
+   let (domain_separator1, prf_inputs1) ←
+     utils.prf_input_inc prf_inputs domain_separator
+-  let prf_outputs ← hash_functionsHashInst.PRFxN prf_inputs1
++  let prf_outputs ← hash_functionsHashInst.PRFxN ETA2_RANDOMNESS_SIZE prf_inputs1
+   let error_11 ←
+     ind_cpa.sample_ring_element_cbd_loop ETA2 vectortraitsOperationsInst
+       { start := 0#usize, «end» := K } error_1 prf_outputs
+@@ -7426,7 +7427,7 @@
+     sampling.sample_from_binomial_distribution ETA2 vectortraitsOperationsInst
+       s1
+   let u ←
+-    matrix.compute_vector_u vectortraitsOperationsInst matrix r_as_ntt1
++    libcrux_ml_kem.matrix.compute_vector_u vectortraitsOperationsInst matrix r_as_ntt1
+       error_11
+   let ciphertext1 ←
+     ind_cpa.compress_then_serialize_u C1_LEN U_COMPRESSION_FACTOR BLOCK_LEN
+@@ -7652,7 +7653,7 @@
+   := do
+   let (pre, _) ←
+     ind_cpa.decrypt.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement.call_mut
+-      vectortraitsOperationsInst () i
++      vectortraitsOperationsInst c i
+   ok pre
+ 
+ /-- Trait implementation: [libcrux_ml_kem::ind_cpa::decrypt::{impl core::ops::function::FnOnce<(usize,), libcrux_ml_kem::polynomial::PolynomialRingElement<Vector>> for libcrux_ml_kem::ind_cpa::decrypt::{closure}<'_0, '_1, Vector, K, CIPHERTEXT_SIZE, VECTOR_U_ENCODED_SIZE, U_COMPRESSION_FACTOR, V_COMPRESSION_FACTOR>}]
+@@ -8211,7 +8212,7 @@
+   := do
+   let (pre, _) ←
+     ind_cpa.deserialize_then_decompress_u.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement.call_mut
+-      vectortraitsOperationsInst () i
++      vectortraitsOperationsInst c i
+   ok pre
+ 
+ /-- Trait implementation: [libcrux_ml_kem::ind_cpa::deserialize_then_decompress_u::{impl core::ops::function::FnOnce<(usize,), libcrux_ml_kem::polynomial::PolynomialRingElement<Vector>> for libcrux_ml_kem::ind_cpa::deserialize_then_decompress_u::{closure}<'_0, Vector, K, CIPHERTEXT_SIZE, U_COMPRESSION_FACTOR>}]
+--- a/Translated/LibcruxMlKem/Types.lean
++++ b/Translated/LibcruxMlKem/Types.lean
+@@ -52,7 +52,7 @@
+   G : Slice Std.U8 → Result (Array Std.U8 64#usize)
+   H : Slice Std.U8 → Result (Array Std.U8 32#usize)
+   PRF : forall (LEN : Std.Usize), Slice Std.U8 → Result (Array Std.U8 LEN)
+-  PRFxN : forall {LEN : Std.Usize}, Array (Array Std.U8 33#usize) K → Result
++  PRFxN : forall (LEN : Std.Usize), Array (Array Std.U8 33#usize) K → Result
+     (Array (Array Std.U8 LEN) K)
+   shake128_init_absorb_final : Array (Array Std.U8 34#usize) K → Result Self
+   shake128_squeeze_first_three_blocks : Self → Result ((Array (Array Std.U8

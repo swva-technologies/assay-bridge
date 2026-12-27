@@ -117,6 +117,18 @@ The tests run NIST's ACVP vectors on the translation, in the same two ways as fo
 | The same, unforgeability | `Bridge.SlhDsa.unforgeable_sha2_128s` and siblings: the equation above, and VCVio's bound (`sha2StrongAdvantage_le_sha2Bound_validatedParams`): against adversaries with at most `qh` oracle and `qs` signing queries, the strong unforgeability advantage against the random-oracle scheme is at most `securityBound + sha2BadBound + 3 / 256^n`. That the bound carries over to SHA-256 and SHA-512 is the random-oracle heuristic, which no theorem proves and which hides Merkle–Damgård attacks such as length extension; `docs/PLAN.md` § 8d says what may be claimed | Proved (the equation); the bound is about the random oracles |
 | `Bridge.SlhDsa.sha2RomHashes` (the model's SHA-2 primitives, `sha2RomPrimitives`, as a byte family) | `Bridge.SlhDsa.keygenBytes_sha2Rom`, `signBytes_sha2Rom`, `verifyBytes_sha2Rom` (`Bridge/SlhDsa/Sha2Rom.lean`): the model on byte strings returns the same with these primitives as with the checked ones of the crate (`sha2Hashes`), which differ only in the secret-key `PRF` off the addresses of `InDomain` | Proved |
 
+## `libcrux-ml-kem` 0.0.13, portable
+
+Translated in both builds and **Tested** (`lake exe mlkem_tests`): the portable
+`generate_key_pair`, `encapsulate`, `decapsulate`, `validate_public_key` and `validate_private_key`
+of `mlkem512`, `mlkem768` and `mlkem1024` reproduce all of NIST's ACVP vectors for ML-KEM, and so
+does the model. No theorem relates the translation to the model yet.
+
+| Declaration | Content | Status |
+|---|---|---|
+| `Bridge.MlKem.keygen`, `encaps`, `decaps`, `checkEk`, `checkDk` (`Bridge/MlKem/Model.lean`) | FIPS 203's ML-KEM on byte strings, built on VCVio's `MLKEM` specification, with `Bridge.MlKem.primitives`: SHA-3 and SHAKE from VCVio's Keccak, and `SampleNTT` reading as much SHAKE128 output as it needs | Definitions |
+| `Bridge.MlKem.sampleNTT_eq`, `keygen_within`, `encaps_within`, `decaps_within` | the model with `SampleNTT` stopped after `limit` iterations (`primitivesWithin`) returns the same, whenever that limit suffices for the matrix (`matrixWithin`) | Proved |
+
 ## The release build
 
 The same source translated without overflow checks and debug assertions, as `cargo build --release`

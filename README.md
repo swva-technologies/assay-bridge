@@ -55,6 +55,12 @@ For SHA-2 the heuristic is weaker than for SHAKE: SHA-256 and SHA-512 are Merkle
 constructions, and treating each as a random oracle hides attacks on that structure, such as length
 extension (eprint 2022/1061).
 
+**ML-KEM in `libcrux-ml-kem` is translated and tested, not yet proved.** The portable key
+generation, encapsulation, decapsulation and key checks of all three parameter sets (512, 768 and
+1024) are translated in both builds. Run, the translation reproduces all of NIST's ACVP vectors for
+ML-KEM, and so does a pure Lean model of FIPS 203 built on VCVio's ML-KEM specification
+(`Bridge/MlKem/Model.lean`). That the translation equals the model on every input is the next step.
+
 **The results hold for builds with and without overflow checks.** Each crate is translated twice:
 as `cargo build` compiles it, where an integer overflow or a failed debug assertion panics, and as
 `cargo build --release` compiles it, where neither is checked. The theorems are proved about the
@@ -67,6 +73,7 @@ function, says that the release build returns the same values.
 | `libcrux-sha2` 0.0.11 (portable, and SHA-NI on x86_64) | SHA-256 and SHA-512 | proved, and tested on NIST's vectors; the instruction models tested against the processor |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | key generation, signing and verification proved with the hash code, and tested on NIST's vectors; the model's unforgeability bound carried over in the random-oracle model |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHA-2 parameter sets | key generation, signing and verification proved with the hash code (messages under `2^59 - 257` bytes), and tested on NIST's vectors; the model's unforgeability bound carried over with SHA-256 and SHA-512 as random oracles |
+| `libcrux-ml-kem` 0.0.13 (portable) | ML-KEM (FIPS 203), the three parameter sets | translated, and tested on NIST's vectors against a pure model; not proved |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
 "Tested on NIST's vectors" means that the Lean translation, when run, reproduces them. The tests run
@@ -89,7 +96,10 @@ need not be run twice.
   full run covers every vector only in the first way. The source is version 0.5.0 with
   [these changes](https://github.com/swva-technologies/fips205/compare/9199add82e2b647c908e416c4c7ece2c92112ae2...a1fa403a9ac0b11e5ffa44352d159612c5f15a85),
   made in [our fork](https://github.com/swva-technologies/fips205) so that it can be translated
-  and calls `libcrux`'s hashes. They do not change any result.
+  and calls `libcrux`'s hashes. They do not change any result;
+- for ML-KEM, NIST's ACVP vectors for key generation, encapsulation, decapsulation and the key
+  checks, with the three parameter sets, on both builds of the translation and on the model, which
+  also agree on random seeds. These tests run the translated `libcrux-sha3` code end to end.
 
 The exact statements are in [`docs/API_SURFACE.md`](docs/API_SURFACE.md). The route, the
 milestones, the trusted base and the decisions are in [`docs/PLAN.md`](docs/PLAN.md). The design and working rules are in
@@ -113,6 +123,7 @@ lake build                      # the Bridge and Translated libraries
 ./scripts/fetch_vectors.sh      # NIST's test vectors, SHA-256 verified
 lake exe translation_tests      # slow the first time: compiles Mathlib's C code
 lake exe acvp_tests             # a sample of NIST's SLH-DSA vectors; --full runs all
+lake exe mlkem_tests            # all of NIST's ML-KEM vectors
 ```
 
 `./scripts/translate.sh` regenerates `Translated/` from the pinned crates and translator. It needs
@@ -126,7 +137,8 @@ workflow runs all of them every Sunday.
 ## License
 
 MIT; see [`LICENSE`](LICENSE). The generated files under `Translated/` are derived from the crates
-they translate: `libcrux-sha3` and `libcrux-sha2` are under the Apache License 2.0
-([copy](translation/libcrux-sha3/LICENSE), [copy](translation/libcrux-sha2/LICENSE)), and `fips205` is under the MIT license
+they translate: `libcrux-sha3`, `libcrux-sha2` and `libcrux-ml-kem` are under the Apache License 2.0
+([copy](translation/libcrux-sha3/LICENSE), [copy](translation/libcrux-sha2/LICENSE),
+[copy](translation/libcrux-ml-kem/LICENSE)), and `fips205` is under the MIT license
 ([copy](translation/fips205/LICENSE-MIT)) or the Apache License 2.0
 ([copy](translation/fips205/LICENSE-APACHE)).

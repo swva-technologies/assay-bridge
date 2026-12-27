@@ -1,0 +1,24 @@
+Write the negation of an i16 as a subtraction from zero, in ntt_multiply.
+
+Without overflow checks, `-x` wraps around at i16::MIN. Aeneas translates the negation of a signed
+integer only with the overflow check. `0 - x` is the same value in both builds, and panics for the
+same x (i16::MIN) in a build with overflow checks.
+
+diff -ru a/src/vector/portable/ntt.rs b/src/vector/portable/ntt.rs
+--- a/src/vector/portable/ntt.rs
++++ b/src/vector/portable/ntt.rs
+@@ -473,10 +473,10 @@
+     zeta2: i16,
+     zeta3: i16,
+ ) -> PortableVector {
+-    let nzeta0 = -zeta0;
+-    let nzeta1 = -zeta1;
+-    let nzeta2 = -zeta2;
+-    let nzeta3 = -zeta3;
++    let nzeta0 = 0 - zeta0;
++    let nzeta1 = 0 - zeta1;
++    let nzeta2 = 0 - zeta2;
++    let nzeta3 = 0 - zeta3;
+     #[cfg(hax)]
+     hax_lib::fstar!(r#"assert (Spec.Utils.is_i16b 1664 nzeta0)"#);
+     #[cfg(hax)]

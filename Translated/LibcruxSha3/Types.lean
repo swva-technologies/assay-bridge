@@ -28,14 +28,6 @@ namespace libcrux_sha3
 structure libcrux_secrets.zeroization.Zeroize (Self : Type _) where
   zeroize : Self → Result Self
 
-/-- Trait declaration: [libcrux_sha3::traits::Absorb]
-    Source: 'src/traits.rs', lines 73:0-103:1 -/
-structure traits.Absorb (Self : Type _) (N : Std.Usize) where
-  load_block : forall (RATE : Std.Usize), Self → Array (Slice Std.U8) N →
-    Std.Usize → Result Self
-  load_last : forall (RATE : Std.Usize) (DELIMITER : Std.U8), Self → Array
-    (Slice Std.U8) N → Std.Usize → Std.Usize → Result Self
-
 /-- Trait declaration: [libcrux_sha3::traits::KeccakItem]
     Source: 'src/traits.rs', lines 37:0-69:1 -/
 structure traits.KeccakItem (Self : Type _) (N : Std.Usize) where
@@ -56,6 +48,14 @@ structure traits.KeccakItem (Self : Type _) (N : Std.Usize) where
     Source: 'src/generic_keccak.rs', lines 36:0-38:1 -/
 structure generic_keccak.KeccakState (T : Type _) (N : Std.Usize) where
   st : Array T 25#usize
+
+/-- Trait declaration: [libcrux_sha3::traits::Absorb]
+    Source: 'src/traits.rs', lines 73:0-103:1 -/
+structure traits.Absorb (Self : Type _) (N : Std.Usize) where
+  load_block : forall (RATE : Std.Usize), Self → Array (Slice Std.U8) N →
+    Std.Usize → Result Self
+  load_last : forall (RATE : Std.Usize) (DELIMITER : Std.U8), Self → Array
+    (Slice Std.U8) N → Std.Usize → Std.Usize → Result Self
 
 /-- [libcrux_sha3::generic_keccak::xof::KeccakXofState]
     Source: 'src/generic_keccak/xof.rs', lines 25:0-54:1 -/
@@ -107,5 +107,11 @@ structure portable.incremental.Xof (Self : Type _) (RATE : Std.Usize) where
   absorb : Self → Slice Std.U8 → Result Self
   absorb_final : Self → Slice Std.U8 → Result Self
   squeeze : Self → Slice Std.U8 → Result (Self × (Slice Std.U8))
+
+/-- [libcrux_sha3::portable::KeccakState]
+    Source: 'src/portable.rs', lines 10:0-12:1
+    Visibility: public -/
+structure portable.KeccakState where
+  state : generic_keccak.KeccakState Std.U64 1#usize
 
 end libcrux_sha3

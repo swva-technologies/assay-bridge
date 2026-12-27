@@ -49,3 +49,8 @@ lean_exe intrinsic_tests where
 lean_exe acvp_tests where
   root := `AcvpTests
   srcDir := "tests"
+
+/-- NIST's ACVP vectors for ML-KEM on the translated code and on the model. -/
+lean_exe mlkem_tests where
+  root := `MlKemTests
+  srcDir := "tests"
