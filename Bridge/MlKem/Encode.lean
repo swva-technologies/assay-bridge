@@ -1,7 +1,7 @@
 module
 
 public import Bridge.MlKem.Compress
-public import Bridge.MlKem.Forward
+public import Bridge.MlKem.Matrix
 public import Bridge.Refine.Loop
 
 /-!
@@ -400,5 +400,180 @@ theorem compress_then_serialize_message_spec (re : Poly) (hre : VBound re 3328) 
     exact ⟨s, rfl, fun k hk j hj => hinv k (by have : (16#usize).val = 16 := rfl; omega) j hj⟩
   · scalar_tac
   · intro k hk; simp at hk
+
+/-! ## Chunks of a slice -/
+
+/-- The chunks of `List.toChunksExact`. -/
+theorem toChunksExact_fst {α : Type} (n : ℕ) (hn : 0 < n) (l : List α) :
+    (List.toChunksExact n hn l).1 = (List.range (l.length / n)).map fun j => (l.drop (n * j)).take n := by
+  induction l using List.toChunksExact.induct n hn with
+  | case1 l h =>
+    rw [List.toChunksExact]; simp [h, Nat.div_eq_of_lt h]
+  | case2 l h _ _ _ ih =>
+    rw [List.toChunksExact]
+    simp only [h, ↓reduceDIte]
+    rw [ih]
+    have hlen : l.length / n = (l.drop n).length / n + 1 := by
+      rw [List.length_drop]
+      have : l.length - n + n = l.length := by omega
+      conv_lhs => rw [← this]
+      rw [Nat.add_div_right _ hn]
+    rw [hlen, List.range_succ_eq_map, List.map_cons, List.map_map]
+    congr 1
+    simp only [List.drop_drop, List.map_inj_left, List.mem_range, Function.comp]
+    intro a _
+    rw [show n * (a + 1) = n + n * a by ring]
+
+/-- The empty slice, as the default slice. -/
+instance instInhabitedSlice {T : Type} : Inhabited (Slice T) := ⟨Slice.from [] (by simp)⟩
+
+/-- `chunks_exact`: chunk `j` is the `B` entries from `Bj` on. -/
+theorem chunks_exact_spec {T : Type} [Inhabited T] (s : Slice T) (B : Usize) (hB : 0 < B.val) :
+    core.slice.Slice.chunks_exact s B ⦃ ce => ce.chunks.length = s.length / B.val ∧
+      ∀ j < ce.chunks.length, (ce.chunks[j]!).val = (s.val.drop (B.val * j)).take B.val ⦄ := by
+  simp only [core.slice.Slice.chunks_exact, hB, ↓reduceDIte, WP.spec_ok]
+  have e := toChunksExact_fst B.val hB s.val
+  refine ⟨by simp [e, Slice.length], fun j hj => ?_⟩
+  have hj' : j < s.length / B.val := by simpa [e, Slice.length] using hj
+  rw [getElem!_pos _ j hj]
+  simp [e]
+
+/-- The enumeration of the chunks `cs` at position `j`. -/
+abbrev chunkAt {T : Type} (cs : List (Slice T)) (rem : Slice T) (j : Usize) :
+    core.iter.adapters.enumerate.Enumerate (core.slice.iter.ChunksExact T) := ⟨⟨cs.drop j.val, rem⟩, j⟩
+
+theorem chunk_next_lt {T : Type} [Inhabited T] (cs : List (Slice T)) (rem : Slice T) (j : Usize)
+    (hj : j.val < cs.length) (hcs : cs.length ≤ Usize.max) :
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (core.iter.traits.iterator.IteratorChunksExact T) (chunkAt cs rem j) ⦃ o it =>
+      ∃ j' : Usize, j'.val = j.val + 1 ∧ o = some (j, cs[j.val]!) ∧ it = chunkAt cs rem j' ⦄ := by
+  simp only [core.iter.adapters.enumerate.IteratorEnumerate.next,
+    core.slice.iter.IteratorChunksExact.next, chunkAt, List.drop_eq_getElem_cons hj, bind_ok]
+  step*
+  refine ⟨count', count'_post, ?_, ?_⟩
+  · rw [getElem!_pos cs j.val hj]
+  · simp [count'_post]
+
+theorem chunk_next_ge {T : Type} (cs : List (Slice T)) (rem : Slice T) (j : Usize)
+    (hj : cs.length ≤ j.val) :
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (core.iter.traits.iterator.IteratorChunksExact T) (chunkAt cs rem j) = ok (none, chunkAt cs rem j) := by
+  simp [core.iter.adapters.enumerate.IteratorEnumerate.next,
+    core.slice.iter.IteratorChunksExact.next, chunkAt, List.drop_eq_nil_of_le hj]
+
+/-- **Loop rule for the enumeration of chunks, with an invariant.** -/
+theorem chunk_loop_spec {T σ β : Type} [Inhabited T] (body : core.iter.adapters.enumerate.Enumerate
+      (core.slice.iter.ChunksExact T) × σ →
+      Result (ControlFlow (core.iter.adapters.enumerate.Enumerate (core.slice.iter.ChunksExact T) × σ) β))
+    (cs : List (Slice T)) (rem : Slice T) (Inv : ℕ → σ → Prop) (Post : β → Prop)
+    (hstep : ∀ (j : Usize) (st : σ), j.val < cs.length → Inv j.val st →
+      body (chunkAt cs rem j, st) ⦃ r => ∃ (j' : Usize) (st' : σ), j'.val = j.val + 1 ∧
+        Inv (j.val + 1) st' ∧ r = ControlFlow.cont (chunkAt cs rem j', st') ⦄)
+    (hdone : ∀ (j : Usize) (st : σ), j.val = cs.length → Inv cs.length st →
+      body (chunkAt cs rem j, st) ⦃ r => ∃ b, r = ControlFlow.done b ∧ Post b ⦄)
+    (st0 : σ) (h0 : Inv 0 st0) :
+    loop body (⟨⟨cs, rem⟩, 0#usize⟩, st0) ⦃ Post ⦄ := by
+  apply loop.spec_decr_nat (fun x => cs.length - x.1.count.val)
+    (fun x => x.1 = chunkAt cs rem x.1.count ∧ x.1.count.val ≤ cs.length ∧ Inv x.1.count.val x.2)
+  · rintro ⟨it, st⟩ ⟨hit, hj, hinv⟩
+    dsimp only at hit hj hinv ⊢
+    rw [hit]
+    by_cases h : it.count.val < cs.length
+    · apply WP.spec_mono (hstep it.count st h hinv)
+      rintro r ⟨j', st', hj', hs', rfl⟩
+      refine ⟨⟨rfl, ?_, ?_⟩, ?_⟩ <;> simp only [hj'] <;> omega
+    · have he : it.count.val = cs.length := by omega
+      rw [he] at hinv
+      apply WP.spec_mono (hdone it.count st he hinv)
+      rintro r ⟨b, rfl, hb⟩
+      exact hb
+  · exact ⟨by simp [chunkAt], by simp, by simpa using h0⟩
+
+/-! ## Deserialization -/
+
+/-- `x` is the number in `[0, 2^d)` whose bits are bits `dn`, …, `dn + d - 1` of `b`. -/
+def DecodedAt (d : ℕ) (b : List Std.U8) (n : ℕ) (x : ℤ) : Prop :=
+  0 ≤ x ∧ x < 2 ^ d ∧ ∀ t < d, x.toNat.testBit t = b[(d * n + t) / 8]!.bv.getLsbD ((d * n + t) % 8)
+
+/-- An `i16` with no bits from `d ≤ 15` on is the number of its low bits. -/
+theorem lane_of_bits (x : Std.I16) (d : ℕ) (hd : d ≤ 15) (B : ℕ → Bool)
+    (h : ∀ k < 16, x.bv.getLsbD k = if k < d then B k else false) :
+    0 ≤ x.val ∧ x.val < 2 ^ d ∧ ∀ t < d, x.val.toNat.testBit t = B t := by
+  have hmsb : x.bv.msb = false := by
+    rw [BitVec.msb_eq_getLsbD_last, h 15 (by omega)]; simp; omega
+  have e : x.val = (x.bv.toNat : ℤ) := by
+    show x.bv.toInt = _
+    exact BitVec.toInt_eq_toNat_of_msb hmsb
+  have hlt : x.bv.toNat < 2 ^ d := by
+    apply Nat.lt_pow_two_of_testBit
+    intro k hk
+    by_cases hk16 : k < 16
+    · rw [BitVec.testBit_toNat, h k hk16]; simp; omega
+    · exact Nat.testBit_lt_two_pow (lt_of_lt_of_le x.bv.isLt
+        (Nat.pow_le_pow_right (n := 2) (by decide) (by omega)))
+  refine ⟨by omega, by rw [e]; exact_mod_cast hlt, fun t ht => ?_⟩
+  rw [e, Int.toNat_natCast, BitVec.testBit_toNat, h t (by omega)]
+  simp [ht]
+
+/-- **`deserialize_to_uncompressed_ring_element`** reads coefficient `n` from bits `12n`, …,
+`12n + 11`. -/
+theorem deserialize_to_uncompressed_ring_element_spec (b : Slice Std.U8) (hb : b.length = 384) :
+    serialize.deserialize_to_uncompressed_ring_element portableOps b ⦃ re =>
+      ∀ n < 256, DecodedAt 12 b.val n (coeffZ re n) ⦄ := by
+  unfold serialize.deserialize_to_uncompressed_ring_element
+    serialize.deserialize_to_uncompressed_ring_element_loop
+  step with poly_zero_spec as ⟨re0, hre0⟩
+  step with chunks_exact_spec b 24#usize (by decide) as ⟨ce, hlen, hce⟩
+  simp only [core.iter.traits.iterator.Iterator.enumerate.trait_default,
+    core.iter.traits.iterator.Iterator.enumerate.default, bind_ok]
+  have h16 : ce.chunks.length = 16 := by rw [hlen, hb]
+  refine chunk_loop_spec _ ce.chunks ce.remainder
+    (fun j re => ∀ r < j, ∀ l < 16, DecodedAt 12 b.val (16 * r + l) (vecZ re r l)) _ ?_ ?_ re0
+    (fun _ h => absurd h (Nat.not_lt_zero _))
+  · intro j re hj hinv
+    rw [h16] at hj
+    simp only [serialize.deserialize_to_uncompressed_ring_element_loop.body]
+    step with chunk_next_lt as ⟨o, it, j', hj', ho, hit⟩
+    subst ho hit
+    simp only [vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.deserialize_12,
+      vector.portable.deserialize_12,
+      SharedASlice.Insts.Libcrux_secretsTraitsClassifyRefSharedASlice.classify_ref, bind_ok]
+    have hc := hce j.val (by omega)
+    step with deserialize_12_spec (ce.chunks[j.val]!) (by
+      simp only [Slice.length, hc, List.length_take, List.length_drop]; simp [Slice.length] at hb; omega)
+      as ⟨v, hv⟩
+    step as ⟨a, ha⟩
+    refine ⟨j', ⟨a⟩, hj', ?_, rfl⟩
+    intro r hr l hl
+    have hbl : b.val.length = 384 := hb
+    have hc' : (ce.chunks[j.val]!).val = b.val.slice (24 * j.val) (24 * j.val + 24) := by
+      rw [hc, List.slice, show 24 * j.val + 24 - 24 * j.val = 24 by omega]
+    by_cases hrj : r = j.val
+    · subst hrj
+      have hj16 : j.val < 16 := hj
+      obtain ⟨h1, h2, h3⟩ := lane_of_bits (v.elements[l]!) 12 (by norm_num) _ (hv l hl)
+      have e : vecZ { coefficients := a } j.val l = (v.elements[l]!).val := by
+        simp only [vecZ, laneZ, ha]
+        rw [Array.getElem!_Nat_set_eq _ _ _ _ ⟨rfl, by simpa using hj16⟩]
+      rw [e]
+      refine ⟨h1, h2, fun t ht => ?_⟩
+      rw [h3 t ht, hc', List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩,
+        show 24 * j.val + (12 * l + t) / 8 = (12 * (16 * j.val + l) + t) / 8 by omega,
+        show (12 * l + t) % 8 = (12 * (16 * j.val + l) + t) % 8 by omega]
+    · have e : vecZ { coefficients := a } r l = vecZ re r l := by
+        simp only [vecZ, ha]
+        rw [Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hrj)]
+      rw [e]
+      exact hinv r (by omega) l hl
+  · intro j re hj hinv
+    have hb : serialize.deserialize_to_uncompressed_ring_element_loop.body portableOps
+        (chunkAt ce.chunks ce.remainder j) re = ok (done re) := by
+      simp only [serialize.deserialize_to_uncompressed_ring_element_loop.body]
+      rw [chunk_next_ge _ _ _ (by omega)]
+      simp
+    rw [hb, WP.spec_ok]
+    refine ⟨re, rfl, fun n hn => ?_⟩
+    have := hinv (n / 16) (by rw [h16]; omega) (n % 16) (Nat.mod_lt _ (by decide))
+    rwa [show 16 * (n / 16) + n % 16 = n by omega] at this
 
 end Bridge.MlKem
