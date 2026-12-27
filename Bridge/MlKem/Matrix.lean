@@ -494,3 +494,28 @@ theorem compute_vector_u_outer_spec (K : Usize) (hK : K.val ≤ 4) (A : Std.Arra
     simp only [matrix.compute_vector_u_loop0.body, enum_next_ge A.to_slice i (by omega), bind_ok]
     rw [hlen] at hp
     exact (WP.spec_ok (done (t, p))).2 ⟨_, rfl, hp⟩
+
+/-- **`compute_vector_u`**: row `i` of `u` is `512 · invNTT (Σⱼ Aᵢⱼ ∘ rⱼ) + e₁ᵢ` modulo `q`. -/
+theorem compute_vector_u_spec (K : Usize) (hK : K.val ≤ 4) (A : Std.Array (PolyArr K) K)
+    (rv e1 : PolyArr K)
+    (hA : ∀ i < K.val, ∀ j < K.val, VBound ((A[i]!)[j]!) 4096) (hr : ∀ j < K.val, VBound (rv[j]!) 4096)
+    (he : ∀ i < K.val, VBound (e1[i]!) 29128) :
+    matrix.compute_vector_u portableOps A rv e1 ⦃ u => ∀ i < K.val,
+      VecUSpec K.val (fun j => (A[i]!)[j]!) (fun j => rv[j]!) (e1[i]!) (u[i]!) ⦄ := by
+  unfold matrix.compute_vector_u
+  step with core.array.from_fn.spec_stateless_getElem! K
+      (matrix.compute_vector_u.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement
+        K portableOps) ()
+      (fun _ z => ∀ r < 16, ∀ l < 16, vecZ z r l = 0) (fun i _ => by
+        simp only [matrix.compute_vector_u.closure.Insts.CoreOpsFunctionFnMutTupleUsizePolynomialRingElement.call_mut]
+        step with poly_zero_spec as ⟨z, hz⟩
+        exact hz) as ⟨res0, hz⟩
+  step with poly_zero_spec as ⟨z, _⟩
+  simp only [lift, bind_ok, core.slice.Slice.iter,
+    core.iter.traits.iterator.Iterator.enumerate.trait_default,
+    core.iter.traits.iterator.Iterator.enumerate.default]
+  rw [show (⟨⟨A.to_slice, 0⟩, 0#usize⟩ : core.iter.adapters.enumerate.Enumerate _) =
+    enumAt A.to_slice 0#usize from rfl]
+  step with compute_vector_u_outer_spec as ⟨t1, p1, ht1⟩
+  rw [bind_poly_zeroize]
+  exact (WP.spec_ok _).2 ht1
