@@ -503,3 +503,107 @@ theorem ntt_at_layer_4_plus_spec (re : Poly) (layer : Usize) (L : ℕ) (hL : lay
     refine ⟨by omega, fun r hr l hl => ?_⟩
     have hrd : r / (2 * sv) < Z := (Nat.div_lt_iff_lt_mul (by omega)).2 (by omega)
     simpa [hr', hrd] using hp r hr l hl
+
+/-- **Layer 7** of the forward NTT, for small inputs: vectors `r` and `r + 8` with the plain
+twiddle `-1600 ≡ ζ^64`. -/
+theorem ntt_at_layer_7_spec (re : Poly)
+    (hB : ∀ r < 16, ∀ l < 16, -20 ≤ vecZ re r l ∧ vecZ re r l ≤ 20) :
+    ntt.ntt_at_layer_7 portableOps re ⦃ re' => ∀ r < 16, ∀ l < 16, vecZ re' r l =
+      if r < 8 then vecZ re r l + vecZ re (r + 8) l * (-1600)
+      else vecZ re (r - 8) l - vecZ re r l * (-1600) ⦄ := by
+  unfold ntt.ntt_at_layer_7
+  simp only [polynomial.VECTORS_IN_RING_ELEMENT]
+  step as ⟨st, hst⟩
+  unfold ntt.ntt_at_layer_7_loop
+  refine range_loop_spec _ st
+    (fun j p => ∀ r < 16, ∀ l < 16, vecZ p r l =
+      if r < j then vecZ re r l + vecZ re (r + 8) l * (-1600)
+      else if 8 ≤ r ∧ r < j + 8 then vecZ re (r - 8) l - vecZ re r l * (-1600)
+      else vecZ re r l)
+    _ ?_ ?_ 0#usize re (by simp) (fun r _ l _ => by
+      simp only [show (0#usize : Usize).val = 0 from rfl]; split_ifs <;> first | rfl | omega)
+  · rintro j p hj hp
+    obtain ⟨j', hj', hn⟩ := Bridge.Refine.next_of_lt _ _ hj
+    simp only [ntt.ntt_at_layer_7_loop.body, hn,
+      vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.multiply_by_constant,
+      vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.sub,
+      vector.portable.vector_type.PortableVector.Insts.Libcrux_ml_kemVectorTraitsOperations.add]
+    have hj8 : j.val < 8 := by simp at hst; omega
+    have hst8 : st.val = 8 := by simp at hst; omega
+    step as ⟨i, hi⟩
+    step as ⟨t, ht⟩
+    have hvt : laneZ t = vecZ re (j.val + 8) := by
+      apply laneZ_ext; intro l hl
+      have h := hp (j.val + 8) (by omega) l hl
+      rw [ht, ← getElem!_eq_list _ _ (by simp; omega), hi, hst8]
+      simp only [vecZ] at h ⊢
+      rw [h]; split_ifs <;> first | rfl | omega
+    step with multiply_by_constant_spec as ⟨t1, ht1⟩
+    · intro l hl
+      have := hB (j.val + 8) (by omega) l hl
+      have e := congrFun hvt l
+      simp only [laneZ, vecZ] at e this
+      rw [e, show ((-1600)#i16 : Std.I16).val = -1600 from rfl, i16_min, i16_max]
+      constructor <;> omega
+    step as ⟨t2, ht2⟩
+    have hvt2 : laneZ t2 = vecZ re j.val := by
+      apply laneZ_ext; intro l hl
+      have h := hp j.val (by omega) l hl
+      rw [ht2, ← getElem!_eq_list _ _ (by simp; omega)]
+      simp only [vecZ] at h ⊢
+      rw [h]; split_ifs <;> first | rfl | omega
+    have hb1 : ∀ l < 16, -32000 ≤ (t1.elements[l]!).val ∧ (t1.elements[l]!).val ≤ 32000 ∧
+        (t1.elements[l]!).val = vecZ re (j.val + 8) l * (-1600) := by
+      intro l hl
+      have := hB (j.val + 8) (by omega) l hl
+      have e := congrFun hvt l
+      simp only [laneZ] at e
+      rw [ht1 l hl, e]
+      refine ⟨by omega, by omega, rfl⟩
+    have hb2 : ∀ l < 16, (t2.elements[l]!).val = vecZ re j.val l := by
+      intro l hl; exact congrFun hvt2 l
+    step with sub_spec as ⟨t3, ht3⟩
+    step as ⟨a, ha⟩
+    step as ⟨t4, ht4⟩
+    have hij : i.val ≠ j.val := by omega
+    have hb4 : ∀ l < 16, (t4.elements[l]!).val = vecZ re j.val l := by
+      intro l hl
+      rw [ht4, ← getElem!_eq_list _ _ (by simp; omega), ha,
+        Array.getElem!_Nat_set_ne _ _ _ _ hij]
+      have h := hp j.val (by omega) l hl
+      simp only [vecZ, laneZ] at h ⊢
+      rw [h]; split_ifs <;> first | rfl | omega
+    step with add_spec as ⟨t5, ht5⟩
+    · intro l hl
+      have := hB j.val (by omega) l hl
+      have := hB (j.val + 8) (by omega) l hl
+      rw [hb4 l hl, (hb1 l hl).2.2, i16_min, i16_max]; constructor <;> omega
+    step*
+    refine ⟨j', ⟨a1⟩, hj', ?_, rfl⟩
+    intro r hr l hl
+    subst a1_post ha
+    by_cases hrj : r = j.val
+    · subst hrj
+      simp only [vecZ, laneZ]
+      rw [Array.getElem!_Nat_set_eq _ j j.val t5 ⟨rfl, by simp; omega⟩, ht5 l hl, hb4 l hl,
+        (hb1 l hl).2.2]
+      split_ifs <;> first | rfl | omega
+    · simp only [vecZ, laneZ]
+      rw [Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hrj)]
+      by_cases hri : r = i.val
+      · subst hri
+        rw [Array.getElem!_Nat_set_eq _ i i.val t3 ⟨rfl, by simp; omega⟩, ht3 l hl, hb2 l hl,
+          (hb1 l hl).2.2, hi, hst8]
+        split_ifs <;> first | (simp only [Nat.add_sub_cancel]; rfl) | omega
+      · rw [Array.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hri)]
+        have h := hp r hr l hl
+        simp only [vecZ, laneZ] at h
+        rw [h]
+        split_ifs <;> first | rfl | omega
+  · rintro j p hj hp
+    simp only [ntt.ntt_at_layer_7_loop.body, Bridge.Refine.next_of_not_lt j st (by omega)]
+    simp at hp ⊢
+    intro r hr l hl
+    norm_num at hst
+    rw [hp r hr l hl, hst]
+    split_ifs <;> first | rfl | omega
