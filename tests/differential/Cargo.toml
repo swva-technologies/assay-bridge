@@ -1,0 +1,22 @@
+[package]
+name = "differential"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+description = "The compiled fips205 fork and its hash crates, as the reference of the differential tests"
+
+# The fork at the commit that translation/fips205/crate.sh pins (scripts/check_differential.sh
+# checks that the two agree), with every parameter set and without the operating system's random
+# number generator. The hash crates are the ones the fork vendors. Cargo.lock started as the fork's
+# Cargo.lock, so every dependency the two share has the version the fork, and the translation, uses.
+[dependencies]
+fips205 = { git = "https://github.com/swva-technologies/fips205", rev = "a1fa403a9ac0b11e5ffa44352d159612c5f15a85", default-features = false, features = [
+    "slh-dsa-shake-128s", "slh-dsa-shake-128f", "slh-dsa-shake-192s", "slh-dsa-shake-192f",
+    "slh-dsa-shake-256s", "slh-dsa-shake-256f", "slh-dsa-sha2-128s", "slh-dsa-sha2-128f",
+    "slh-dsa-sha2-192s", "slh-dsa-sha2-192f", "slh-dsa-sha2-256s", "slh-dsa-sha2-256f",
+] }
+libcrux-sha2 = { git = "https://github.com/swva-technologies/fips205", rev = "a1fa403a9ac0b11e5ffa44352d159612c5f15a85" }
+libcrux-sha3 = { git = "https://github.com/swva-technologies/fips205", rev = "a1fa403a9ac0b11e5ffa44352d159612c5f15a85", default-features = false }
+rand_core = { version = "0.6.4", default-features = false }
+aes = "0.8.4"

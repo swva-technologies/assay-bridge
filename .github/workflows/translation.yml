@@ -1,5 +1,6 @@
 # The generated Lean is what the pinned translator makes of the pinned crates: regenerate it
-# and fail on any difference.
+# and fail on any difference. And the crates that the fips205 fork vendors, and compiles, are the
+# published crates with the patches that the translation applies.
 name: Translation
 
 on:
@@ -31,3 +32,11 @@ jobs:
             echo "ERROR: scripts/translate.sh changes the committed translation"
             exit 1
           fi
+
+  vendor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the fork's vendored crates with the published ones
+        run: ./scripts/check_vendor.sh

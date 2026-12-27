@@ -2,3 +2,4 @@
 /.translate
 /kat
 /tests/intrinsics/target
+/tests/differential/target
