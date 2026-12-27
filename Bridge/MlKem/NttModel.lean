@@ -207,3 +207,32 @@ theorem invNTT_coeff (fHat : Tq) (i : Fin polyBackend.degree) :
   simp only [applyCoeffTransform, invNTTCoeffs]
   simp [scaleCoeffs, nInv]
   congr 1
+
+/-! ## Multiplication in the NTT domain -/
+
+/-- Coefficient `n` of the product in the NTT domain (FIPS 203 Algorithms 11 and 12): pair
+`n / 2` is multiplied in `ℤ_q[X]/(X² - γ)` with `γ = ±ζ^BitRev₇(64 + n / 4)`. -/
+def mulZ (a b : ℕ → Coeff) (n : ℕ) : Coeff :=
+  let gamma := if (n / 2) % 2 = 0 then zeta ^ bitRev7 (64 + n / 4) else -zeta ^ bitRev7 (64 + n / 4)
+  if n % 2 = 0 then a (n / 2 * 2) * b (n / 2 * 2) + a (n / 2 * 2 + 1) * b (n / 2 * 2 + 1) * gamma
+  else a (n / 2 * 2) * b (n / 2 * 2 + 1) + a (n / 2 * 2 + 1) * b (n / 2 * 2)
+
+/-- **The model's product in the NTT domain, coefficient by coefficient.** -/
+theorem multiplyNTTs_coeff (f g : Tq) (i : Fin polyBackend.degree) :
+    polyBackend.coeff (multiplyNTTs f g).coeffs i =
+      mulZ (coeffAt (polyBackend.coeff f.coeffs)) (coeffAt (polyBackend.coeff g.coeffs)) i := by
+  have hi : i.val < 256 := i.isLt
+  have hb0 : i.val / 2 * 2 < 256 := by omega
+  have hb1 : i.val / 2 * 2 + 1 < 256 := by omega
+  have hz : i.val / 4 + 64 < 128 := by omega
+  have c0 := fun (h : Fin polyBackend.degree → Coeff) => coeffAt_fin h ⟨_, hb0⟩
+  have c1 := fun (h : Fin polyBackend.degree → Coeff) => coeffAt_fin h ⟨_, hb1⟩
+  simp only at c0 c1
+  unfold multiplyNTTs mulZ
+  rw [c0, c0, c1, c1]
+  change (Vector.ofFn _).get i = _
+  rw [Vector.get_ofFn]
+  simp only
+  rw [getZ_toArray f hb0 rfl, getZ_toArray f hb1 rfl, getZ_toArray g hb0 rfl,
+    getZ_toArray g hb1 rfl, getZ_zetaArray _ (by omega), baseCaseMultiply_eq]
+  simp only [beq_iff_eq]
