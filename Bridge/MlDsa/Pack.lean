@@ -1,6 +1,7 @@
 module
 
 public import Bridge.MlDsa.Serialize
+public import Bridge.Refine.Checked
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -357,5 +358,257 @@ theorem poly_error_serialize_spec (eta : constants.Eta) (re : Poly) (serialized 
         · rfl)
       (fun z => (etaInt constants.Eta.Four - z).toNat) (fun z => -etaInt constants.Eta.Four ≤ z ∧ z ≤ etaInt constants.Eta.Four)
       (fun u s hu hs => error_serialize_packed constants.Eta.Four u s hs hu) re.simd_units hre serialized hs
+
+/-! ## `z`: the bits of `γ₁ - z` -/
+
+/-- The constant `2^17`. -/
+theorem gamma1_17_eq : simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_17.GAMMA1 =
+    ok 131072#i32 := by
+  unfold simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_17.GAMMA1; rfl
+
+set_option maxHeartbeats 2000000 in
+/-- One chunk of `γ₁ = 2^17` packing: four lanes into nine bytes. -/
+theorem gamma1_17_body (cs : List (Slice Std.I32)) (rem : Slice Std.I32) (j : Usize)
+    (hj : j.val < cs.length) (hcs : cs.length ≤ Usize.max) (hcl : (cs[j.val]!).length = 4)
+    (hc : ∀ n < 4, -2 ^ 17 < ((cs[j.val]!).val[n]!).val ∧ ((cs[j.val]!).val[n]!).val ≤ 2 ^ 17)
+    (ser : Slice Std.U8) (hs : ser.length = 18) (hj2 : j.val < 2) :
+    simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_17_loop.body (chunkAt cs rem j) ser ⦃ r =>
+      ∃ (j' : Usize) (s' : Slice Std.U8), j'.val = j.val + 1 ∧ r = cont (chunkAt cs rem j', s') ∧
+      s'.length = 18 ∧ (∀ k < 18, (k < 9 * j.val ∨ 9 * j.val + 9 ≤ k) → s'.val[k]! = ser.val[k]!) ∧
+      ∀ b < 9, ∀ t < 8, (s'.val[9 * j.val + b]!).bv.getLsbD t =
+        (fun (x : Std.I32) (m : ℕ) => ((2 ^ 17 : ℤ) - x.val).toNat.testBit m)
+          ((cs[j.val]!).val[(8 * b + t) / 18]!) ((8 * b + t) % 18) ⦄ := by
+  generalize hc' : cs[j.val]! = c at hcl hc ⊢
+  unfold simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_17_loop.body
+  step with chunk_next_lt cs rem j hj hcs as ⟨o, it, j', hj', ho, hit⟩
+  subst ho hit
+  rw [hc']
+  have hcv : c.val.length = 4 := hcl
+  have h0 := hc 0 (by omega); have h1 := hc 1 (by omega)
+  have h2 := hc 2 (by omega); have h3 := hc 3 (by omega)
+  rw [getElem!_pos c.val 0 (by omega)] at h0
+  rw [getElem!_pos c.val 1 (by omega)] at h1
+  rw [getElem!_pos c.val 2 (by omega)] at h2
+  rw [getElem!_pos c.val 3 (by omega)] at h3
+  have hsl : ser.val.length = 18 := hs
+  simp only [gamma1_17_eq, bind_ok]
+  step*
+  all_goals try (simp_all only [Slice.set_length]; scalar_tac)
+  have r17 : i17 = i13 := by
+    rw [i17_post]; simp only [serialized3_post]; simp [Slice.set_val_eq, i12_post, i16_post]
+  have r28 : i28 = i24 := by
+    rw [i28_post]; simp only [serialized6_post]; simp [Slice.set_val_eq, i23_post, i27_post]
+  have r39 : i39 = i35 := by
+    rw [i39_post]; simp only [serialized9_post]; simp [Slice.set_val_eq, i34_post, i38_post]
+  rw [r17] at i18_post1
+  rw [r28] at i29_post1
+  rw [r39] at i40_post1
+  have hlen : s.length = 18 := by
+    rw [s_post, serialized11_post, serialized10_post, serialized9_post, serialized8_post, serialized7_post, serialized6_post, serialized5_post, serialized4_post, serialized3_post, serialized2_post, serialized1_post]; simp only [Slice.set_length]; exact hs
+  refine ⟨j', _, hj', rfl, hlen, fun k hk hk' => ?_, fun b hb t ht => ?_⟩
+  · rw [← Slice.getElem!_Nat_eq, ← Slice.getElem!_Nat_eq, s_post, serialized11_post, serialized10_post, serialized9_post, serialized8_post, serialized7_post, serialized6_post, serialized5_post, serialized4_post, serialized3_post, serialized2_post, serialized1_post]
+    repeat rw [Slice.getElem!_Nat_set_ne _ _ _ _ (by omega)]
+  · have e0 : ∀ m, ((2 ^ 17 : ℤ) - (c.val[0]!).val).toNat.testBit m = coefficient0.bv.getLsbD m :=
+      fun m => by
+        rw [getElem!_pos c.val 0 (by omega), ← i1_post, show (2 ^ 17 : ℤ) = 131072 by norm_num,
+          ← coefficient0_post,
+          i32_testBit _ (by rw [coefficient0_post, i1_post]; omega)]
+    have e1 : ∀ m, ((2 ^ 17 : ℤ) - (c.val[1]!).val).toNat.testBit m = coefficient1.bv.getLsbD m :=
+      fun m => by
+        rw [getElem!_pos c.val 1 (by omega), ← i3_post, show (2 ^ 17 : ℤ) = 131072 by norm_num,
+          ← coefficient1_post,
+          i32_testBit _ (by rw [coefficient1_post, i3_post]; omega)]
+    have e2 : ∀ m, ((2 ^ 17 : ℤ) - (c.val[2]!).val).toNat.testBit m = coefficient2.bv.getLsbD m :=
+      fun m => by
+        rw [getElem!_pos c.val 2 (by omega), ← i4_post, show (2 ^ 17 : ℤ) = 131072 by norm_num,
+          ← coefficient2_post,
+          i32_testBit _ (by rw [coefficient2_post, i4_post]; omega)]
+    have e3 : ∀ m, ((2 ^ 17 : ℤ) - (c.val[3]!).val).toNat.testBit m = coefficient3.bv.getLsbD m :=
+      fun m => by
+        rw [getElem!_pos c.val 3 (by omega), ← i5_post, show (2 ^ 17 : ℤ) = 131072 by norm_num,
+          ← coefficient3_post,
+          i32_testBit _ (by rw [coefficient3_post, i5_post]; omega)]
+    have z0 := i32_bit_zero coefficient0 18 (by rw [coefficient0_post, i1_post]; omega)
+      (by rw [coefficient0_post, i1_post]; omega)
+    have z1 := i32_bit_zero coefficient1 18 (by rw [coefficient1_post, i3_post]; omega)
+      (by rw [coefficient1_post, i3_post]; omega)
+    have z2 := i32_bit_zero coefficient2 18 (by rw [coefficient2_post, i4_post]; omega)
+      (by rw [coefficient2_post, i4_post]; omega)
+    rw [← Slice.getElem!_Nat_eq, s_post, serialized11_post, serialized10_post, serialized9_post, serialized8_post, serialized7_post, serialized6_post, serialized5_post, serialized4_post, serialized3_post, serialized2_post, serialized1_post]
+    interval_cases b <;>
+    · repeat (first
+        | rw [Slice.getElem!_Nat_set_ne _ _ _ _ (by omega)]
+        | rw [Slice.getElem!_Nat_set_eq _ _ _ _
+          ⟨by omega, by first | omega | (simp only [Slice.set_length]; omega)⟩])
+      interval_cases t <;> simp only [Nat.reduceMul, Nat.reduceAdd, Nat.reduceDiv, Nat.reduceMod,
+        e0, e1, e2, e3] <;>
+        simp [IScalar.hcast_bv_eq, BitVec.getElem_signExtend, BitVec.getElem_sshiftRight,
+          BitVec.getElem_shiftLeft, BitVec.getElem_or, i7_post, i10_post, i13_post, i15_post, i18_post1,
+          i21_post, i24_post, i26_post, i29_post1, i32_post, i35_post, i37_post, i40_post1, i43_post,
+          i46_post, i8_post1, i11_post1, i14_post1, i19_post1, i22_post1, i25_post1, i30_post1, i33_post1, i36_post1, i41_post1, i44_post1, z0, z1, z2]
+
+/-- The constant `2^19`. -/
+theorem gamma1_19_eq : simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_19.GAMMA1 =
+    ok 524288#i32 := by
+  unfold simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_19.GAMMA1; rfl
+
+set_option maxHeartbeats 2000000 in
+/-- One chunk of `γ₁ = 2^19` packing: two lanes into five bytes. -/
+theorem gamma1_19_body (cs : List (Slice Std.I32)) (rem : Slice Std.I32) (j : Usize)
+    (hj : j.val < cs.length) (hcs : cs.length ≤ Usize.max) (hcl : (cs[j.val]!).length = 2)
+    (hc : ∀ n < 2, -2 ^ 19 < ((cs[j.val]!).val[n]!).val ∧ ((cs[j.val]!).val[n]!).val ≤ 2 ^ 19)
+    (ser : Slice Std.U8) (hs : ser.length = 20) (hj4 : j.val < 4) :
+    simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_19_loop.body (chunkAt cs rem j) ser ⦃ r =>
+      ∃ (j' : Usize) (s' : Slice Std.U8), j'.val = j.val + 1 ∧ r = cont (chunkAt cs rem j', s') ∧
+      s'.length = 20 ∧ (∀ k < 20, (k < 5 * j.val ∨ 5 * j.val + 5 ≤ k) → s'.val[k]! = ser.val[k]!) ∧
+      ∀ b < 5, ∀ t < 8, (s'.val[5 * j.val + b]!).bv.getLsbD t =
+        (fun (x : Std.I32) (m : ℕ) => ((2 ^ 19 : ℤ) - x.val).toNat.testBit m)
+          ((cs[j.val]!).val[(8 * b + t) / 20]!) ((8 * b + t) % 20) ⦄ := by
+  generalize hc' : cs[j.val]! = c at hcl hc ⊢
+  unfold simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_19_loop.body
+  step with chunk_next_lt cs rem j hj hcs as ⟨o, it, j', hj', ho, hit⟩
+  subst ho hit
+  rw [hc']
+  have hcv : c.val.length = 2 := hcl
+  have h0 := hc 0 (by omega); have h1 := hc 1 (by omega)
+  rw [getElem!_pos c.val 0 (by omega)] at h0
+  rw [getElem!_pos c.val 1 (by omega)] at h1
+  have hsl : ser.val.length = 20 := hs
+  simp only [gamma1_19_eq, bind_ok]
+  step*
+  all_goals try (simp_all only [Slice.set_length]; scalar_tac)
+  have r15 : i15 = i11 := by
+    rw [i15_post]; simp only [serialized3_post]; simp [Slice.set_val_eq, i10_post, i14_post]
+  rw [r15] at i16_post1
+  have hlen : s.length = 20 := by
+    rw [s_post, serialized5_post, serialized4_post, serialized3_post, serialized2_post, serialized1_post]; simp only [Slice.set_length]; exact hs
+  refine ⟨j', _, hj', rfl, hlen, fun k hk hk' => ?_, fun b hb t ht => ?_⟩
+  · rw [← Slice.getElem!_Nat_eq, ← Slice.getElem!_Nat_eq, s_post, serialized5_post, serialized4_post, serialized3_post, serialized2_post, serialized1_post]
+    repeat rw [Slice.getElem!_Nat_set_ne _ _ _ _ (by omega)]
+  · have e0 : ∀ m, ((2 ^ 19 : ℤ) - (c.val[0]!).val).toNat.testBit m = coefficient0.bv.getLsbD m :=
+      fun m => by
+        rw [getElem!_pos c.val 0 (by omega), ← i1_post, show (2 ^ 19 : ℤ) = 524288 by norm_num,
+          ← coefficient0_post, i32_testBit _ (by rw [coefficient0_post, i1_post]; omega)]
+    have e1 : ∀ m, ((2 ^ 19 : ℤ) - (c.val[1]!).val).toNat.testBit m = coefficient1.bv.getLsbD m :=
+      fun m => by
+        rw [getElem!_pos c.val 1 (by omega), ← i3_post, show (2 ^ 19 : ℤ) = 524288 by norm_num,
+          ← coefficient1_post, i32_testBit _ (by rw [coefficient1_post, i3_post]; omega)]
+    have z0 := i32_bit_zero coefficient0 20 (by rw [coefficient0_post, i1_post]; omega)
+      (by rw [coefficient0_post, i1_post]; omega)
+    rw [← Slice.getElem!_Nat_eq, s_post, serialized5_post, serialized4_post, serialized3_post, serialized2_post, serialized1_post]
+    interval_cases b <;>
+    · repeat (first
+        | rw [Slice.getElem!_Nat_set_ne _ _ _ _ (by omega)]
+        | rw [Slice.getElem!_Nat_set_eq _ _ _ _
+          ⟨by omega, by first | omega | (simp only [Slice.set_length]; omega)⟩])
+      interval_cases t <;> simp only [Nat.reduceMul, Nat.reduceAdd, Nat.reduceDiv, Nat.reduceMod,
+        e0, e1] <;>
+        simp [IScalar.hcast_bv_eq, BitVec.getElem_signExtend, BitVec.getElem_sshiftRight,
+          BitVec.getElem_shiftLeft, BitVec.getElem_or, i5_post, i8_post, i11_post, i13_post, i16_post1,
+          i19_post, i22_post, i6_post1, i9_post1, i12_post1, i17_post1, i20_post1, z0]
+/-- **`γ₁ = 2^17` packing of a unit**: the numbers `2^17 - z`, 18 bits each. -/
+theorem gamma1_17_serialize_spec (u : SU) (out : Slice Std.U8) (hout : out.length = 18)
+    (hu : ∀ n < 8, -2 ^ 17 < (u.values.val[n]!).val ∧ (u.values.val[n]!).val ≤ 2 ^ 17) :
+    simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_17 u out ⦃ r => r.length = 18 ∧
+      ByteBitsF 18 (fun (x : Std.I32) (m : ℕ) => ((2 ^ 17 : ℤ) - x.val).toNat.testBit m)
+        u.values.val r.val ⦄ := by
+  unfold simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_17
+    simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_17_loop
+  simp only [bind_ok, lift]
+  step with unit_chunks u 4#usize (by decide) as ⟨ce, hlen, hce⟩
+  rw [enumerate_eq]
+  simp only [bind_ok]
+  have h2 : ce.chunks.length = 2 := hlen
+  have e : u.values.val = (Std.Array.to_slice u.values).val := (Std.Array.val_to_slice _).symm
+  rw [e]
+  refine ser_chunks_spec _ _ (Std.Array.to_slice u.values) 4 9 18 18 (by decide) ce
+    (fun j hj => by rw [hce j hj, e]) (by rw [h2]) ?_ ?_ out hout
+  · intro j s hj hs
+    have hcl : (ce.chunks[j.val]!).length = 4 := by
+      simp only [Slice.length, hce j.val hj, List.length_take, List.length_drop]; simp; omega
+    refine gamma1_17_body ce.chunks ce.remainder j hj (by scalar_tac) hcl (fun n hn => ?_) s hs
+      (by omega)
+    rw [hce j.val hj, List.getElem!_take_of_lt _ _ _ hn, List.getElem!_drop]
+    exact hu _ (by omega)
+  · intro j s hj
+    simp only [simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_17_loop.body]
+    rw [chunk_next_ge _ _ _ (by omega)]
+    simp
+
+/-- **`γ₁ = 2^19` packing of a unit**: the numbers `2^19 - z`, 20 bits each. -/
+theorem gamma1_19_serialize_spec (u : SU) (out : Slice Std.U8) (hout : out.length = 20)
+    (hu : ∀ n < 8, -2 ^ 19 < (u.values.val[n]!).val ∧ (u.values.val[n]!).val ≤ 2 ^ 19) :
+    simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_19 u out ⦃ r => r.length = 20 ∧
+      ByteBitsF 20 (fun (x : Std.I32) (m : ℕ) => ((2 ^ 19 : ℤ) - x.val).toNat.testBit m)
+        u.values.val r.val ⦄ := by
+  unfold simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_19
+    simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_19_loop
+  simp only [bind_ok, lift]
+  step with unit_chunks u 2#usize (by decide) as ⟨ce, hlen, hce⟩
+  rw [enumerate_eq]
+  simp only [bind_ok]
+  have h4 : ce.chunks.length = 4 := hlen
+  have e : u.values.val = (Std.Array.to_slice u.values).val := (Std.Array.val_to_slice _).symm
+  rw [e]
+  refine ser_chunks_spec _ _ (Std.Array.to_slice u.values) 2 5 20 20 (by decide) ce
+    (fun j hj => by rw [hce j hj, e]) (by rw [h4]) ?_ ?_ out hout
+  · intro j s hj hs
+    have hcl : (ce.chunks[j.val]!).length = 2 := by
+      simp only [Slice.length, hce j.val hj, List.length_take, List.length_drop]; simp; omega
+    refine gamma1_19_body ce.chunks ce.remainder j hj (by scalar_tac) hcl (fun n hn => ?_) s hs
+      (by omega)
+    rw [hce j.val hj, List.getElem!_take_of_lt _ _ _ hn, List.getElem!_drop]
+    exact hu _ (by omega)
+  · intro j s hj
+    simp only [simd.portable.encoding.gamma1.serialize_when_gamma1_is_2_pow_19_loop.body]
+    rw [chunk_next_ge _ _ _ (by omega)]
+    simp
+
+/-- `γ₁` packing of a unit with lanes in `(-γ₁, γ₁]`, as numbers. -/
+theorem gamma1_serialize_packed (ge : Usize) (hge : ge.val = 17 ∨ ge.val = 19) (u : SU)
+    (out : Slice Std.U8) (hout : out.length = ge.val + 1)
+    (hu : ∀ n < 8, -2 ^ ge.val < (u.values.val[n]!).val ∧ (u.values.val[n]!).val ≤ 2 ^ ge.val) :
+    simd.portable.encoding.gamma1.serialize u out ge ⦃ r => r.length = ge.val + 1 ∧
+      PackedBits (ge.val + 1) (fun n => (2 ^ ge.val - (u.values.val[n]!).val).toNat)
+        (r.val.map toUInt8) ⦄ := by
+  rcases hge with h | h
+  · simp only [simd.portable.encoding.gamma1.serialize, h]
+    rw [h] at hout hu
+    apply WP.spec_mono (gamma1_17_serialize_spec u out hout hu)
+    rintro r ⟨hl, hb⟩
+    exact ⟨hl, packed_of_byteBitsF 18 (fun x => ((2 ^ 17 : ℤ) - x.val).toNat) _ _ hb⟩
+  · simp only [simd.portable.encoding.gamma1.serialize, h]
+    rw [h] at hout hu
+    apply WP.spec_mono (gamma1_19_serialize_spec u out hout hu)
+    rintro r ⟨hl, hb⟩
+    exact ⟨hl, packed_of_byteBitsF 20 (fun x => ((2 ^ 19 : ℤ) - x.val).toNat) _ _ hb⟩
+
+/-- **`γ₁` packing of a polynomial** with coefficients in `(-γ₁, γ₁]`: the numbers `γ₁ - z`. -/
+theorem poly_gamma1_serialize_spec (ge : Usize) (hge : ge.val = 17 ∨ ge.val = 19) (re : Poly)
+    (serialized : Slice Std.U8) (hs : serialized.length = 32 * (ge.val + 1))
+    (hre : ∀ n < 256, -2 ^ ge.val < coeffZ re.simd_units n ∧ coeffZ re.simd_units n ≤ 2 ^ ge.val) :
+    encoding.gamma1.serialize portableOps re serialized ge ⦃ r => r.length = 32 * (ge.val + 1) ∧
+      PackedBits (ge.val + 1) (fun n => (2 ^ ge.val - coeffZ re.simd_units n).toNat)
+        (r.val.map toUInt8) ⦄ := by
+  unfold encoding.gamma1.serialize encoding.gamma1.serialize_loop
+  simp only [lift, bind_ok, core.slice.Slice.iter, enumerate_eq]
+  have hge' : ge.val < 20 := by omega
+  have hW : ge + 1#usize = ok (usz (ge.val + 1)) := by
+    have e := usz_add_ok (a := ge.val) (b := 1) (by omega)
+    rwa [usz_of_val, ← eq_usz (x := 1#usize) (by simp)] at e
+  refine ser_poly_coeffs (usz (ge.val + 1)) _ (usz_val (by omega)) (by omega)
+    (fun u s => simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.gamma1_serialize
+      u s ge)
+    (by
+      funext x
+      unfold encoding.gamma1.serialize_loop.body serBody
+      simp only [hW, bind_ok]
+      congr 1
+      funext y
+      rcases y with ⟨_ | ⟨i, u⟩, it⟩
+      · rfl
+      · rfl)
+    (fun z => (2 ^ ge.val - z).toNat) (fun z => -2 ^ ge.val < z ∧ z ≤ 2 ^ ge.val)
+    (fun u s hu hs => gamma1_serialize_packed ge hge u s hs hu) re.simd_units hre serialized hs
 
 end Bridge.MlDsa
