@@ -12,7 +12,12 @@ on one coefficient, as integers:
 * `montgomery_reduce_element` takes an `i64` value `v` with `|v| ≤ 2^62` and returns `r` with
   `r · 2^32 = v - k · q` for some `|k| ≤ 2^31`, so `r ≡ v · 2^-32 (mod q)`;
 * `power2round_element` takes `t` with `|t| < q` and returns FIPS 204's `Power2Round` of
-  `t mod q`, as integers.
+  `t mod q`, as integers;
+* `decompose_element` and `use_one_hint` take `r` with `|r| < q` and return `Decompose` and
+  `UseHint` of `r mod q` (`decomposeHigh`, `decomposeLow`, `useOneHint`), for both values of `γ₂`.
+  Division by `2γ₂` is a multiplication by a constant and a shift; `omega` checks that it rounds as
+  `Decompose` does for every `r`;
+* `compute_one_hint` returns `oneHint` of its arguments.
 
 The build with overflow checks panics if an intermediate value does not fit in its type; the
 bounds in the hypotheses are what rule that out.
@@ -25,6 +30,7 @@ open Aeneas Aeneas.Std Result
 namespace Bridge.MlDsa
 open libcrux_ml_dsa
 
+/-- The bounds of `i32`, as numbers. -/
 theorem i32_min : I32.min = -2147483648 := by simp [I32.min, I32.numBits]
 theorem i32_max : I32.max = 2147483647 := by simp [I32.max, I32.numBits]
 
@@ -54,6 +60,7 @@ theorem and_of_neg_one {x : Std.I32} (y : Std.I32) (hx : x.val = -1) : (x &&& y)
   show (x.bv &&& y.bv).toInt = y.bv.toInt
   rw [this, BitVec.allOnes_and]
 
+/-- `0 & y = 0`. -/
 theorem and_of_zero {x : Std.I32} (y : Std.I32) (hx : x.val = 0) : (x &&& y).val = 0 := by
   have : x.bv = 0#32 := by
     apply BitVec.eq_of_toInt_eq
@@ -197,5 +204,240 @@ theorem power2round_element_spec (t : Std.I32) (h1 : -8380417 < t.val) (h2 : t.v
     rw [hi6, Int.shiftLeft_eq, show I32.size = 2 ^ 32 by simp [I32.size, I32.numBits]]
     exact bmod32_of_le (by omega) (by omega)
   step*
+
+/-! ## Decompose and the hints -/
+
+theorem toInt_of_toNat_lt {b : BitVec 32} (h : b.toNat < 2 ^ 31) : b.toInt = b.toNat := by
+  rw [BitVec.toInt_eq_toNat_cond]; simp; omega
+
+/-- A 32-bit vector with a nonnegative signed value has it as its unsigned value. -/
+theorem toNat_of_toInt_nonneg {b : BitVec 32} (h : 0 ≤ b.toInt) : (b.toNat : ℤ) = b.toInt := by
+  rw [BitVec.toInt_eq_toNat_cond] at *
+  split at * <;> omega
+
+/-- `x & 15` of a nonnegative `i32` is `x mod 16`. -/
+theorem and_15 (x : Std.I32) (h : 0 ≤ x.val) : (x &&& 15#i32).val = x.val % 16 := by
+  have hx : (x.bv.toNat : ℤ) = x.val := toNat_of_toInt_nonneg h
+  change (x.bv &&& (15#32 : BitVec 32)).toInt = x.val % 16
+  have e : (x.bv &&& (15#32 : BitVec 32)).toNat = x.bv.toNat % 16 := by
+    rw [BitVec.toNat_and, show (15#32 : BitVec 32).toNat = 2 ^ 4 - 1 from rfl,
+      Nat.and_two_pow_sub_one_eq_mod]
+  rw [toInt_of_toNat_lt (by rw [e]; omega), e]
+  push_cast; rw [hx]
+
+/-- `(x ^ 0) & x = x`. -/
+theorem xor_zero_and (x y : Std.I32) (hy : y.val = 0) : ((x ^^^ y) &&& x).val = x.val := by
+  have : y.bv = 0#32 := BitVec.eq_of_toInt_eq (by rw [show y.bv.toInt = y.val from rfl, hy]; decide)
+  show ((x.bv ^^^ y.bv) &&& x.bv).toInt = x.bv.toInt
+  rw [this, BitVec.xor_zero, BitVec.and_self]
+
+/-- `(x ^ -1) & x = 0`. -/
+theorem xor_neg_one_and (x y : Std.I32) (hy : y.val = -1) : ((x ^^^ y) &&& x).val = 0 := by
+  have : y.bv = BitVec.allOnes 32 :=
+    BitVec.eq_of_toInt_eq (by rw [show y.bv.toInt = y.val from rfl, hy]; decide)
+  show ((x.bv ^^^ y.bv) &&& x.bv).toInt = 0
+  rw [this, BitVec.xor_allOnes, BitVec.and_comm, BitVec.and_not_self]; decide
+
+
+
+/-- The high part of FIPS 204's `Decompose` of `R ∈ [0, q)` with `γ₂ = g`, as an integer. -/
+def decomposeHigh (g R : ℤ) : ℤ :=
+  if 2 * g * (if R % (2 * g) ≤ g then R / (2 * g) else R / (2 * g) + 1) = 8380416 then 0
+  else if R % (2 * g) ≤ g then R / (2 * g) else R / (2 * g) + 1
+
+/-- The low part of FIPS 204's `Decompose` of `R ∈ [0, q)` with `γ₂ = g`, as an integer. -/
+def decomposeLow (g R : ℤ) : ℤ :=
+  if R - decomposeHigh g R * (2 * g) > 4190208 then R - decomposeHigh g R * (2 * g) - 8380417
+  else R - decomposeHigh g R * (2 * g)
+
+/-- The bounds of `decomposeHigh` that keep `decompose_element` from overflowing. -/
+theorem decomposeHigh_bounds {g R : ℤ} (hg : g = 95232 ∨ g = 261888) (h0 : 0 ≤ R)
+    (h1 : R < 8380417) :
+    0 ≤ decomposeHigh g R ∧ 2 * g * decomposeHigh g R ≤ 8380416 - 2 * g ∧
+      -g ≤ R - decomposeHigh g R * (2 * g) ∧ R - decomposeHigh g R * (2 * g) < 8380417 := by
+  unfold decomposeHigh
+  rcases hg with rfl | rfl <;> split_ifs <;> omega
+
+/-- **Decompose** on one coefficient `r` with `|r| < q`, for both values of `γ₂`. -/
+theorem decompose_element_spec (gamma2 r : Std.I32)
+    (hg : gamma2.val = 95232 ∨ gamma2.val = 261888)
+    (h1 : -8380417 < r.val) (h2 : r.val < 8380417) :
+    simd.portable.arithmetic.decompose_element gamma2 r ⦃ p =>
+      p.2.val = decomposeHigh gamma2.val (r.val % 8380417) ∧
+      p.1.val = decomposeLow gamma2.val (r.val % 8380417) ⦄ := by
+  unfold simd.portable.arithmetic.decompose_element
+  simp only [simd.traits.FIELD_MODULUS]
+  step as ⟨i, hi, _⟩
+  step as ⟨i1, hi1, _⟩
+  rw [sign_mask_and _ hi] at hi1
+  have hm : (8380417#i32).val = 8380417 := rfl
+  have e : i1.val = r.val % 8380417 - r.val := by
+    rw [hi1, hm]; split <;> omega
+  have hb := Int.emod_nonneg r.val (b := 8380417) (by norm_num)
+  have hb' := Int.emod_lt_of_pos r.val (b := 8380417) (by norm_num)
+  step as ⟨r1, hr1⟩
+  step as ⟨i2, hi2⟩
+  step as ⟨c, hc, _⟩
+  have ec : c.val = (r.val % 8380417 + 127) / 128 := by
+    rw [hc, Int.shiftRight_eq_div_pow, hi2, hr1, e]; norm_num
+  rcases hg with hg | hg
+  · have : gamma2 = 95232#i32 := by rw [IScalar.eq_equiv]; exact hg
+    subst this
+    split
+    · simp only [core.hint.black_box]
+      step as ⟨i3, hi3⟩
+      step as ⟨i4, hi4, _⟩
+      step as ⟨i5, hi5⟩
+      step as ⟨res, hres, _⟩
+      step as ⟨i6, hi6⟩
+      step as ⟨i7, hi7, _⟩
+      step as ⟨i9, _, hi9⟩
+      have e9 : i9 = res ^^^ i7 := by rw [IScalar.eq_equiv_bv_eq, hi9]; rfl
+      subst e9
+      have e4 : i4.val = 2 ^ 23 := by rw [hi4]; norm_num [I32.size, I32.numBits, Int.shiftLeft_eq]
+      have eres : res.val = if r.val % 8380417 % 190464 ≤ 95232 then r.val % 8380417 / 190464
+          else r.val % 8380417 / 190464 + 1 := by
+        rw [hres, Int.shiftRight_eq_div_pow, hi5, hi3, e4, ec]
+        generalize r.val % 8380417 = R at *
+        split <;> omega
+      have e11 : ((res ^^^ i7) &&& res).val = decomposeHigh 95232 (r.val % 8380417) := by
+        have : 0 ≤ res.val ∧ res.val ≤ 44 := by
+          rw [eres]; generalize r.val % 8380417 = R at *; split <;> omega
+        rw [Int.shiftRight_eq_div_pow, hi6] at hi7
+        unfold decomposeHigh
+        by_cases h44 : res.val = 44
+        · rw [xor_neg_one_and _ _ (by rw [hi7, h44]; norm_num)]
+          rw [eres] at h44; generalize r.val % 8380417 = R at *
+          split <;> split at h44 <;> omega
+        · rw [xor_zero_and _ _ (by rw [hi7]; omega), eres]
+          rw [eres] at h44; generalize r.val % 8380417 = R at *
+          split <;> split <;> omega
+      have hH := decomposeHigh_bounds (Or.inl rfl) hb hb'
+      step*
+      all_goals
+        have : (95232#i32).val = 95232 := rfl
+        simp only [e11, this, i32_min, i32_max] at *
+        rw [sign_mask_and _ i7_post] at i8_post
+        simp only [i4_post] at i5_post
+        norm_num at i5_post
+        rw [hm] at i8_post
+        rw [alpha_post] at i3_post
+        try simp only [true_and]
+        try unfold decomposeLow
+        generalize decomposeHigh 95232 (r.val % 8380417) = H at *
+      all_goals
+        by_cases h6 : i6.val < 0 <;> simp only [h6, ite_true, ite_false] at i8_post
+        all_goals (try split_ifs) <;> omega
+    · rename_i h; exact absurd h (by decide)
+    · rename_i h1 h2; exact absurd rfl h1
+  · have : gamma2 = 261888#i32 := by rw [IScalar.eq_equiv]; exact hg
+    subst this
+    split
+    · rename_i h; exact absurd h (by decide)
+    · step as ⟨i3, hi3⟩
+      step as ⟨i4, hi4, _⟩
+      step as ⟨i5, hi5⟩
+      step as ⟨res, hres, _⟩
+      have e4 : i4.val = 2 ^ 21 := by rw [hi4]; norm_num [I32.size, I32.numBits, Int.shiftLeft_eq]
+      have eres : res.val = if r.val % 8380417 % 523776 ≤ 261888 then r.val % 8380417 / 523776
+          else r.val % 8380417 / 523776 + 1 := by
+        rw [hres, Int.shiftRight_eq_div_pow, hi5, hi3, e4, ec]
+        generalize r.val % 8380417 = R at *
+        split <;> omega
+      have e11 : (res &&& 15#i32).val = decomposeHigh 261888 (r.val % 8380417) := by
+        have : 0 ≤ res.val := by
+          rw [eres]; generalize r.val % 8380417 = R at *; split <;> omega
+        rw [and_15 _ this, eres]
+        unfold decomposeHigh
+        generalize r.val % 8380417 = R at *
+        split_ifs <;> omega
+      have hH := decomposeHigh_bounds (Or.inr rfl) hb hb'
+      step*
+      all_goals
+        have : (261888#i32).val = 261888 := rfl
+        simp only [e11, this, i32_min, i32_max] at *
+        rw [sign_mask_and _ i7_post] at i8_post
+        simp only [i4_post] at i5_post
+        norm_num at i5_post
+        rw [hm] at i8_post
+        rw [alpha_post] at i3_post
+        try simp only [true_and]
+        try unfold decomposeLow
+        generalize decomposeHigh 261888 (r.val % 8380417) = H at *
+      all_goals
+        by_cases h6 : i6.val < 0 <;> simp only [h6, ite_true, ite_false] at i8_post
+        all_goals (try split_ifs) <;> omega
+    · rename_i h1 h2; exact absurd rfl h2
+
+/-- The hint bit of a coefficient, as `compute_one_hint` computes it from the low part `low` of the
+commitment minus `c·s₂` and the high part of the next one. -/
+def oneHint (low high g : ℤ) : ℤ :=
+  if low > g ∨ low < -g ∨ (low = -g ∧ high ≠ 0) then 1 else 0
+
+/-- The hint bit of one coefficient. -/
+theorem compute_one_hint_spec (low high gamma2 : Std.I32) (hg : 0 ≤ gamma2.val) :
+    simd.portable.arithmetic.compute_one_hint low high gamma2 ⦃ r =>
+      r.val = oneHint low.val high.val gamma2.val ⦄ := by
+  unfold simd.portable.arithmetic.compute_one_hint oneHint
+  step*
+  all_goals (split_ifs <;> simp_all)
+  scalar_tac
+
+/-- `UseHint` on one coefficient (FIPS 204, Algorithm 40), as integers. -/
+def useOneHint (g R h : ℤ) : ℤ :=
+  if h = 0 then decomposeHigh g R
+  else if decomposeLow g R > 0 then
+    (decomposeHigh g R + 1) % (8380416 / (2 * g))
+  else (decomposeHigh g R - 1) % (8380416 / (2 * g))
+
+/-- **UseHint** on one coefficient `r` with `|r| < q` and a hint bit, for both values of `γ₂`. -/
+theorem use_one_hint_spec (gamma2 r hint : Std.I32)
+    (hg : gamma2.val = 95232 ∨ gamma2.val = 261888)
+    (h1 : -8380417 < r.val) (h2 : r.val < 8380417) (hh : hint.val = 0 ∨ hint.val = 1) :
+    simd.portable.arithmetic.use_one_hint gamma2 r hint ⦃ x =>
+      x.val = useOneHint gamma2.val (r.val % 8380417) hint.val ⦄ := by
+  unfold simd.portable.arithmetic.use_one_hint
+  step with decompose_element_spec as ⟨r0, r1, hr1, hr0⟩
+  have hb := Int.emod_nonneg r.val (b := 8380417) (by norm_num)
+  have hb' := Int.emod_lt_of_pos r.val (b := 8380417) (by norm_num)
+  have hH := decomposeHigh_bounds hg hb hb'
+  unfold useOneHint
+  rw [← hr1, ← hr0]
+  by_cases hz : hint = 0#i32
+  · have : hint.val = 0 := by rw [hz]; rfl
+    simp only [hz, ↓reduceIte]
+    step*
+  have hz' : hint.val = 1 := by
+    rcases hh with hh | hh
+    · exact absurd (by rw [IScalar.eq_equiv]; exact hh) hz
+    · exact hh
+  simp only [hz, ↓reduceIte, hz']
+  rcases hg with hg | hg
+  · have : gamma2 = 95232#i32 := by rw [IScalar.eq_equiv]; exact hg
+    subst this
+    split
+    · rw [hg] at hH
+      split_ifs <;> step*
+    · rename_i h; exact absurd h (by decide)
+    · rename_i h1 h2; exact absurd rfl h1
+  · have : gamma2 = 261888#i32 := by rw [IScalar.eq_equiv]; exact hg
+    subst this
+    split
+    · rename_i h; exact absurd h (by decide)
+    · rw [hg] at hH hr0 hr1
+      have hp : (r0 > 0#i32) ↔ r0.val > 0 := by
+        constructor <;> intro h <;> scalar_tac
+      by_cases hpos : r0.val > 0
+      · simp only [hp.2 hpos, ↓reduceIte, hpos, hg]
+        step as ⟨i, hi⟩
+        norm_num
+        rw [and_15 _ (by omega), hi, hz']
+      · simp only [mt hp.1 hpos, ↓reduceIte, hpos, hg]
+        step as ⟨i, hi⟩
+        norm_num
+        by_cases h0 : r1.val = 0
+        · rw [and_of_neg_one _ (by omega), h0]; rfl
+        · rw [and_15 _ (by omega), hi, hz']
+    · rename_i h1 h2; exact absurd rfl h2
 
 end Bridge.MlDsa
