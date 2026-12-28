@@ -122,7 +122,9 @@ The tests run NIST's ACVP vectors on the translation, in the same two ways as fo
 Translated in both builds, **Proved** equal to the model, and **Tested** (`lake exe mlkem_tests`):
 the portable `generate_key_pair`, `encapsulate`, `decapsulate`, `validate_public_key` and
 `validate_private_key` of `mlkem512`, `mlkem768` and `mlkem1024` reproduce all of NIST's ACVP
-vectors for ML-KEM, and so does the model. The hash functions are the translated `libcrux-sha3`,
+vectors for ML-KEM, and so does the model. Both builds also agree with the compiled crate, its
+portable code and the code it picks for the processor, on random and modified inputs
+(`scripts/check_differential.sh`). The hash functions are the translated `libcrux-sha3`,
 proved too, so no hash function is modelled. The one hypothesis, for key generation, encapsulation
 and decapsulation, is `matrixWithin params limit ρ`: rejection sampling ends within `limit` rounds
 for every entry of the matrix of the seed `ρ`. FIPS 203's loop has no bound and the crate's loop

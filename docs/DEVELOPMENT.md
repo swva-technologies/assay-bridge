@@ -44,8 +44,10 @@ on its current pins ([`PLAN.md` § 5](PLAN.md#5-toolchain-strategy)).
 | `tests/TranslationTests.lean` | Runs the translated code on NIST's vectors and against the models |
 | `tests/Fips205Sets.lean` | The translated SLH-DSA functions of each parameter set on byte strings, with the crate's translated hash code or VCVio's hash functions; shared by the test programs (library `TestSupport`) |
 | `tests/AcvpTests.lean` | Runs the translated SLH-DSA on NIST's ACVP vectors |
+| `tests/MlKemSets.lean` | Both builds of the translated ML-KEM and its model on byte strings, for the three parameter sets; shared by the test programs (library `TestSupport`) |
 | `tests/MlKemTests.lean` | Runs both builds of the translated ML-KEM and its model on NIST's ACVP vectors, and compares them on random inputs |
 | `tests/differential/`, `tests/DifferentialTests.lean`, `scripts/check_differential.sh` | Run the translated code against the compiled crates (a Rust program on the pinned fork, built by the stable compiler) on random and modified inputs, through Assay's differential runner |
+| `tests/differential-mlkem/`, `tests/MlKemDifferentialTests.lean` | The same for ML-KEM, against the published `libcrux-ml-kem`: its portable functions, and the ones its users call, which choose AVX2 or Neon code at run time. `scripts/check_differential.sh` runs both programs |
 | `scripts/replay_proofs.sh`, `scripts/ExportDeclarations.lean` | Replay every declaration the bridge rests on with Lean's kernel in a fresh environment, and check them with nanoda from an export |
 | `tests/intrinsics/`, `tests/IntrinsicTests.lean`, `scripts/check_intrinsics.sh` | Run the x86 intrinsics on the processor (a Rust program) and check the models of `Bridge/X86/` against the results |
 | `scripts/HeadlineStatements.lean` | The headline theorems restated in full, so that a changed claim breaks the build |
@@ -91,7 +93,9 @@ The `Translation` workflow repeats step 1 on every pull request and fails if a c
 changes. It also runs `scripts/check_vendor.sh`, so a crate that the fork vendors needs its
 `crate.sh`, `source.patch` and `LICENSE` here. When the fork's pin moves, move the `rev` in
 `tests/differential/Cargo.toml` with it and start its `Cargo.lock` from the fork's, so that the
-compiled reference uses the dependency versions that were translated.
+compiled reference uses the dependency versions that were translated. When the pin of
+`libcrux-ml-kem` moves, do the same in `tests/differential-mlkem`, with the `Cargo.lock` of the
+crate's archive.
 
 ## 4. Proving
 
@@ -178,7 +182,8 @@ pull request that proves it.
 CI calls `assay-gates.yml`: the build without warnings, no `sorry`, no `axiom` declarations,
 manifest drift, hypothesis consumption, the axiom audit, the headline statement freeze, and the
 naming rule. It then runs this repository's layering check, the tests, and the differential tests
-on the six fast parameter sets, one case each. To run the gates locally after `lake build`:
+on the six fast SLH-DSA parameter sets, one case each, and on the three ML-KEM sets, two cases
+each. To run the gates locally after `lake build`:
 
 ```bash
 A=.lake/packages/assay
@@ -216,7 +221,7 @@ its scripts:
   `Translated/` exactly.
 - The differential tests on all twelve parameter sets, ten cases each with VCVio's hash functions,
   and for SHAKE-128f and SHA2-128f one case end to end, with the translated hash code (half an hour
-  and ten minutes; a larger set would take hours).
+  and ten minutes; a larger set would take hours). For ML-KEM, 100 cases of each set.
 - A failure opens an issue, as for the NIST vectors.
 
 The gates apply to generated code as well. Two consequences:
