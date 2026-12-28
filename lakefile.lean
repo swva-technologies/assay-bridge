@@ -22,6 +22,10 @@ require assay from git "https://github.com/swva-technologies/assay" @ "63d7225e5
 -- `translation/tools.sh` downloads. Its Lean and Mathlib pins must equal Assay's (docs/PLAN.md § 5).
 require aeneas from git "https://github.com/AeneasVerif/aeneas" @ "6aaefc2be07fd1dc53a4074c383c29b33ff369fb" / "backends/lean"
 
+-- The SHA-256 that Odo and lean-boot link, whose specification `Bridge/Sha2/Lean256.lean` proves
+-- equal to the model. It imports only Lean's library, and builds with this repository's Lean.
+require LeanSha256 from git "https://github.com/swva-technologies/lean-sha256" @ "cd7bb7e7c05af1cad6b9ce258654957c9d25e019"
+
 /-- Hand-written Lean: the refinement layer and the proofs. -/
 @[default_target]
 lean_lib Bridge where
