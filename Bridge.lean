@@ -6,12 +6,14 @@ public import Bridge.Keccak.Hash
 public import Bridge.Keccak.Permutation
 public import Bridge.Keccak.Round
 public import Bridge.Keccak.Shake128
+public import Bridge.Keccak.Shake256
 public import Bridge.Keccak.Sponge
 public import Bridge.Keccak.Squeeze
 public import Bridge.Keccak.State
 public import Bridge.Keccak.Steps
 public import Bridge.Keccak.Xof
 public import Bridge.MlDsa.Forward
+public import Bridge.MlDsa.Hash
 public import Bridge.MlDsa.Inverse
 public import Bridge.MlDsa.Model
 public import Bridge.MlDsa.NttModel
