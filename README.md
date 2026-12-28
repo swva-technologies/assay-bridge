@@ -122,6 +122,11 @@ compiler as `cargo build --release` builds them, on the same random inputs
 boundary and of random lengths, and SLH-DSA key generation, signing and verification, where
 verification must also give the same verdict on modified signatures, messages and public keys. On
 a processor with the SHA extensions this compares the compiled SHA-NI branch with the translation.
+For ML-KEM, both builds of the translation are compared with the published `libcrux-ml-kem` on key
+generation, encapsulation, decapsulation and the key checks, with honest and modified keys and
+ciphertexts: with its portable functions, which are the ones translated and proved, and with the
+functions its users call, which run AVX2 or Neon code where the processor has it. That comparison is
+a test of the SIMD code on the inputs drawn, not a proof about it.
 A disagreement would point at what no theorem covers: Charon, Aeneas, our models of Rust's library,
 a patch, or one of the two compilers.
 
@@ -181,7 +186,8 @@ CI runs Assay's shared gates (`assay-gates.yml`) at the Assay commit pinned in
 checks that regenerating the translation changes nothing and that the fork's vendored crates are
 the published ones. The tests are a sample of NIST's vectors. Every Sunday the `Full NIST vectors`
 workflow runs all of them, and the `Independent checks` workflow replays the proofs, builds the
-translator from source and runs the differential tests on all twelve parameter sets.
+translator from source and runs the differential tests on all twelve SLH-DSA parameter sets and,
+with more inputs, on the three of ML-KEM.
 
 ## License
 

@@ -7,7 +7,8 @@
 #                 (scripts/translate_from_source.sh);
 #   differential  the translated code against the compiled Rust, ten cases per parameter set with
 #                 VCVio's hash functions and, for SHAKE-128f and SHA2-128f, one end to end with
-#                 the translated hash code (scripts/check_differential.sh).
+#                 the translated hash code, and 100 cases of each ML-KEM set
+#                 (scripts/check_differential.sh).
 #
 # To run it on a branch, start it by hand on that branch (Actions, "Independent checks", "Run
 # workflow"). A pull request that changes this file or the scripts it runs runs it too.
@@ -109,13 +110,15 @@ jobs:
         run: |
           lake env true
           lake exe cache get || true
-      # The hash functions alone, which also builds the reference and the test program.
+      # The hash functions alone, which also builds the references and the test programs.
       - name: Build, and compare the hash functions
-        run: DIFF_FILES=none DIFF_HASH_CASES=400 ./scripts/check_differential.sh
+        run: DIFF_FILES=none DIFF_HASH_CASES=400 DIFF_MLKEM_CASES=0 ./scripts/check_differential.sh
       - name: Pack the programs
         run: |
-          tar -czf differential.tar.gz -C .lake/build/bin differential_tests \
-            -C "$PWD/tests/differential/target/release" differential
+          tar -czf differential.tar.gz \
+            -C "$PWD/.lake/build/bin" differential_tests mlkem_differential_tests \
+            -C "$PWD/tests/differential/target/release" differential \
+            -C "$PWD/tests/differential-mlkem/target/release" differential-mlkem
       - uses: actions/upload-artifact@v7
         with:
           name: differential
@@ -162,10 +165,25 @@ jobs:
               ./differential_tests ./differential 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
+  differential-mlkem:
+    name: Differential, ML-KEM
+    needs: differential-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: differential
+      - run: tar -xzf differential.tar.gz
+      - name: Compare with the compiled crate
+        run: |
+          DIFF_MLKEM_CASES=100 ./mlkem_differential_tests ./differential-mlkem \
+            2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
   # GitHub emails a failed scheduled run only to the last editor of the schedule, so a failure
   # also opens an issue, or adds a comment to the one that is open.
   report:
-    needs: [proofs, translator, differential-build, differential]
+    needs: [proofs, translator, differential-build, differential, differential-mlkem]
     # A job that exceeds its time limit counts as cancelled, not failed.
     if: >-
       always() && github.event_name == 'schedule' &&
