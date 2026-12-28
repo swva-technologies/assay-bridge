@@ -351,7 +351,8 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8e | ML-KEM translated and passing ACVP, with a pure model | 500 (done) | 8c |
 | 8f | Checks of the trusted tools: proof replay, translator from source, differential tests, vendored copies | 300, with 200 of Rust and scripts (done) | 8d |
 | 8g | ML-KEM proved equal to its model, both builds | 13,600 (done) | 8e |
-| 8h | Lean-sha256 and lean-boot's SLH-DSA verification proved equal to the models | 930 (done) | 8d, a request from lean-boot |
+| 8h | ML-KEM against the compiled crate | 400, with 100 of Rust (done) | 8f, 8g |
+| 8i | Lean-sha256 and lean-boot's SLH-DSA verification proved equal to the models | 930 (done) | 8d, a request from lean-boot |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -896,7 +897,34 @@ is translated.
   the bridge's; the fork's patch files must be the bridge's, and its `Cargo.toml` must require the
   translated version.
 
-### 8h. Lean-sha256 and lean-boot's SLH-DSA verification
+### 8h. ML-KEM against the compiled crate
+
+Adam approved this on 2026-12-28.
+
+**Exit:** both builds of the translated ML-KEM return the same bytes as the compiled
+`libcrux-ml-kem` on random and modified inputs, for the three parameter sets, in CI.
+
+**Done, 2026-12-28.** What it found:
+
+- `tests/differential-mlkem` is a Rust program on the published crate, without the bridge's
+  source patch, so that patch (`0 - x` for `-x`) is tested too. It is a package of its own, because
+  its `Cargo.lock` must keep the versions in the archive of `libcrux-ml-kem`, which differ from the
+  fork's. `scripts/check_differential.sh` checks that it locks the two archives that are translated.
+- A case is 26 requests, or 27 with the last case's ciphertext: the honest key generation,
+  encapsulation, decapsulation and key checks, and the same with changed ciphertexts, encapsulation
+  keys and decapsulation keys. The changes include coefficients at and around `q`, which the key
+  check must judge, and keys that fail the check, for which the crate still returns bytes.
+- Each answer is compared with the portable functions, which are translated, and with the
+  crate's default functions, which on the processors of CI run AVX2 code. Everything agreed, the AVX2
+  code included, also on keys that fail the check.
+- Three faults planted in a copy of the crate each failed the run, which named the side that differed
+  from the model: a ciphertext comparison that always succeeds, rejection sampling that accepts `q`,
+  and a wrong modulus in one AVX2 reduction. Only the encapsulation to a random, invalid key showed
+  the last one.
+- One case takes about 30 seconds for ML-KEM-1024, nearly all of it running the Lean translation. A pull
+  request runs two cases of each set, and the weekly run 100.
+
+### 8i. Lean-sha256 and lean-boot's SLH-DSA verification
 
 Adam asked for this on 2026-12-28, as the cross-check of lean-boot's plan (its row 10.8). lean-boot
 is a UEFI firmware for the guests of Odo; it checks SLH-DSA-SHA2-128s signatures with a
@@ -966,8 +994,8 @@ anything about it. This finds wrong external models, wrong options and bad patch
    reference process and the translation as the model, on random and modified inputs
    (`scripts/check_differential.sh`, milestone 8f). A mismatch means the translation, our model of
    the Rust library, a patch or one of the compilers is wrong. The compiled crate is built by the
-   stable compiler, which is not the nightly whose MIR Charon reads. The hash functions are
-   compared the same way.
+   stable compiler, which is not the nightly whose MIR Charon reads. The hash functions and ML-KEM
+   (milestone 8h) are compared the same way.
 3. **Model against translation** on the same inputs, before the equivalence proof.
 
 The tests run the translation of the build with overflow checks; for ML-KEM they also run the
@@ -975,8 +1003,9 @@ release build, as they did before its proof. A theorem says that the release bui
 returns the same (milestones 8c and 8g), so a vector that passes on the first passes on the second.
 
 CI runs a bounded sample on each pull request, and all the vectors once a week
-(`.github/workflows/full-vectors.yml`). The differential tests run on the six fast parameter sets on
-each pull request, and on all twelve once a week (`.github/workflows/independent-checks.yml`). A full run is recorded in the pull request that changes a
+(`.github/workflows/full-vectors.yml`). The differential tests run on the six fast SLH-DSA sets and
+on ML-KEM on each pull request, and on all sets, with more cases, once a week
+(`.github/workflows/independent-checks.yml`). A full run is recorded in the pull request that changes a
 translation. Tests stay after the proof: they check the trusted parts, which no theorem covers.
 
 Code that is proved can be swapped for its model in a test when executing it is too slow. Since

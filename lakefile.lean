@@ -48,10 +48,11 @@ lean_lib Translated where
   srcDir := "."
   globs := #[.andSubmodules `Translated]
 
-/-- Code shared by the test programs: the translated SLH-DSA functions on byte strings. -/
+/-- Code shared by the test programs: the translated SLH-DSA and ML-KEM functions on byte
+strings. -/
 lean_lib TestSupport where
   srcDir := "tests"
-  roots := #[`Fips205Sets]
+  roots := #[`Fips205Sets, `MlKemSets]
 
 /-- Tests of the translated code: NIST's vectors, and comparison with the models. -/
 lean_exe translation_tests where
@@ -77,4 +78,10 @@ lean_exe mlkem_tests where
 (`tests/differential`, run by `scripts/check_differential.sh`). -/
 lean_exe differential_tests where
   root := `DifferentialTests
+  srcDir := "tests"
+
+/-- The translated ML-KEM against the compiled crate on random and modified inputs
+(`tests/differential-mlkem`, run by `scripts/check_differential.sh`). -/
+lean_exe mlkem_differential_tests where
+  root := `MlKemDifferentialTests
   srcDir := "tests"
