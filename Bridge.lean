@@ -12,6 +12,9 @@ public import Bridge.Keccak.State
 public import Bridge.Keccak.Steps
 public import Bridge.Keccak.Xof
 public import Bridge.MlDsa.Model
+public import Bridge.MlDsa.NttModel
+public import Bridge.MlDsa.Scalar
+public import Bridge.MlDsa.Vector
 public import Bridge.MlKem.Cbd
 public import Bridge.MlKem.CbdModel
 public import Bridge.MlKem.Compress
