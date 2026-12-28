@@ -160,24 +160,7 @@ theorem stateBytes32_eq (s : Spec.State) :
         Nat.reducePow, Nat.div_one]
   simp only [LeanSha256.Spec.State.bytes, LeanSha256.Spec.State.words, List.flatMap_cons,
     List.flatMap_nil, word, List.cons_append, List.nil_append]
-  have each : ∀ a b c d e f g h : UInt32, ∀ i (hi : i < 32),
-      (u32be #[a, b, c, d, e, f, g, h][i / 4]!)[i % 4]! =
-        [(a >>> 24).toUInt8, (a >>> 16).toUInt8, (a >>> 8).toUInt8, a.toUInt8,
-          (b >>> 24).toUInt8, (b >>> 16).toUInt8, (b >>> 8).toUInt8, b.toUInt8,
-          (c >>> 24).toUInt8, (c >>> 16).toUInt8, (c >>> 8).toUInt8, c.toUInt8,
-          (d >>> 24).toUInt8, (d >>> 16).toUInt8, (d >>> 8).toUInt8, d.toUInt8,
-          (e >>> 24).toUInt8, (e >>> 16).toUInt8, (e >>> 8).toUInt8, e.toUInt8,
-          (f >>> 24).toUInt8, (f >>> 16).toUInt8, (f >>> 8).toUInt8, f.toUInt8,
-          (g >>> 24).toUInt8, (g >>> 16).toUInt8, (g >>> 8).toUInt8, g.toUInt8,
-          (h >>> 24).toUInt8, (h >>> 16).toUInt8, (h >>> 8).toUInt8, h.toUInt8][i]'(by simpa using hi) := by
-    intro a b c d e f g h i hi
-    iterate 32 (rcases i with _ | i; · rfl)
-    omega
-  change (Array.ofFn _).toList = _
-  rw [Array.toList_ofFn]
-  refine List.ext_getElem (by simp) fun i h1 h2 => ?_
-  rw [List.getElem_ofFn]
-  exact each _ _ _ _ _ _ _ _ i (by simpa using h1)
+  simp [stateBytes32, stateArray, u32be, List.ofFn_succ, getElem!_mk, LeanSha256.Spec.State.words]
 
 /-- **Lean-sha256's specification and VCVio's SHA-256 are the same function.** -/
 theorem sha256_eq_digest (message : List UInt8) :
