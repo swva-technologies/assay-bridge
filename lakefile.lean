@@ -27,7 +27,7 @@ require aeneas from git "https://github.com/AeneasVerif/aeneas" @ "6aaefc2be07fd
 require LeanSha256 from git "https://github.com/swva-technologies/lean-sha256" @ "b7459e13b821a43fe927ce53b643c164b7ef1b73"
 
 -- lean-boot's specification of SLH-DSA-SHA2-128s, for the proof that it is VCVio's. Only that file is used.
-require LeanBoot from git "https://github.com/swva-technologies/lean-boot" @ "460983c1425b769dc8f57e8ad8b266e84e3d5183"
+require LeanBoot from git "https://github.com/swva-technologies/lean-boot" @ "9cdfe45ed482f397a827318a62a97d1b1f424535"
 
 /-- Hand-written Lean: the refinement layer and the proofs. -/
 @[default_target]
