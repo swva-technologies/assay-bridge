@@ -17,7 +17,7 @@ jobs:
     # Pin to the Assay commit of lakefile.lean.
     uses: swva-technologies/assay/.github/workflows/assay-gates.yml@63d7225e596df8618cc91e4fc645935d7e41335a
     with:
-      roots: Bridge Translated
+      roots: Bridge Translated CrossCheck
       source-dirs: Bridge Translated
       test-command: ./scripts/check_layering.sh && ./scripts/check_intrinsics.sh && ./scripts/fetch_vectors.sh && lake exe translation_tests && lake exe acvp_tests && lake exe mlkem_tests && lake exe mldsa_tests
       differential-command: DIFF_FILES=SHAKE-128f,SHAKE-192f,SHAKE-256f,SHA2-128f,SHA2-192f,SHA2-256f DIFF_CASES=1 DIFF_MLKEM_CASES=2 ./scripts/check_differential.sh

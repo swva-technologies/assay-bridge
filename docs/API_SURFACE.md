@@ -141,6 +141,21 @@ runs until it has 256 coefficients, so without the hypothesis the crate would no
 | The same functions in the release build | `Bridge.MlKem.release_generate_key_pair_512` and the other fourteen (`Bridge/MlKem/Release.lean`), with the same hypotheses | Proved |
 | `ind_cca::generate_keypair`, `encapsulate`, `decapsulate`, `validate_public_key`, `validate_private_key` for any parameters | `Bridge.MlKem.generate_keypair_cca_spec`, `encapsulate_cca_spec`, `decapsulate_cca_spec`, `validate_public_key_spec`, `validate_private_key_spec` (`Bridge/MlKem/IndCca.lean`), with `keygen_eq`, `encaps_eq`, `decaps_eq`, `checkEk_eq`, `checkDk_eq` (`Bridge/MlKem/Kem.lean`) relating their bytes to the model | Proved |
 
+## Lean-sha256 and lean-boot's signature check
+
+Not translated from Rust: [Lean-sha256](https://github.com/swva-technologies/lean-sha256) (the
+SHA-256 that Odo and lean-boot link) and [lean-boot](https://github.com/swva-technologies/lean-boot)
+(a UEFI firmware that checks SLH-DSA-SHA2-128s signatures) are written and proved in Lean apart from
+VCVio, with their own specifications. The theorems below say that those specifications are VCVio's
+functions, so that each project's proofs and VCVio's check each other. Both are required at pinned
+commits in `lakefile.lean`; only their specifications are imported.
+
+| Specification | Lean statement | Status |
+|---|---|---|
+| `LeanSha256.Spec.digest` | `Bridge.Sha2.sha256_eq_digest` (`Bridge/Sha2/Lean256.lean`): on every message, the bytes of VCVio's `sha256` | Proved |
+| `LeanBoot.Spec.SlhDsa.verify` | `Bridge.SlhDsa.LeanBoot.leanBoot_verify_eq` (`Bridge/SlhDsa/LeanBoot.lean`): on every public key, signature and message, VCVio's strict decoders followed by `SLHDSA.GeneralScheme.verifyInternal` on the SHA-2 primitives, whatever the secret-key `PRF` that verification never calls. `leanBoot_verify_message_eq`: on a message that starts with a pure context of at most 255 bytes, `slh_verify` in VCVio's model (`Bridge.SlhDsa.modelVerify`) | Proved |
+| The same, unforgeability | `Bridge.SlhDsa.LeanBoot.leanBoot_unforgeable`: VCVio's random-oracle scheme for SLH-DSA-SHA2-128s in FIPS 205's formats (`romScheme`) verifies exactly as `LeanBoot.Spec.SlhDsa.verify` once every query is answered by VCVio's SHA-256 and SHA-512, and VCVio's bound holds for it: against adversaries with at most `qh` oracle and `qs` signing queries, the strong unforgeability advantage is at most `sha2Bound + 3 / 256^n`. That the bound carries over to SHA-256 is the random-oracle heuristic, as in [§ 8d of the plan](PLAN.md#8d-security-corollaries-for-the-sha-2-sets) | Proved (the equation); the bound is about the random oracles |
+
 ## `libcrux-ml-dsa` 0.0.13, portable
 
 Translated in both builds and **Tested** (`lake exe mldsa_tests`): the portable

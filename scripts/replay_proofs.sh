@@ -13,18 +13,21 @@
 #            axioms propext, Classical.choice and Quot.sound. A bug of Lean's kernel that accepts
 #            a false proof would have to be shared by nanoda to pass here.
 # Both come with the Lean toolchain. Builds Bridge and Translated first.
+#
+# `Bridge` imports every module of the library but the plain files that import packages which are
+# not modules (Lean-sha256 and lean-boot); `CrossCheck` imports those.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 [ "$#" -gt 0 ] || set -- kernel nanoda
 
-lake build Bridge Translated
+lake build Bridge CrossCheck Translated
 
 for check in "$@"; do
   case "$check" in
     kernel)
-      for module in Bridge Translated; do
+      for module in Bridge CrossCheck Translated; do
         echo "replaying $module and everything it imports with Lean's kernel"
         start=$SECONDS
         lake env leanchecker --fresh "$module"
@@ -35,7 +38,7 @@ for check in "$@"; do
       work="$(mktemp -d)"
       trap 'rm -rf "$work"' EXIT
       start=$SECONDS
-      lake env lean --run scripts/ExportDeclarations.lean Bridge Translated >"$work/export.ndjson"
+      lake env lean --run scripts/ExportDeclarations.lean Bridge CrossCheck Translated >"$work/export.ndjson"
       echo "exported $(du -m "$work/export.ndjson" | cut -f1) MB in $((SECONDS - start)) s"
       cat >"$work/nanoda.json" <<CONFIG
 {

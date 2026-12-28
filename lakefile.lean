@@ -22,11 +22,24 @@ require assay from git "https://github.com/swva-technologies/assay" @ "63d7225e5
 -- `translation/tools.sh` downloads. Its Lean and Mathlib pins must equal Assay's (docs/PLAN.md § 5).
 require aeneas from git "https://github.com/AeneasVerif/aeneas" @ "6aaefc2be07fd1dc53a4074c383c29b33ff369fb" / "backends/lean"
 
+-- The SHA-256 that Odo and lean-boot link, whose specification `Bridge/Sha2/Lean256.lean` proves
+-- equal to the model. It imports only Lean's library, and builds with this repository's Lean.
+require LeanSha256 from git "https://github.com/swva-technologies/lean-sha256" @ "b7459e13b821a43fe927ce53b643c164b7ef1b73"
+
+-- lean-boot's specification of SLH-DSA-SHA2-128s, for the proof that it is VCVio's. Only that file is used.
+require LeanBoot from git "https://github.com/swva-technologies/lean-boot" @ "460983c1425b769dc8f57e8ad8b266e84e3d5183"
+
 /-- Hand-written Lean: the refinement layer and the proofs. -/
 @[default_target]
 lean_lib Bridge where
   srcDir := "."
   globs := #[.andSubmodules `Bridge]
+
+/-- The plain files of `Bridge` that import packages which are not modules (`CrossCheck.lean`). -/
+@[default_target]
+lean_lib CrossCheck where
+  srcDir := "."
+  roots := #[`CrossCheck]
 
 /-- Generated Lean, written by `scripts/translate.sh`, and the definitions of the external
 functions it calls. -/
