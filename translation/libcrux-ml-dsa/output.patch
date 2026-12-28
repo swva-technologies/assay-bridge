@@ -1,0 +1,298 @@
+Repair the Lean that Aeneas generates for libcrux-ml-dsa. No change alters what the code computes.
+
+* `shake256` of the trait `DsaXof` and `shake256_x4` of the trait `XofX4`: the instances bind the
+  const generic output length implicitly, as the structures of the traits declare it. Aeneas
+  writes the binder of the instance as if it were explicit.
+* Calls to `matrix.…` in a function with a local variable called `matrix` get the full path, where
+  Lean would take them for a field of that variable.
+
+--- a/Translated/LibcruxMlDsa/Funs.lean
++++ b/Translated/LibcruxMlDsa/Funs.lean
+@@ -2728,7 +2728,7 @@
+ def
+   hash_functions.portable.Shake256.Insts.Libcrux_ml_dsaHash_functionsShake256DsaXof
+   : hash_functions.shake256.DsaXof hash_functions.portable.Shake256 := {
+-  shake256 := fun (OUTPUT_LENGTH : Std.Usize) =>
++  shake256 := fun {OUTPUT_LENGTH : Std.Usize} =>
+     hash_functions.portable.Shake256.Insts.Libcrux_ml_dsaHash_functionsShake256DsaXof.shake256
+   init_absorb_final :=
+     hash_functions.portable.Shake256.Insts.Libcrux_ml_dsaHash_functionsShake256DsaXof.init_absorb_final
+@@ -2887,7 +2887,7 @@
+     hash_functions.portable.Shake256X4.Insts.Libcrux_ml_dsaHash_functionsShake256XofX4.squeeze_first_block_x4
+   squeeze_next_block_x4 :=
+     hash_functions.portable.Shake256X4.Insts.Libcrux_ml_dsaHash_functionsShake256XofX4.squeeze_next_block_x4
+-  shake256_x4 := fun (OUT_LEN : Std.Usize) =>
++  shake256_x4 := fun {OUT_LEN : Std.Usize} =>
+     hash_functions.portable.Shake256X4.Insts.Libcrux_ml_dsaHash_functionsShake256XofX4.shake256_x4
+ }
+ 
+@@ -3329,7 +3329,7 @@
+   Result (Slice (polynomial.PolynomialRingElement SIMDUnit))
+   := do
+   loop
+-    (fun (iter1, result1) => matrix.compute_matrix_x_mask_loop0_loop0.body
++    (fun (iter1, result1) => libcrux_ml_dsa.matrix.compute_matrix_x_mask_loop0_loop0.body
+       simdtraitsOperationsInst columns_in_a matrix mask i iter1 result1)
+     (iter, result)
+ 
+@@ -3353,7 +3353,7 @@
+   | none => ok (done result)
+   | some i =>
+     let result1 ←
+-      matrix.compute_matrix_x_mask_loop0_loop0 simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.compute_matrix_x_mask_loop0_loop0 simdtraitsOperationsInst
+         { start := 0#usize, «end» := columns_in_a } columns_in_a matrix mask
+         result i
+     let (pre, index_mut_back) ← Slice.index_mut_usize result1 i
+@@ -3378,7 +3378,7 @@
+   Result (Slice (polynomial.PolynomialRingElement SIMDUnit))
+   := do
+   loop
+-    (fun (iter1, result1) => matrix.compute_matrix_x_mask_loop0.body
++    (fun (iter1, result1) => libcrux_ml_dsa.matrix.compute_matrix_x_mask_loop0.body
+       simdtraitsOperationsInst columns_in_a matrix mask iter1 result1)
+     (iter, result)
+ 
+@@ -3393,7 +3393,7 @@
+   (result : Slice (polynomial.PolynomialRingElement SIMDUnit)) :
+   Result (Slice (polynomial.PolynomialRingElement SIMDUnit))
+   := do
+-  matrix.compute_matrix_x_mask_loop0 simdtraitsOperationsInst
++  libcrux_ml_dsa.matrix.compute_matrix_x_mask_loop0 simdtraitsOperationsInst
+     { start := 0#usize, «end» := rows_in_a } columns_in_a matrix mask result
+ 
+ /-- [libcrux_ml_dsa::matrix::vector_times_ring_element]: loop body 0:
+@@ -3647,7 +3647,7 @@
+   Result (polynomial.PolynomialRingElement SIMDUnit)
+   := do
+   loop
+-    (fun (iter1, inner_result1) => matrix.compute_w_approx_loop0_loop0.body
++    (fun (iter1, inner_result1) => libcrux_ml_dsa.matrix.compute_w_approx_loop0_loop0.body
+       simdtraitsOperationsInst columns_in_a matrix signer_response i iter1
+       inner_result1)
+     (iter, inner_result)
+@@ -3675,7 +3675,7 @@
+     let inner_result ←
+       polynomial.PolynomialRingElement.zero simdtraitsOperationsInst
+     let inner_result1 ←
+-      matrix.compute_w_approx_loop0_loop0 simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.compute_w_approx_loop0_loop0 simdtraitsOperationsInst
+         { start := 0#usize, «end» := columns_in_a } columns_in_a matrix
+         signer_response i inner_result
+     let (pre, index_mut_back) ← Slice.index_mut_usize t1 i
+@@ -3718,7 +3718,7 @@
+   Result (Slice (polynomial.PolynomialRingElement SIMDUnit))
+   := do
+   loop
+-    (fun (iter1, t11) => matrix.compute_w_approx_loop0.body
++    (fun (iter1, t11) => libcrux_ml_dsa.matrix.compute_w_approx_loop0.body
+       simdtraitsOperationsInst columns_in_a matrix signer_response
+       verifier_challenge_as_ntt iter1 t11)
+     (iter, t1)
+@@ -3735,7 +3735,7 @@
+   (t1 : Slice (polynomial.PolynomialRingElement SIMDUnit)) :
+   Result (Slice (polynomial.PolynomialRingElement SIMDUnit))
+   := do
+-  matrix.compute_w_approx_loop0 simdtraitsOperationsInst
++  libcrux_ml_dsa.matrix.compute_w_approx_loop0 simdtraitsOperationsInst
+     { start := 0#usize, «end» := rows_in_a } columns_in_a matrix
+     signer_response verifier_challenge_as_ntt t1
+ 
+@@ -9330,7 +9330,7 @@
+     let s4 ← lift (Array.to_slice mask_ntt1)
+     let (s5, to_slice_mut_back1) ← lift (Array.to_slice_mut a_x_mask)
+     let s6 ←
+-      matrix.compute_matrix_x_mask simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.compute_matrix_x_mask simdtraitsOperationsInst
+         constants.ml_dsa_44.ROWS_IN_A constants.ml_dsa_44.COLUMNS_IN_A s3 s4 s5
+     let a_x_mask1 := to_slice_mut_back1 s6
+     let s7 ← lift (Array.to_slice a_x_mask1)
+@@ -9379,25 +9379,25 @@
+     let (s20, to_slice_mut_back6) ←
+       lift (Array.to_slice_mut challenge_times_s1)
+     let s21 ←
+-      matrix.vector_times_ring_element simdtraitsOperationsInst s20
++      libcrux_ml_dsa.matrix.vector_times_ring_element simdtraitsOperationsInst s20
+         verifier_challenge1
+     let (s22, to_slice_mut_back7) ←
+       lift (Array.to_slice_mut challenge_times_s2)
+     let s23 ←
+-      matrix.vector_times_ring_element simdtraitsOperationsInst s22
++      libcrux_ml_dsa.matrix.vector_times_ring_element simdtraitsOperationsInst s22
+         verifier_challenge1
+     let (s24, to_slice_mut_back8) ← lift (Array.to_slice_mut mask1)
+     let challenge_times_s11 := to_slice_mut_back6 s21
+     let s25 ← lift (Array.to_slice challenge_times_s11)
+     let s26 ←
+-      matrix.add_vectors simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.add_vectors simdtraitsOperationsInst
+         constants.ml_dsa_44.COLUMNS_IN_A s24 s25
+     let w01 := to_slice_mut_back2 s10
+     let (s27, to_slice_mut_back9) ← lift (Array.to_slice_mut w01)
+     let challenge_times_s21 := to_slice_mut_back7 s23
+     let s28 ← lift (Array.to_slice challenge_times_s21)
+     let s29 ←
+-      matrix.subtract_vectors simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.subtract_vectors simdtraitsOperationsInst
+         constants.ml_dsa_44.ROWS_IN_A s27 s28
+     let mask2 := to_slice_mut_back8 s26
+     let s30 ← lift (Array.to_slice mask2)
+@@ -9429,7 +9429,7 @@
+         let (s32, to_slice_mut_back10) ←
+           lift (Array.to_slice_mut challenge_times_t0)
+         let s33 ←
+-          matrix.vector_times_ring_element simdtraitsOperationsInst s32
++          libcrux_ml_dsa.matrix.vector_times_ring_element simdtraitsOperationsInst s32
+             verifier_challenge1
+         let challenge_times_t01 := to_slice_mut_back10 s33
+         let s34 ← lift (Array.to_slice challenge_times_t01)
+@@ -9446,7 +9446,7 @@
+           let (s35, to_slice_mut_back11) ← lift (Array.to_slice_mut w02)
+           let s36 ← lift (Array.to_slice challenge_times_t01)
+           let s37 ←
+-            matrix.add_vectors simdtraitsOperationsInst
++            libcrux_ml_dsa.matrix.add_vectors simdtraitsOperationsInst
+               constants.ml_dsa_44.ROWS_IN_A s35 s36
+           let a := Array.repeat 256#usize 0#i32
+           let hint_candidate := Array.repeat 4#usize a
+@@ -9947,7 +9947,7 @@
+       let s17 ← lift (Array.to_slice deserialized_signer_response2)
+       let (s18, to_slice_mut_back5) ← lift (Array.to_slice_mut t11)
+       let s19 ←
+-        matrix.compute_w_approx simdtraitsOperationsInst
++        libcrux_ml_dsa.matrix.compute_w_approx simdtraitsOperationsInst
+           constants.ml_dsa_44.ROWS_IN_A constants.ml_dsa_44.COLUMNS_IN_A s16
+           s17 verifier_challenge1 s18
+       let recomputed_commitment_hash := Array.repeat 32#usize 0#u8
+@@ -10600,7 +10600,7 @@
+     let s4 ← lift (Array.to_slice mask_ntt1)
+     let (s5, to_slice_mut_back1) ← lift (Array.to_slice_mut a_x_mask)
+     let s6 ←
+-      matrix.compute_matrix_x_mask simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.compute_matrix_x_mask simdtraitsOperationsInst
+         constants.ml_dsa_65.ROWS_IN_A constants.ml_dsa_65.COLUMNS_IN_A s3 s4 s5
+     let a_x_mask1 := to_slice_mut_back1 s6
+     let s7 ← lift (Array.to_slice a_x_mask1)
+@@ -10649,25 +10649,25 @@
+     let (s20, to_slice_mut_back6) ←
+       lift (Array.to_slice_mut challenge_times_s1)
+     let s21 ←
+-      matrix.vector_times_ring_element simdtraitsOperationsInst s20
++      libcrux_ml_dsa.matrix.vector_times_ring_element simdtraitsOperationsInst s20
+         verifier_challenge1
+     let (s22, to_slice_mut_back7) ←
+       lift (Array.to_slice_mut challenge_times_s2)
+     let s23 ←
+-      matrix.vector_times_ring_element simdtraitsOperationsInst s22
++      libcrux_ml_dsa.matrix.vector_times_ring_element simdtraitsOperationsInst s22
+         verifier_challenge1
+     let (s24, to_slice_mut_back8) ← lift (Array.to_slice_mut mask1)
+     let challenge_times_s11 := to_slice_mut_back6 s21
+     let s25 ← lift (Array.to_slice challenge_times_s11)
+     let s26 ←
+-      matrix.add_vectors simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.add_vectors simdtraitsOperationsInst
+         constants.ml_dsa_65.COLUMNS_IN_A s24 s25
+     let w01 := to_slice_mut_back2 s10
+     let (s27, to_slice_mut_back9) ← lift (Array.to_slice_mut w01)
+     let challenge_times_s21 := to_slice_mut_back7 s23
+     let s28 ← lift (Array.to_slice challenge_times_s21)
+     let s29 ←
+-      matrix.subtract_vectors simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.subtract_vectors simdtraitsOperationsInst
+         constants.ml_dsa_65.ROWS_IN_A s27 s28
+     let mask2 := to_slice_mut_back8 s26
+     let s30 ← lift (Array.to_slice mask2)
+@@ -10699,7 +10699,7 @@
+         let (s32, to_slice_mut_back10) ←
+           lift (Array.to_slice_mut challenge_times_t0)
+         let s33 ←
+-          matrix.vector_times_ring_element simdtraitsOperationsInst s32
++          libcrux_ml_dsa.matrix.vector_times_ring_element simdtraitsOperationsInst s32
+             verifier_challenge1
+         let challenge_times_t01 := to_slice_mut_back10 s33
+         let s34 ← lift (Array.to_slice challenge_times_t01)
+@@ -10716,7 +10716,7 @@
+           let (s35, to_slice_mut_back11) ← lift (Array.to_slice_mut w02)
+           let s36 ← lift (Array.to_slice challenge_times_t01)
+           let s37 ←
+-            matrix.add_vectors simdtraitsOperationsInst
++            libcrux_ml_dsa.matrix.add_vectors simdtraitsOperationsInst
+               constants.ml_dsa_65.ROWS_IN_A s35 s36
+           let a := Array.repeat 256#usize 0#i32
+           let hint_candidate := Array.repeat 6#usize a
+@@ -11199,7 +11199,7 @@
+       let s17 ← lift (Array.to_slice deserialized_signer_response2)
+       let (s18, to_slice_mut_back5) ← lift (Array.to_slice_mut t11)
+       let s19 ←
+-        matrix.compute_w_approx simdtraitsOperationsInst
++        libcrux_ml_dsa.matrix.compute_w_approx simdtraitsOperationsInst
+           constants.ml_dsa_65.ROWS_IN_A constants.ml_dsa_65.COLUMNS_IN_A s16
+           s17 verifier_challenge1 s18
+       let recomputed_commitment_hash := Array.repeat 48#usize 0#u8
+@@ -11814,7 +11814,7 @@
+     let s4 ← lift (Array.to_slice mask_ntt1)
+     let (s5, to_slice_mut_back1) ← lift (Array.to_slice_mut a_x_mask)
+     let s6 ←
+-      matrix.compute_matrix_x_mask simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.compute_matrix_x_mask simdtraitsOperationsInst
+         constants.ml_dsa_87.ROWS_IN_A constants.ml_dsa_87.COLUMNS_IN_A s3 s4 s5
+     let a_x_mask1 := to_slice_mut_back1 s6
+     let s7 ← lift (Array.to_slice a_x_mask1)
+@@ -11863,25 +11863,25 @@
+     let (s20, to_slice_mut_back6) ←
+       lift (Array.to_slice_mut challenge_times_s1)
+     let s21 ←
+-      matrix.vector_times_ring_element simdtraitsOperationsInst s20
++      libcrux_ml_dsa.matrix.vector_times_ring_element simdtraitsOperationsInst s20
+         verifier_challenge1
+     let (s22, to_slice_mut_back7) ←
+       lift (Array.to_slice_mut challenge_times_s2)
+     let s23 ←
+-      matrix.vector_times_ring_element simdtraitsOperationsInst s22
++      libcrux_ml_dsa.matrix.vector_times_ring_element simdtraitsOperationsInst s22
+         verifier_challenge1
+     let (s24, to_slice_mut_back8) ← lift (Array.to_slice_mut mask1)
+     let challenge_times_s11 := to_slice_mut_back6 s21
+     let s25 ← lift (Array.to_slice challenge_times_s11)
+     let s26 ←
+-      matrix.add_vectors simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.add_vectors simdtraitsOperationsInst
+         constants.ml_dsa_87.COLUMNS_IN_A s24 s25
+     let w01 := to_slice_mut_back2 s10
+     let (s27, to_slice_mut_back9) ← lift (Array.to_slice_mut w01)
+     let challenge_times_s21 := to_slice_mut_back7 s23
+     let s28 ← lift (Array.to_slice challenge_times_s21)
+     let s29 ←
+-      matrix.subtract_vectors simdtraitsOperationsInst
++      libcrux_ml_dsa.matrix.subtract_vectors simdtraitsOperationsInst
+         constants.ml_dsa_87.ROWS_IN_A s27 s28
+     let mask2 := to_slice_mut_back8 s26
+     let s30 ← lift (Array.to_slice mask2)
+@@ -11913,7 +11913,7 @@
+         let (s32, to_slice_mut_back10) ←
+           lift (Array.to_slice_mut challenge_times_t0)
+         let s33 ←
+-          matrix.vector_times_ring_element simdtraitsOperationsInst s32
++          libcrux_ml_dsa.matrix.vector_times_ring_element simdtraitsOperationsInst s32
+             verifier_challenge1
+         let challenge_times_t01 := to_slice_mut_back10 s33
+         let s34 ← lift (Array.to_slice challenge_times_t01)
+@@ -11930,7 +11930,7 @@
+           let (s35, to_slice_mut_back11) ← lift (Array.to_slice_mut w02)
+           let s36 ← lift (Array.to_slice challenge_times_t01)
+           let s37 ←
+-            matrix.add_vectors simdtraitsOperationsInst
++            libcrux_ml_dsa.matrix.add_vectors simdtraitsOperationsInst
+               constants.ml_dsa_87.ROWS_IN_A s35 s36
+           let a := Array.repeat 256#usize 0#i32
+           let hint_candidate := Array.repeat 8#usize a
+@@ -12413,7 +12413,7 @@
+       let s17 ← lift (Array.to_slice deserialized_signer_response2)
+       let (s18, to_slice_mut_back5) ← lift (Array.to_slice_mut t11)
+       let s19 ←
+-        matrix.compute_w_approx simdtraitsOperationsInst
++        libcrux_ml_dsa.matrix.compute_w_approx simdtraitsOperationsInst
+           constants.ml_dsa_87.ROWS_IN_A constants.ml_dsa_87.COLUMNS_IN_A s16
+           s17 verifier_challenge1 s18
+       let recomputed_commitment_hash := Array.repeat 64#usize 0#u8

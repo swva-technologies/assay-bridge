@@ -57,6 +57,12 @@ def implementations : List Implementation := [
     sha256 := "39c44bacc9330cc97492ab535ac35edcb65085509e6643a9d17366eaf91f2949"
     repository := "https://github.com/celabshq/libcrux"
     commit := "764247886d3fdd0868e9f3af5fc8120c2debfd94"
-    module := "LibcruxMlKem" }]
+    module := "LibcruxMlKem" },
+  { crate := "libcrux-ml-dsa"
+    version := "0.0.13"
+    sha256 := "2b00332309ea847bf528a0676c6115b506711fa755a9546949d72291d849b1c5"
+    repository := "https://github.com/celabshq/libcrux"
+    commit := "764247886d3fdd0868e9f3af5fc8120c2debfd94"
+    module := "LibcruxMlDsa" }]
 
 end Bridge

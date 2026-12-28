@@ -1,0 +1,260 @@
+Rewrites that Aeneas can translate. Each computes the same values as the published code.
+
+* power2round_vector and decompose_vector: the inner loop over the SIMD units of one polynomial
+  moves into its own function (power2round_element, decompose_element). The translator does not
+  handle a loop that writes through two levels of indexing, t[i].simd_units[j]. decompose_element
+  bounds its loop by low.simd_units.len(), which equals low[0].simd_units.len(): every polynomial
+  has the same number of units.
+* derive_message_representative takes the context and the pre-hash OID as separate arguments, with
+  a flag for whether there is a domain-separation context; sign_internal and verify_internal take
+  them apart with DomainSeparationContext::into_parts, which replaces the two getters. The
+  translator does not handle a reference to a structure that holds a reference (nested borrows),
+  which the getters took, nor a context moved into a function before a loop. The OID is absorbed
+  in its own function, absorb_pre_hash_oid: the translator cannot join the two branches otherwise.
+* compute_one_hint: -gamma2 is written 0 - gamma2. Aeneas translates the negation of a signed
+  integer only with the overflow check. gamma2 is 95232 or 261888, so neither form overflows.
+
+diff -ru a/src/arithmetic.rs b/src/arithmetic.rs
+--- a/src/arithmetic.rs
++++ b/src/arithmetic.rs
+@@ -77,38 +77,17 @@
+     use hax_lib::prop::*;
+ 
+     for i in 0..t.len() {
+-        #[cfg(hax)]
+-        hax_lib::loop_invariant!(|i: usize| Prop::from(
+-            t.len() == old_t.len() && t1.len() == old_t1.len()
+-        )
+-        .and(forall(|j: usize| implies(
+-            j >= i && j < old_t.len(),
+-            fstar!(r#"${t[j]} == ${old_t.as_slice()[j]} /\ ${t1[j]} == ${old_t1.as_slice()[j]}"#)
+-        ))));
+-
+-        for j in 0..t[i].simd_units.len() {
+-            #[cfg(hax)]
+-            hax_lib::loop_invariant!(|j: usize| Prop::from(
+-                t.len() == old_t.len() && t1.len() == old_t1.len()
+-            )
+-            .and(forall(|j: usize| implies(
+-                j > i && j < old_t.len(),
+-                fstar!(
+-                    r#"${t[j]} == ${old_t.as_slice()[j]} /\ ${t1[j]} == ${old_t1.as_slice()[j]}"#
+-                )
+-            )))
+-            .and(forall(|k: usize| implies(
+-                k >= j && k < crate::simd::traits::SIMD_UNITS_IN_RING_ELEMENT,
+-                fstar!(
+-                    r#"
+-                        ${t[i].simd_units[k]} == ${old_t.as_slice()[i].simd_units[k]} /\
+-                        ${t1[i].simd_units[k]} == ${old_t1.as_slice()[i].simd_units[k]}
+-                    "#
+-                )
+-            ))));
++        power2round_element::<SIMDUnit>(&mut t[i], &mut t1[i]);
++    }
++}
+ 
+-            SIMDUnit::power2round(&mut t[i].simd_units[j], &mut t1[i].simd_units[j]);
+-        }
++#[inline(always)]
++fn power2round_element<SIMDUnit: Operations>(
++    t: &mut PolynomialRingElement<SIMDUnit>,
++    t1: &mut PolynomialRingElement<SIMDUnit>,
++) {
++    for j in 0..t.simd_units.len() {
++        SIMDUnit::power2round(&mut t.simd_units[j], &mut t1.simd_units[j]);
+     }
+ }
+ 
+@@ -135,17 +114,24 @@
+         #[cfg(hax)]
+         hax_lib::loop_invariant!(|i: usize| low.len() == dimension && high.len() == dimension);
+ 
+-        for j in 0..low[0].simd_units.len() {
+-            #[cfg(hax)]
+-            hax_lib::loop_invariant!(|i: usize| low.len() == dimension && high.len() == dimension);
+-
+-            SIMDUnit::decompose(
+-                gamma2,
+-                &t[i].simd_units[j],
+-                &mut low[i].simd_units[j],
+-                &mut high[i].simd_units[j],
+-            );
+-        }
++        decompose_element::<SIMDUnit>(gamma2, &t[i], &mut low[i], &mut high[i]);
++    }
++}
++
++#[inline(always)]
++fn decompose_element<SIMDUnit: Operations>(
++    gamma2: Gamma2,
++    t: &PolynomialRingElement<SIMDUnit>,
++    low: &mut PolynomialRingElement<SIMDUnit>,
++    high: &mut PolynomialRingElement<SIMDUnit>,
++) {
++    for j in 0..low.simd_units.len() {
++        SIMDUnit::decompose(
++            gamma2,
++            &t.simd_units[j],
++            &mut low.simd_units[j],
++            &mut high.simd_units[j],
++        );
+     }
+ }
+ 
+diff -ru a/src/ml_dsa_generic.rs b/src/ml_dsa_generic.rs
+--- a/src/ml_dsa_generic.rs
++++ b/src/ml_dsa_generic.rs
+@@ -13,7 +13,7 @@
+     },
+     ntt::ntt,
+     polynomial::PolynomialRingElement,
+-    pre_hash::{DomainSeparationContext, PreHash},
++    pre_hash::{DomainSeparationContext, PreHash, PreHashOID},
+     sample::{sample_challenge_ring_element, sample_mask_vector},
+     samplex4::{self, X4Sampler},
+     simd::traits::Operations,
+@@ -192,12 +192,27 @@
+         Sampler::matrix_flat::<SIMDUnit>(COLUMNS_IN_A, seed_for_a, &mut matrix);
+ 
+         let mut message_representative = [0; MESSAGE_REPRESENTATIVE_SIZE];
+-        derive_message_representative::<Shake256Xof>(
+-            verification_key_hash,
+-            &domain_separation_context,
+-            message,
+-            &mut message_representative,
+-        );
++        match domain_separation_context {
++            Some(domain_separation_context) => {
++                let (context, pre_hash_oid) = domain_separation_context.into_parts();
++                derive_message_representative::<Shake256Xof>(
++                    verification_key_hash,
++                    true,
++                    context,
++                    pre_hash_oid,
++                    message,
++                    &mut message_representative,
++                )
++            }
++            None => derive_message_representative::<Shake256Xof>(
++                verification_key_hash,
++                false,
++                &[],
++                None,
++                message,
++                &mut message_representative,
++            ),
++        }
+ 
+         let mut mask_seed = [0; MASK_SEED_SIZE];
+         {
+@@ -475,12 +490,27 @@
+         Shake256::shake256(verification_key, &mut verification_key_hash);
+ 
+         let mut message_representative = [0; MESSAGE_REPRESENTATIVE_SIZE];
+-        derive_message_representative::<Shake256Xof>(
+-            &verification_key_hash,
+-            &domain_separation_context,
+-            message,
+-            &mut message_representative,
+-        );
++        match domain_separation_context {
++            Some(domain_separation_context) => {
++                let (context, pre_hash_oid) = domain_separation_context.into_parts();
++                derive_message_representative::<Shake256Xof>(
++                    &verification_key_hash,
++                    true,
++                    context,
++                    pre_hash_oid,
++                    message,
++                    &mut message_representative,
++                )
++            }
++            None => derive_message_representative::<Shake256Xof>(
++                &verification_key_hash,
++                false,
++                &[],
++                None,
++                message,
++                &mut message_representative,
++            ),
++        }
+ 
+         let mut verifier_challenge = PolynomialRingElement::zero();
+         sample_challenge_ring_element::<SIMDUnit, Shake256>(
+@@ -746,7 +776,9 @@
+ #[inline(always)]
+ fn derive_message_representative<Shake256Xof: shake256::Xof>(
+     verification_key_hash: &[u8],
+-    domain_separation_context: &Option<DomainSeparationContext>,
++    domain_separated: bool,
++    context: &[u8],
++    pre_hash_oid: Option<PreHashOID>,
+     message: &[u8],
+     message_representative: &mut [u8; 64],
+ ) {
+@@ -755,15 +787,24 @@
+ 
+     let mut shake = Shake256Xof::init();
+     shake.absorb(verification_key_hash);
+-    if let Some(domain_separation_context) = domain_separation_context {
+-        shake.absorb(&[domain_separation_context.pre_hash_oid().is_some() as u8]);
+-        shake.absorb(&[domain_separation_context.context().len() as u8]);
+-        shake.absorb(domain_separation_context.context());
+-        if let Some(pre_hash_oid) = domain_separation_context.pre_hash_oid() {
+-            shake.absorb(pre_hash_oid)
+-        }
++    if domain_separated {
++        shake.absorb(&[pre_hash_oid.is_some() as u8]);
++        shake.absorb(&[context.len() as u8]);
++        shake.absorb(context);
++        absorb_pre_hash_oid(&mut shake, pre_hash_oid);
+     }
+ 
+     shake.absorb_final(message);
+     shake.squeeze(message_representative);
+ }
++
++/// Absorb the pre-hash OID, if there is one.
++#[inline(always)]
++fn absorb_pre_hash_oid<Shake256Xof: shake256::Xof>(
++    shake: &mut Shake256Xof,
++    pre_hash_oid: Option<PreHashOID>,
++) {
++    if let Some(pre_hash_oid) = pre_hash_oid {
++        shake.absorb(&pre_hash_oid)
++    }
++}
+diff -ru a/src/pre_hash.rs b/src/pre_hash.rs
+--- a/src/pre_hash.rs
++++ b/src/pre_hash.rs
+@@ -66,14 +66,9 @@
+         })
+     }
+ 
+-    /// Returns the context, guaranteed to be at most 255 bytes long.
+-    pub fn context(&self) -> &[u8] {
+-        self.context
+-    }
+-
+-    /// Returns the pre-hash OID, if any.
+-    pub fn pre_hash_oid(&self) -> &Option<PreHashOID> {
+-        &self.pre_hash_oid
++    /// Returns the context, guaranteed to be at most 255 bytes long, and the pre-hash OID, if any.
++    pub(crate) fn into_parts(self) -> (&'a [u8], Option<PreHashOID>) {
++        (self.context, self.pre_hash_oid)
+     }
+ }
+ 
+diff -ru a/src/simd/portable/arithmetic.rs b/src/simd/portable/arithmetic.rs
+--- a/src/simd/portable/arithmetic.rs
++++ b/src/simd/portable/arithmetic.rs
+@@ -570,7 +570,7 @@
+ #[cfg_attr(hax, hax_lib::requires(fstar!(r#"v $gamma2 == v $GAMMA2_V261_888 \/ v $gamma2 == v $GAMMA2_V95_232"#)))]
+ #[cfg_attr(hax, hax_lib::ensures(|result| fstar!(r#"v $result = Spec.MLDSA.Math.compute_one_hint (v $low) (v $high) (v $gamma2)"#)))]
+ fn compute_one_hint(low: i32, high: i32, gamma2: i32) -> i32 {
+-    if (low > gamma2) || (low < -gamma2) || (low == -gamma2 && high != 0) {
++    if (low > gamma2) || (low < 0 - gamma2) || (low == 0 - gamma2 && high != 0) {
+         1
+     } else {
+         0
