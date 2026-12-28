@@ -611,4 +611,143 @@ theorem poly_gamma1_serialize_spec (ge : Usize) (hge : ge.val = 17 ∨ ge.val = 
     (fun z => (2 ^ ge.val - z).toNat) (fun z => -2 ^ ge.val < z ∧ z ≤ 2 ^ ge.val)
     (fun u s hu hs => gamma1_serialize_packed ge hge u s hs hu) re.simd_units hre serialized hs
 
+/-! ## `w1`: the lanes' bits -/
+
+/-- **Four-bit `w1` packing of a unit** (`γ₂ = (q - 1)/32`). -/
+theorem commitment_serialize_4_spec (u : SU) (out : Slice Std.U8) (hout : out.length = 4)
+    (hu : ∀ n < 8, 0 ≤ (u.values.val[n]!).val ∧ (u.values.val[n]!).val < 2 ^ 4) :
+    simd.portable.encoding.commitment.serialize_4 u out ⦃ r => r.length = 4 ∧
+      ByteBits 4 u.values.val r.val ⦄ := by
+  unfold simd.portable.encoding.commitment.serialize_4
+  simp only [bind_ok, lift]
+  have hv : u.values.val.length = 8 := by simp
+  step*
+  all_goals try (simp_all only [Slice.set_length]; scalar_tac)
+  have hr : r.length = 4 := by
+    rw [r_post, serialized3_post, serialized2_post, serialized1_post]; simp only [Slice.set_length]; omega
+  refine ⟨hr, fun k hk t ht => ?_⟩
+  have hk' : k < 4 := by rw [← hr]; exact hk
+  have g0 : u.values.val[0]! = i := by rw [getElem!_pos u.values.val 0 (by omega)]; exact i_post.symm
+  have g1 : u.values.val[1]! = i1 := by rw [getElem!_pos u.values.val 1 (by omega)]; exact i1_post.symm
+  have g2 : u.values.val[2]! = i2 := by rw [getElem!_pos u.values.val 2 (by omega)]; exact i2_post.symm
+  have g3 : u.values.val[3]! = i3 := by rw [getElem!_pos u.values.val 3 (by omega)]; exact i3_post.symm
+  have g4 : u.values.val[4]! = i4 := by rw [getElem!_pos u.values.val 4 (by omega)]; exact i4_post.symm
+  have g5 : u.values.val[5]! = i5 := by rw [getElem!_pos u.values.val 5 (by omega)]; exact i5_post.symm
+  have g6 : u.values.val[6]! = i6 := by rw [getElem!_pos u.values.val 6 (by omega)]; exact i6_post.symm
+  have g7 : u.values.val[7]! = i7 := by rw [getElem!_pos u.values.val 7 (by omega)]; exact i7_post.symm
+  have z0 := i32_bit_zero i 4 (by rw [← g0]; exact (hu 0 (by omega)).1) (by rw [← g0]; exact (hu 0 (by omega)).2)
+  have z2 := i32_bit_zero i2 4 (by rw [← g2]; exact (hu 2 (by omega)).1) (by rw [← g2]; exact (hu 2 (by omega)).2)
+  have z4 := i32_bit_zero i4 4 (by rw [← g4]; exact (hu 4 (by omega)).1) (by rw [← g4]; exact (hu 4 (by omega)).2)
+  have z6 := i32_bit_zero i6 4 (by rw [← g6]; exact (hu 6 (by omega)).1) (by rw [← g6]; exact (hu 6 (by omega)).2)
+  rw [← Slice.getElem!_Nat_eq, r_post, serialized3_post, serialized2_post, serialized1_post]
+  interval_cases k <;>
+  · repeat (first
+      | (rw [Slice.getElem!_Nat_set_ne]; on_goal 2 => (simp; done))
+      | (rw [Slice.getElem!_Nat_set_eq]; on_goal 2 => simp [hout]))
+    interval_cases t <;> simp [IScalar.hcast_bv_eq, BitVec.getElem_signExtend,
+      BitVec.getElem_shiftLeft, BitVec.getElem_or, ← i_post, ← i1_post, ← i2_post, ← i3_post,
+      ← i4_post, ← i5_post, ← i6_post, ← i7_post, i8_post1, i9_post1, i10_post1, i11_post1,
+      z0, z2, z4, z6]
+
+set_option maxHeartbeats 1000000 in
+/-- **Six-bit `w1` packing of a unit** (`γ₂ = (q - 1)/88`). -/
+theorem commitment_serialize_6_spec (u : SU) (out : Slice Std.U8) (hout : out.length = 6)
+    (hu : ∀ n < 8, 0 ≤ (u.values.val[n]!).val ∧ (u.values.val[n]!).val < 2 ^ 6) :
+    simd.portable.encoding.commitment.serialize_6 u out ⦃ r => r.length = 6 ∧
+      ByteBits 6 u.values.val r.val ⦄ := by
+  unfold simd.portable.encoding.commitment.serialize_6
+  simp only [bind_ok, lift]
+  have hv : u.values.val.length = 8 := by simp
+  step*
+  all_goals try (simp_all only [Slice.set_length]; scalar_tac)
+  have hr : r.length = 6 := by
+    rw [r_post, serialized5_post, serialized4_post, serialized3_post, serialized2_post,
+      serialized1_post]; simp only [Slice.set_length]; omega
+  refine ⟨hr, fun k hk t ht => ?_⟩
+  have hk' : k < 6 := by rw [← hr]; exact hk
+  have z0 := i32_bit_zero i 6 (by rw [i_post]; rw [← getElem!_pos u.values.val 0 (by omega)]; exact (hu 0 (by omega)).1)
+    (by rw [i_post]; rw [← getElem!_pos u.values.val 0 (by omega)]; exact (hu 0 (by omega)).2)
+  have z1 := i32_bit_zero i1 6 (by rw [i1_post]; rw [← getElem!_pos u.values.val 1 (by omega)]; exact (hu 1 (by omega)).1)
+    (by rw [i1_post]; rw [← getElem!_pos u.values.val 1 (by omega)]; exact (hu 1 (by omega)).2)
+  have z2 := i32_bit_zero i2 6 (by rw [i2_post]; rw [← getElem!_pos u.values.val 2 (by omega)]; exact (hu 2 (by omega)).1)
+    (by rw [i2_post]; rw [← getElem!_pos u.values.val 2 (by omega)]; exact (hu 2 (by omega)).2)
+  have z4 := i32_bit_zero i4 6 (by rw [i4_post]; rw [← getElem!_pos u.values.val 4 (by omega)]; exact (hu 4 (by omega)).1)
+    (by rw [i4_post]; rw [← getElem!_pos u.values.val 4 (by omega)]; exact (hu 4 (by omega)).2)
+  have z5 := i32_bit_zero i5 6 (by rw [i5_post]; rw [← getElem!_pos u.values.val 5 (by omega)]; exact (hu 5 (by omega)).1)
+    (by rw [i5_post]; rw [← getElem!_pos u.values.val 5 (by omega)]; exact (hu 5 (by omega)).2)
+  have z6 := i32_bit_zero i6 6 (by rw [i6_post]; rw [← getElem!_pos u.values.val 6 (by omega)]; exact (hu 6 (by omega)).1)
+    (by rw [i6_post]; rw [← getElem!_pos u.values.val 6 (by omega)]; exact (hu 6 (by omega)).2)
+  rw [← Slice.getElem!_Nat_eq, r_post, serialized5_post, serialized4_post, serialized3_post,
+    serialized2_post, serialized1_post]
+  interval_cases k <;>
+  · repeat (first
+      | (rw [Slice.getElem!_Nat_set_ne]; on_goal 2 => (simp; done))
+      | (rw [Slice.getElem!_Nat_set_eq]; on_goal 2 => simp [hout]))
+    interval_cases t <;> simp [IScalar.hcast_bv_eq, BitVec.getElem_signExtend,
+      BitVec.getElem_shiftLeft, BitVec.getElem_ushiftRight, BitVec.getElem_or, ← i_post, ← i1_post,
+      ← i2_post, ← i3_post, ← i4_post, ← i5_post, ← i6_post, ← i7_post, i8_post1, i9_post1, i10_post1,
+      i11_post1, i12_post1, i13_post1, i14_post1, i15_post1, i16_post1, i17_post1,
+      z0, z1, z2, z4, z5, z6]
+
+/-- `w1` packing of a unit with lanes in `[0, 2^w)`, as numbers. -/
+theorem commitment_serialize_packed (w : ℕ) (hw : w = 4 ∨ w = 6) (u : SU) (out : Slice Std.U8)
+    (hout : out.length = w) (hu : ∀ n < 8, 0 ≤ (u.values.val[n]!).val ∧ (u.values.val[n]!).val < 2 ^ w) :
+    simd.portable.encoding.commitment.serialize u out ⦃ r => r.length = w ∧
+      PackedBits w (fun n => (u.values.val[n]!).val.toNat) (r.val.map toUInt8) ⦄ := by
+  have conv : ∀ r : Slice Std.U8, ByteBits w u.values.val r.val → r.length = w →
+      PackedBits w (fun n => (u.values.val[n]!).val.toNat) (r.val.map toUInt8) := by
+    intro r hb hl
+    refine PackedBits.congr (N := 8) (by omega) (by simp [hl]) (fun n hn => ?_)
+      (packed_of_byteBits w _ _ hb)
+    rw [i32_toNat_eq _ (hu n hn).1]
+  rcases hw with rfl | rfl
+  · have hl : Slice.len out = 4#usize := by scalar_tac
+    simp only [simd.portable.encoding.commitment.serialize, hl, lift]
+    have hc : UScalar.cast .U8 (4#usize) = 4#u8 := by
+      apply UScalar.eq_of_val_eq; simp [UScalar.cast_val_eq]
+    simp only [hc, bind_ok]
+    split
+    case h_2 _ h => exact absurd h (by decide)
+    case h_3 _ h _ => exact absurd (by decide) h
+    apply WP.spec_mono (commitment_serialize_4_spec u out hout hu)
+    rintro r ⟨hl, hb⟩
+    exact ⟨hl, conv r hb hl⟩
+  · have hl : Slice.len out = 6#usize := by scalar_tac
+    simp only [simd.portable.encoding.commitment.serialize, hl, lift]
+    have hc : UScalar.cast .U8 (6#usize) = 6#u8 := by
+      apply UScalar.eq_of_val_eq; simp [UScalar.cast_val_eq]
+    simp only [hc, bind_ok]
+    split
+    case h_1 _ h => exact absurd h (by decide)
+    case h_3 _ _ h => exact absurd (by decide) h
+    apply WP.spec_mono (commitment_serialize_6_spec u out hout hu)
+    rintro r ⟨hl, hb⟩
+    exact ⟨hl, conv r hb hl⟩
+
+/-- **`w1` packing of a polynomial** with coefficients in `[0, 2^w)`, `w` bits each. -/
+theorem poly_commitment_serialize_spec (w : ℕ) (hw : w = 4 ∨ w = 6) (re : Poly)
+    (serialized : Slice Std.U8) (hs : serialized.length = 32 * w)
+    (hre : ∀ n < 256, 0 ≤ coeffZ re.simd_units n ∧ coeffZ re.simd_units n < 2 ^ w) :
+    encoding.commitment.serialize portableOps re serialized ⦃ r => r.length = 32 * w ∧
+      PackedBits w (fun n => (coeffZ re.simd_units n).toNat) (r.val.map toUInt8) ⦄ := by
+  unfold encoding.commitment.serialize encoding.commitment.serialize_loop
+  simp only [lift, bind_ok, core.slice.Slice.iter, enumerate_eq]
+  step as ⟨i1, hi1⟩
+  step as ⟨W, hW⟩
+  have hW' : W.val = w := by
+    rw [hW, hi1]; simp only [Slice.len_val, hs]; omega
+  exact ser_poly_coeffs W w hW' (by omega)
+    (fun u s => simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.commitment_serialize
+      u s)
+    (by
+      funext x
+      unfold encoding.commitment.serialize_loop.body serBody
+      congr 1
+      funext y
+      rcases y with ⟨_ | ⟨i, u⟩, it⟩
+      · rfl
+      · rfl)
+    (fun z => z.toNat) (fun z => 0 ≤ z ∧ z < 2 ^ w)
+    (fun u s hu hs => commitment_serialize_packed w hw u s hs hu) re.simd_units hre serialized hs
+
 end Bridge.MlDsa
