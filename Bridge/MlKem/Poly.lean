@@ -74,32 +74,7 @@ theorem zeta_spec (k : Usize) (hk : k.val < 128) :
 
 /-! ## Loops over a range -/
 
-/-- **Loop rule for a range, with an invariant.** `Inv i s` holds before iteration `i`; each
-iteration keeps it, and the exit establishes `Post`. -/
-theorem range_loop_spec {σ β : Type} (body : core.ops.range.Range Usize × σ →
-      Result (ControlFlow (core.ops.range.Range Usize × σ) β))
-    (e : Usize) (Inv : ℕ → σ → Prop) (Post : β → Prop)
-    (hstep : ∀ (i : Usize) (s : σ), i.val < e.val → Inv i.val s →
-      body (⟨i, e⟩, s) ⦃ r => ∃ (i' : Usize) (s' : σ), i'.val = i.val + 1 ∧ Inv (i.val + 1) s' ∧
-        r = cont (⟨i', e⟩, s') ⦄)
-    (hdone : ∀ (i : Usize) (s : σ), i.val = e.val → Inv e.val s →
-      body (⟨i, e⟩, s) ⦃ r => ∃ b, r = done b ∧ Post b ⦄)
-    (a : Usize) (s0 : σ) (ha : a.val ≤ e.val) (h0 : Inv a.val s0) :
-    loop body (⟨a, e⟩, s0) ⦃ Post ⦄ := by
-  apply loop.spec_decr_nat (fun x => e.val - x.1.start.val)
-    (fun x => x.1.«end» = e ∧ x.1.start.val ≤ e.val ∧ Inv x.1.start.val x.2)
-  · rintro ⟨⟨i, e'⟩, s⟩ ⟨rfl, hi, hinv⟩
-    dsimp only at hi hinv ⊢
-    by_cases h : i.val < e'.val
-    · apply WP.spec_mono (hstep i s h hinv)
-      rintro r ⟨i', s', hi', hs', rfl⟩
-      refine ⟨⟨rfl, ?_, ?_⟩, ?_⟩ <;> simp only [hi'] <;> omega
-    · have he : i.val = e'.val := by omega
-      rw [he] at hinv
-      apply WP.spec_mono (hdone i s he hinv)
-      rintro r ⟨b, rfl, hb⟩
-      exact hb
-  · exact ⟨rfl, ha, h0⟩
+export Bridge.Refine (range_loop_spec)
 
 /-! ## The forward layers inside vectors -/
 
