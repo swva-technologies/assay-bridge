@@ -16,6 +16,7 @@ public import Bridge.MlDsa.Inverse
 public import Bridge.MlDsa.Model
 public import Bridge.MlDsa.NttModel
 public import Bridge.MlDsa.PolyOps
+public import Bridge.MlDsa.Rounding
 public import Bridge.MlDsa.Scalar
 public import Bridge.MlDsa.Vector
 public import Bridge.MlKem.Cbd
