@@ -1,0 +1,17 @@
+[package]
+name = "differential-mlkem"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+description = "The compiled libcrux-ml-kem, as the reference of the ML-KEM differential tests"
+
+# The published crate that translation/libcrux-ml-kem/crate.sh pins, unpatched and with the features
+# translated (scripts/check_differential.sh checks that Cargo.lock has the archives that the bridge
+# translates). Cargo.lock started as the Cargo.lock of that archive, so every dependency has the
+# version that was translated.
+[dependencies]
+libcrux-ml-kem = { version = "=0.0.13", default-features = false, features = [
+    "mlkem512", "mlkem768", "mlkem1024",
+] }
+libcrux-platform = "=0.0.5"
