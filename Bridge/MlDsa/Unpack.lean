@@ -399,4 +399,184 @@ theorem poly_t0_deserialize_spec (serialized : Slice Std.U8) (hs : serialized.le
   simp only [coeffZ, lane, Std.Array.getElem!_Nat_eq] at h ⊢
   exact h
 
+/-! ## `η`: the bits of `η - s` -/
+
+/-- A value masked with `7` is in `[0, 7]`. -/
+theorem and7_bound (y : Std.I32) :
+    0 ≤ (y &&& 7#i32).val ∧ (y &&& 7#i32).val ≤ 7 :=
+  i32_and_bound (y &&& 7#i32) y 7 (by norm_num) (IScalar.bv_and _ _)
+
+/-- `2` minus a value masked with `7` does not overflow. -/
+theorem and7_sub_max (y : Std.I32) : (2#i32).val - (y &&& 7#i32).val ≤ I32.max := by
+  have := and7_bound y; scalar_tac
+
+set_option maxHeartbeats 1000000 in
+/-- **`η = 2` unpacking of a unit**: lane `n` is `2` minus the number in bits `3n`, `3n + 1`,
+`3n + 2`. -/
+theorem error_eta2_deserialize_spec (serialized : Slice Std.U8) (hs : serialized.length = 3)
+    (su : SU) :
+    simd.portable.encoding.error.deserialize_when_eta_is_2 serialized su ⦃ r => ∀ n < 8,
+      (r.values.val[n]!).val = 2 - bitsNat 3 (fun t => byteBit serialized.val (3 * n + t)) ⦄ := by
+  unfold simd.portable.encoding.error.deserialize_when_eta_is_2
+  have hl : Slice.len serialized = 3#usize := by scalar_tac
+  have hsv : serialized.val.length = 3 := hs
+  have he : simd.portable.encoding.error.deserialize_when_eta_is_2.ETA = 2#i32 := by
+    unfold simd.portable.encoding.error.deserialize_when_eta_is_2.ETA; rfl
+  simp only [hl, he, massert, ↓reduceIte, bind_ok, lift]
+  step*
+  all_goals try exact and7_sub_max _
+  intro n hn
+  simp only [← Std.Array.getElem!_Nat_eq]
+  rw [a7_post, a6_post, a5_post, a4_post, a3_post, a2_post, a1_post, a_post]
+  interval_cases n <;>
+  · repeat (first
+      | (rw [Std.Array.getElem!_Nat_set_ne]; on_goal 2 => (simp; done))
+      | (rw [Std.Array.getElem!_Nat_set_eq]; on_goal 2 => simp))
+    simp only [i5_post, i8_post, i13_post, i16_post, i19_post, i24_post, i27_post, i30_post]
+    congr 1
+    refine i32_val_of_bits _ _ (lt_trans (bitsNat_lt 3 _) (by norm_num)) (fun m hm => ?_)
+    rw [bitsNat_testBit]; simp only [byteBit]
+    interval_cases m <;> simp [UScalar.hcast_bv_eq, BitVec.getElem_setWidth, BitVec.getElem_sshiftRight,
+      BitVec.getElem_shiftLeft, BitVec.getElem_and, BitVec.getElem_or, hsv, ← i1_post, ← i2_post, ← i3_post,
+      i6_post1, i9_post1, i10_post1, i14_post1, i17_post1, i20_post1, i21_post1, i25_post1, i28_post1]
+
+/-- A byte cast to `i32` keeps its value. -/
+theorem u8_hcast_i32_val (x : Std.U8) : (UScalar.hcast .I32 x).val = x.val := by
+  have := UScalar.hcast_inBounds_spec .I32 x (by scalar_tac)
+  simpa [lift] using this
+
+/-- One step of the `η = 4` unpacker: byte `j` gives lanes `2j` and `2j + 1`. -/
+theorem error_eta4_deserialize_body (s : Slice Std.U8) (hs : s.length = 4) (j : Usize)
+    (hj : j.val < 4) (su : SU) :
+    simd.portable.encoding.error.deserialize_when_eta_is_4_loop.body (iterAt s j) su ⦃ r =>
+      ∃ (j' : Usize) (su' : SU), j'.val = j.val + 1 ∧ r = cont (iterAt s j', su') ∧
+      (∀ n < 8, (n < 2 * j.val ∨ 2 * j.val + 2 ≤ n) → su'.values.val[n]! = su.values.val[n]!) ∧
+      ∀ c < 2, (su'.values.val[2 * j.val + c]!).val =
+        4 - bitsNat 4 (fun t => byteBit s.val (4 * (2 * j.val + c) + t)) ⦄ := by
+  unfold simd.portable.encoding.error.deserialize_when_eta_is_4_loop.body
+  step with iter_next_lt s j (by omega) as ⟨o, it, j', hj', ho, hit⟩
+  subst ho hit
+  have he : simd.portable.encoding.error.deserialize_when_eta_is_4.ETA = 4#i32 := by
+    unfold simd.portable.encoding.error.deserialize_when_eta_is_4.ETA; rfl
+  simp only [he, Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand,
+    Shared0U8.Insts.CoreOpsBitShrI32U8.shr, lift, bind_ok]
+  step*
+  all_goals try (rw [u8_hcast_i32_val]; scalar_tac)
+  have hsv : su.values.val.length = 8 := by simp
+  refine ⟨j', ⟨a1⟩, hj', rfl, fun n hn hn' => ?_, fun c hc => ?_⟩
+  · simp only [← Std.Array.getElem!_Nat_eq]
+    rw [a1_post, a_post]
+    repeat rw [Std.Array.getElem!_Nat_set_ne _ _ _ _ (by omega)]
+  · have hd : ∀ m < 4, (4 * (2 * j.val + c) + m) / 8 = j.val ∧
+        (4 * (2 * j.val + c) + m) % 8 = 4 * c + m := fun m hm => by omega
+    simp only [← Std.Array.getElem!_Nat_eq]
+    rw [a1_post, a_post]
+    interval_cases c
+    · rw [Std.Array.getElem!_Nat_set_ne _ _ _ _ (by omega),
+        Std.Array.getElem!_Nat_set_eq _ _ _ _ ⟨by omega, by simp; omega⟩, i3_post]
+      congr 1
+      refine i32_val_of_bits _ _ (lt_trans (bitsNat_lt 4 _) (by norm_num)) (fun m hm => ?_)
+      rw [bitsNat_testBit]
+      by_cases h4 : m < 4
+      · simp only [byteBit, (hd m h4).1, (hd m h4).2]
+        interval_cases m <;> simp [UScalar.hcast_bv_eq]
+      · have : (15#32).getLsbD m = false := by
+          simp only [BitVec.getLsbD_ofNat]
+          rw [Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (by norm_num : 15 < 2 ^ 4)
+            (Nat.pow_le_pow_right (by norm_num) (by omega)))]
+          simp
+        simp [h4, UScalar.hcast_bv_eq, this]
+    · rw [Std.Array.getElem!_Nat_set_eq _ _ _ _ ⟨by omega, by simp; omega⟩, i7_post]
+      congr 1
+      refine i32_val_of_bits _ _ (lt_trans (bitsNat_lt 4 _) (by norm_num)) (fun m hm => ?_)
+      rw [bitsNat_testBit]
+      by_cases h4 : m < 4
+      · simp only [byteBit, (hd m h4).1, (hd m h4).2]
+        interval_cases m <;> simp [UScalar.hcast_bv_eq, i5_post1]
+      · simp [h4, UScalar.hcast_bv_eq, i5_post1]
+        intro _
+        exact BitVec.getLsbD_of_ge _ _ (by omega)
+
+/-- **`η = 4` unpacking of a unit**: lane `n` is `4` minus the number in bits `4n`, …,
+`4n + 3`. -/
+theorem error_eta4_deserialize_spec (serialized : Slice Std.U8) (hs : serialized.length = 4)
+    (su : SU) :
+    simd.portable.encoding.error.deserialize_when_eta_is_4 serialized su ⦃ r => ∀ n < 8,
+      (r.values.val[n]!).val = 4 - bitsNat 4 (fun t => byteBit serialized.val (4 * n + t)) ⦄ := by
+  unfold simd.portable.encoding.error.deserialize_when_eta_is_4
+    simd.portable.encoding.error.deserialize_when_eta_is_4_loop
+  have hl : Slice.len serialized = 4#usize := by scalar_tac
+  simp only [hl, massert, ↓reduceIte, bind_ok, core.slice.Slice.iter, enumerate_eq]
+  refine iter_loop_spec _ serialized
+    (fun (j : ℕ) (su' : SU) => ∀ n < 2 * j, (su'.values.val[n]!).val =
+      (4 : ℤ) - (bitsNat 4 (fun t => byteBit serialized.val (4 * n + t)) : ℤ)) _ ?_ ?_ su (by simp)
+  · intro j st hj hinv
+    apply WP.spec_mono (error_eta4_deserialize_body serialized hs j (by omega) st)
+    rintro r ⟨j', su', hj', rfl, hkeep, hnew⟩
+    refine ⟨j', su', hj', fun n hn => ?_, rfl⟩
+    by_cases h : n < 2 * j.val
+    · rw [hkeep n (by omega) (Or.inl h)]; exact hinv n h
+    · obtain ⟨c, hc, rfl⟩ : ∃ c, c < 2 ∧ n = 2 * j.val + c := ⟨n - 2 * j.val, by omega, by omega⟩
+      exact hnew c hc
+  · intro j st hj hinv
+    simp only [simd.portable.encoding.error.deserialize_when_eta_is_4_loop.body]
+    rw [iter_next_ge _ _ (by omega)]
+    simp only [bind_ok]
+    show WP.spec (ok (done st)) _
+    rw [WP.spec_ok]
+    exact ⟨_, rfl, fun n hn => hinv n (by omega)⟩
+
+/-- **`η` unpacking of a unit**, for either `η`. -/
+theorem error_deserialize_spec (eta : constants.Eta) (serialized : Slice Std.U8)
+    (hs : serialized.length = etaWidth eta) (su : SU) :
+    simd.portable.encoding.error.deserialize eta serialized su ⦃ r => ∀ n < 8,
+      (r.values.val[n]!).val = etaInt eta -
+        bitsNat (etaWidth eta) (fun t => byteBit serialized.val (etaWidth eta * n + t)) ⦄ := by
+  cases eta
+  · exact error_eta2_deserialize_spec serialized hs su
+  · exact error_eta4_deserialize_spec serialized hs su
+
+/-- **`η` unpacking of a polynomial**: coefficient `m` is `η` minus the number in the `m`-th run
+of `etaWidth η` bits. -/
+theorem poly_error_deserialize_spec (eta : constants.Eta) (serialized : Slice Std.U8)
+    (hs : serialized.length = 32 * etaWidth eta) (result : Poly) :
+    encoding.error.deserialize portableOps eta serialized result ⦃ r => ∀ m < 256,
+      coeffZ r.simd_units m = etaInt eta -
+        bitsNat (etaWidth eta) (fun t => byteBit serialized.val (etaWidth eta * m + t)) ⦄ := by
+  unfold encoding.error.deserialize encoding.error.deserialize_loop
+  simp only [lift, bind_ok]
+  have hl : Slice.len (Std.Array.to_slice result.simd_units) = 32#usize := by scalar_tac
+  rw [hl]
+  have key : ∀ (W : Usize), W.val = etaWidth eta →
+      loop (deserBody W
+        (fun s u => simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.error_deserialize eta s u)
+        serialized) (⟨0#usize, 32#usize⟩, result.simd_units) ⦃ r => ∀ m < 256,
+      coeffZ r m = etaInt eta -
+        bitsNat (etaWidth eta) (fun t => byteBit serialized.val (etaWidth eta * m + t)) ⦄ := by
+    intro W hW
+    refine WP.spec_mono (deser_poly_spec W (etaWidth eta) hW _
+      (fun bit x => x.val = etaInt eta - bitsNat (etaWidth eta) bit)
+      (fun s u hs => by
+        simp only [simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.error_deserialize]
+        exact error_deserialize_spec eta s hs u)
+      (fun bit bit' x hb hx => by rw [hx, bitsNat_congr (etaWidth eta) hb]) serialized (by omega)
+      result.simd_units) (fun r hr m hm => ?_)
+    have h := hr m hm
+    simp only [coeffZ, lane, Std.Array.getElem!_Nat_eq] at h ⊢
+    exact h
+  have hbody : ∀ W : Usize, (fun x : core.ops.range.Range Usize × Units =>
+      encoding.error.deserialize_loop.body portableOps eta serialized W x.1 x.2) =
+      deserBody W
+        (fun s u => simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.error_deserialize eta s u)
+        serialized := by
+    intro W
+    funext x
+    unfold encoding.error.deserialize_loop.body deserBody
+    rfl
+  cases eta <;> simp only [encoding.error.chunk_size, bind_ok] <;> rw [hbody]
+  · step with key 3#usize (by simp [etaWidth]) as ⟨a, ha⟩
+    exact ha
+  · step with key 4#usize (by simp [etaWidth]) as ⟨a, ha⟩
+    exact ha
+
 end Bridge.MlDsa
