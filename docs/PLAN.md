@@ -351,6 +351,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8e | ML-KEM translated and passing ACVP, with a pure model | 500 (done) | 8c |
 | 8f | Checks of the trusted tools: proof replay, translator from source, differential tests, vendored copies | 300, with 200 of Rust and scripts (done) | 8d |
 | 8g | ML-KEM proved equal to its model, both builds | 13,600 (done) | 8e |
+| 8h | Lean-sha256 and lean-boot's SLH-DSA verification proved equal to the models | 930 (done) | 8d, a request from lean-boot |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -894,6 +895,36 @@ is translated.
   copy file for file, apart from the archive's `Cargo.lock` and the added `LICENSE`, which must be
   the bridge's; the fork's patch files must be the bridge's, and its `Cargo.toml` must require the
   translated version.
+
+### 8h. Lean-sha256 and lean-boot's SLH-DSA verification
+
+Adam asked for this on 2026-12-28, as the cross-check of lean-boot's plan (its row 10.8). lean-boot
+is a UEFI firmware for the guests of Odo; it checks SLH-DSA-SHA2-128s signatures with a
+specification and a proof of its own, in Lean, and both it and Odo link the SHA-256 of
+[Lean-sha256](https://github.com/swva-technologies/lean-sha256). Neither is translated from Rust and
+neither uses VCVio, so a proof that their specifications are VCVio's functions checks the two
+models against each other.
+
+**Exit:** both equalities are theorems here, and VCVio's bound on forging a signature is stated for
+lean-boot's specification.
+
+**Done, 2026-12-28.**
+
+- Both projects are on Lean 4.37.1 and build unchanged on this repository's 4.36.0; they are
+  required at pinned commits, and only their specifications are imported. They are not Lean
+  modules, so the two files that import them (`Bridge/Sha2/Lean256.lean`,
+  `Bridge/SlhDsa/LeanBoot.lean`) are plain files, which `Bridge` cannot import;
+  the root `CrossCheck` imports them, for the build, the axiom audit and the proof replay.
+- `Bridge.Sha2.sha256_eq_digest`: Lean-sha256's `Spec.digest` is VCVio's `sha256` on every message.
+  The proof goes through the model's padding and blocks of milestone 8 (`Blocks256.lean`).
+- `Bridge.SlhDsa.LeanBoot.leanBoot_verify_eq`: lean-boot's `verify` is VCVio's strict decoders
+  followed by `verifyInternal` on the SHA-2 primitives, for every key, signature and message,
+  whatever the secret-key `PRF` (verification never calls it). `leanBoot_verify_message_eq`: on a
+  message that starts with a pure context, it is `slh_verify`.
+- `Bridge.SlhDsa.LeanBoot.leanBoot_unforgeable`: the SHA-2 random-oracle scheme of milestone 8d in
+  FIPS 205's formats verifies as lean-boot does once SHA-256 and SHA-512 answer the queries, and
+  carries VCVio's bound. The random-oracle heuristic is the same as in 8d.
+- Nothing disagreed: no change to either project's specification was needed.
 
 ### 9. LMS/HSS
 

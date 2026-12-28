@@ -27,14 +27,19 @@ require aeneas from git "https://github.com/AeneasVerif/aeneas" @ "6aaefc2be07fd
 require LeanSha256 from git "https://github.com/swva-technologies/lean-sha256" @ "cd7bb7e7c05af1cad6b9ce258654957c9d25e019"
 
 -- lean-boot's specification of SLH-DSA-SHA2-128s, for the proof that it is VCVio's. Only that file is used.
-require LeanBoot from git
-  "https://github.com/swva-technologies/lean-boot" @ "460983c1425b769dc8f57e8ad8b266e84e3d5183"
+require LeanBoot from git "https://github.com/swva-technologies/lean-boot" @ "460983c1425b769dc8f57e8ad8b266e84e3d5183"
 
 /-- Hand-written Lean: the refinement layer and the proofs. -/
 @[default_target]
 lean_lib Bridge where
   srcDir := "."
   globs := #[.andSubmodules `Bridge]
+
+/-- The plain files of `Bridge` that import packages which are not modules (`CrossCheck.lean`). -/
+@[default_target]
+lean_lib CrossCheck where
+  srcDir := "."
+  roots := #[`CrossCheck]
 
 /-- Generated Lean, written by `scripts/translate.sh`, and the definitions of the external
 functions it calls. -/
