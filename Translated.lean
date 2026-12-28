@@ -3,6 +3,8 @@ module
 public import Translated.CoreExternal
 public import Translated.Fips205.Funs
 public import Translated.Fips205.Unchecked
+public import Translated.LibcruxMlDsa.Funs
+public import Translated.LibcruxMlDsa.Unchecked
 public import Translated.LibcruxMlKem.Funs
 public import Translated.LibcruxMlKem.Unchecked
 public import Translated.LibcruxSha2.Funs

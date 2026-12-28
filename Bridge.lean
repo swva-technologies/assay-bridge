@@ -11,6 +11,7 @@ public import Bridge.Keccak.Squeeze
 public import Bridge.Keccak.State
 public import Bridge.Keccak.Steps
 public import Bridge.Keccak.Xof
+public import Bridge.MlDsa.Model
 public import Bridge.MlKem.Cbd
 public import Bridge.MlKem.CbdModel
 public import Bridge.MlKem.Compress

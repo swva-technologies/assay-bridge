@@ -156,6 +156,20 @@ commits in `lakefile.lean`; only their specifications are imported.
 | `LeanBoot.Spec.SlhDsa.verify` | `Bridge.SlhDsa.LeanBoot.leanBoot_verify_eq` (`Bridge/SlhDsa/LeanBoot.lean`): on every public key, signature and message, VCVio's strict decoders followed by `SLHDSA.GeneralScheme.verifyInternal` on the SHA-2 primitives, whatever the secret-key `PRF` that verification never calls. `leanBoot_verify_message_eq`: on a message that starts with a pure context of at most 255 bytes, `slh_verify` in VCVio's model (`Bridge.SlhDsa.modelVerify`) | Proved |
 | The same, unforgeability | `Bridge.SlhDsa.LeanBoot.leanBoot_unforgeable`: VCVio's random-oracle scheme for SLH-DSA-SHA2-128s in FIPS 205's formats (`romScheme`) verifies exactly as `LeanBoot.Spec.SlhDsa.verify` once every query is answered by VCVio's SHA-256 and SHA-512, and VCVio's bound holds for it: against adversaries with at most `qh` oracle and `qs` signing queries, the strong unforgeability advantage is at most `sha2Bound + 3 / 256^n`. That the bound carries over to SHA-256 is the random-oracle heuristic, as in [§ 8d of the plan](PLAN.md#8d-security-corollaries-for-the-sha-2-sets) | Proved (the equation); the bound is about the random oracles |
 
+## `libcrux-ml-dsa` 0.0.13, portable
+
+Translated in both builds and **Tested** (`lake exe mldsa_tests`): the portable
+`generate_key_pair`, `sign`, `sign_internal`, `sign_pre_hashed_shake128`, `verify`,
+`verify_internal` and `verify_pre_hashed_shake128` of `ml_dsa_44`, `ml_dsa_65` and `ml_dsa_87`
+reproduce NIST's ACVP vectors for ML-DSA, except those that give `μ` from outside or pre-hash with
+a function other than SHAKE128, which the crate does not offer; so does the model. No theorem
+relates the translation to the model yet.
+
+| Declaration | Content | Status |
+|---|---|---|
+| `Bridge.MlDsa.keygen`, `signInternal`, `verifyInternal`, `formatPure`, `formatPreHashShake128` (`Bridge/MlDsa/Model.lean`) | FIPS 204's ML-DSA on byte strings (Algorithms 6 to 8, and the messages `M'` of Algorithms 2 to 5 with SHAKE128), built on VCVio's `MLDSA` specification, with samplers `exact` that read as much SHAKE output as they need and SHAKE from VCVio's Keccak; signing gives up after 814 attempts | Definitions |
+| `Bridge.MlDsa.rejNTTPoly_eq`, `rejBoundedPoly_eq`, `sampleInBall_eq`, `expandA_within`, `keygen_within`, `verify_within` | the samplers stopped after `n` bytes (`within n`) return what the unbounded ones return when they finish; key generation and verification return the same with both when the bytes suffice (`keygenWithin`, `verifyWithin`) | Proved |
+
 ## The release build
 
 The same source translated without overflow checks and debug assertions, as `cargo build --release`

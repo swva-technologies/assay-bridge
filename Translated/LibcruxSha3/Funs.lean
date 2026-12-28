@@ -1020,6 +1020,16 @@ def generic_keccak.portable.KeccakStateU641.squeeze_next_block
       RATE self1 out start RATE
   ok (self1, out1)
 
+/-- [libcrux_sha3::generic_keccak::portable::{libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}::squeeze_first_block]:
+    Source: 'src/generic_keccak/portable.rs', lines 24:4-26:5 -/
+def generic_keccak.portable.KeccakStateU641.squeeze_first_block
+  (RATE : Std.Usize) (self : generic_keccak.KeccakState Std.U64 1#usize)
+  (out : Slice Std.U8) :
+  Result (Slice Std.U8)
+  := do
+  generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+    RATE self out 0#usize RATE
+
 /-- [libcrux_sha3::generic_keccak::portable::{libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}::squeeze_first_three_blocks]:
     Source: 'src/generic_keccak/portable.rs', lines 34:4-42:5 -/
 def generic_keccak.portable.KeccakStateU641.squeeze_first_three_blocks
@@ -1044,6 +1054,45 @@ def generic_keccak.portable.KeccakStateU641.squeeze_first_three_blocks
     generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
       RATE self2 out2 i RATE
   ok (self2, out3)
+
+/-- [libcrux_sha3::generic_keccak::portable::{libcrux_sha3::generic_keccak::KeccakState<u64, 1usize>}::squeeze_first_five_blocks]:
+    Source: 'src/generic_keccak/portable.rs', lines 50:4-64:5 -/
+def generic_keccak.portable.KeccakStateU641.squeeze_first_five_blocks
+  (RATE : Std.Usize) (self : generic_keccak.KeccakState Std.U64 1#usize)
+  (out : Slice Std.U8) :
+  Result ((generic_keccak.KeccakState Std.U64 1#usize) × (Slice Std.U8))
+  := do
+  let out1 ←
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+      RATE self out 0#usize RATE
+  let self1 ←
+    generic_keccak.KeccakState.keccakf1600
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1 self
+  let out2 ←
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+      RATE self1 out1 RATE RATE
+  let self2 ←
+    generic_keccak.KeccakState.keccakf1600
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1 self1
+  let i ← 2#usize * RATE
+  let out3 ←
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+      RATE self2 out2 i RATE
+  let self3 ←
+    generic_keccak.KeccakState.keccakf1600
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1 self2
+  let i1 ← 3#usize * RATE
+  let out4 ←
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+      RATE self3 out3 i1 RATE
+  let self4 ←
+    generic_keccak.KeccakState.keccakf1600
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1 self3
+  let i2 ← 4#usize * RATE
+  let out5 ←
+    generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsSqueezeU64.squeeze
+      RATE self4 out4 i2 RATE
+  ok (self4, out5)
 
 /-- [libcrux_sha3::simd::portable::load_block]: loop body 0:
     Source: 'src/simd/portable.rs', lines 69:4-72:5 -/
@@ -2015,6 +2064,18 @@ def portable.incremental.shake128_squeeze_first_three_blocks
       168#usize s.state out0
   ok ({ state := ks }, out01)
 
+/-- [libcrux_sha3::portable::incremental::shake128_squeeze_first_five_blocks]:
+    Source: 'src/portable/incremental.rs', lines 277:0-279:1
+    Visibility: public -/
+def portable.incremental.shake128_squeeze_first_five_blocks
+  (s : portable.KeccakState) (out0 : Slice Std.U8) :
+  Result (portable.KeccakState × (Slice Std.U8))
+  := do
+  let (ks, out01) ←
+    generic_keccak.portable.KeccakStateU641.squeeze_first_five_blocks 168#usize
+      s.state out0
+  ok ({ state := ks }, out01)
+
 /-- [libcrux_sha3::portable::incremental::shake128_squeeze_next_block]:
     Source: 'src/portable/incremental.rs', lines 287:0-289:1
     Visibility: public -/
@@ -2026,6 +2087,53 @@ def portable.incremental.shake128_squeeze_next_block
     generic_keccak.portable.KeccakStateU641.squeeze_next_block 168#usize
       s.state out0 0#usize
   ok ({ state := ks }, out01)
+
+/-- [libcrux_sha3::portable::incremental::shake256_init]:
+    Source: 'src/portable/incremental.rs', lines 293:0-297:1
+    Visibility: public -/
+def portable.incremental.shake256_init : Result portable.KeccakState := do
+  let ks ←
+    generic_keccak.KeccakState.new U64.Insts.Libcrux_sha3TraitsKeccakItem1
+  ok { state := ks }
+
+/-- [libcrux_sha3::portable::incremental::shake256_absorb_final]:
+    Source: 'src/portable/incremental.rs', lines 304:0-306:1
+    Visibility: public -/
+def portable.incremental.shake256_absorb_final
+  (s : portable.KeccakState) (data : Slice Std.U8) :
+  Result portable.KeccakState
+  := do
+  let i := Slice.len data
+  let ks ←
+    generic_keccak.KeccakState.absorb_final 136#usize 31#u8
+      U64.Insts.Libcrux_sha3TraitsKeccakItem1
+      generic_keccak.KeccakStateU641.Insts.Libcrux_sha3TraitsAbsorb1 
+      s.state (Array.make 1#usize [ data ]) 0#usize i
+  ok { state := ks }
+
+/-- [libcrux_sha3::portable::incremental::shake256_squeeze_first_block]:
+    Source: 'src/portable/incremental.rs', lines 314:0-316:1
+    Visibility: public -/
+def portable.incremental.shake256_squeeze_first_block
+  (s : portable.KeccakState) (out : Slice Std.U8) :
+  Result (portable.KeccakState × (Slice Std.U8))
+  := do
+  let out1 ←
+    generic_keccak.portable.KeccakStateU641.squeeze_first_block 136#usize
+      s.state out
+  ok (s, out1)
+
+/-- [libcrux_sha3::portable::incremental::shake256_squeeze_next_block]:
+    Source: 'src/portable/incremental.rs', lines 324:0-326:1
+    Visibility: public -/
+def portable.incremental.shake256_squeeze_next_block
+  (s : portable.KeccakState) (out : Slice Std.U8) :
+  Result (portable.KeccakState × (Slice Std.U8))
+  := do
+  let (ks, out1) ←
+    generic_keccak.portable.KeccakStateU641.squeeze_next_block 136#usize
+      s.state out 0#usize
+  ok ({ state := ks }, out1)
 
 /-- [libcrux_sha3::portable::{impl core::clone::Clone for libcrux_sha3::portable::KeccakState}::clone]:
     Source: 'src/portable.rs', lines 9:9-9:14
