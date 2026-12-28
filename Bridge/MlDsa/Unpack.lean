@@ -306,4 +306,97 @@ theorem poly_t1_deserialize_spec (serialized : Slice Std.U8) (hs : serialized.le
   simp only [coeffZ, lane, Std.Array.getElem!_Nat_eq] at h ⊢
   exact h
 
+/-- The `t0` unpacker's mask is `2^13 - 1`. -/
+@[step]
+theorem t0_mask_spec : simd.portable.encoding.t0.deserialize.BITS_IN_LOWER_PART_OF_T_MASK ⦃ r =>
+    r = 8191#i32 ⦄ := by
+  unfold simd.portable.encoding.t0.deserialize.BITS_IN_LOWER_PART_OF_T_MASK
+    constants.BITS_IN_LOWER_PART_OF_T
+  simp only [lift, bind_ok]
+  step*
+
+/-- Masking with a nonnegative constant `k` gives a number in `[0, k]`. -/
+theorem i32_and_bound (x y : Std.I32) (k : ℕ) (hk : k < 2 ^ 31) (h : x.bv = y.bv &&& BitVec.ofNat 32 k) :
+    0 ≤ x.val ∧ x.val ≤ k := by
+  have hle : x.bv.toNat ≤ k := by
+    rw [h, BitVec.toNat_and, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    exact Nat.and_le_right
+  have hmsb : x.bv.msb = false := by
+    rw [BitVec.msb_eq_decide]; simp; omega
+  have e : x.val = x.bv.toInt := rfl
+  rw [e, BitVec.toInt_eq_toNat_of_msb hmsb]
+  omega
+
+/-- A value masked with `8191` is inside `change_t0_interval`'s precondition. -/
+theorem and8191_bound (y : Std.I32) :
+    -2 ^ 30 ≤ (y &&& 8191#i32).val ∧ (y &&& 8191#i32).val ≤ 2 ^ 30 := by
+  have := i32_and_bound (y &&& 8191#i32) y 8191 (by norm_num) (IScalar.bv_and _ _)
+  omega
+
+set_option maxHeartbeats 1000000 in
+/-- **`t0` unpacking of a unit**: lane `n` is `2^12` minus the number in bits `13n`, …,
+`13n + 12`. -/
+theorem t0_deserialize_spec (serialized : Slice Std.U8) (hs : serialized.length = 13) (su : SU) :
+    simd.portable.encoding.t0.deserialize serialized su ⦃ r => ∀ n < 8,
+      (r.values.val[n]!).val = 4096 - bitsNat 13 (fun t => byteBit serialized.val (13 * n + t)) ⦄ := by
+  unfold simd.portable.encoding.t0.deserialize
+  have hl : Slice.len serialized = 13#usize := by scalar_tac
+  have hsv : serialized.val.length = 13 := hs
+  simp only [hl, massert, ↓reduceIte, bind_ok, lift]
+  step*
+  all_goals try (rw [i15_post]; exact and8191_bound _)
+  intro n hn
+  subst i15_post
+  simp only [← Std.Array.getElem!_Nat_eq]
+  rw [a7_post, a6_post, a5_post, a4_post, a3_post, a2_post, a1_post, a_post]
+  interval_cases n <;>
+  · repeat (first
+      | (rw [Std.Array.getElem!_Nat_set_ne]; on_goal 2 => (simp; done))
+      | (rw [Std.Array.getElem!_Nat_set_eq]; on_goal 2 => simp))
+    simp only [i27_post, i28_post, i29_post, i30_post, i31_post, i32_post, i33_post, i34_post]
+    congr 1
+    refine i32_val_of_bits _ _ (lt_trans (bitsNat_lt 13 _) (by norm_num)) (fun m hm => ?_)
+    rw [bitsNat_testBit]; simp only [byteBit]
+    interval_cases m <;> simp [UScalar.hcast_bv_eq, BitVec.getElem_setWidth, BitVec.getElem_sshiftRight,
+      BitVec.getElem_shiftLeft, BitVec.getElem_and, BitVec.getElem_or, hsv, ← i1_post, ← i2_post,
+      ← i3_post, ← i4_post, ← i5_post, ← i6_post, ← i7_post, ← i8_post, ← i9_post, ← i10_post,
+      ← i11_post, ← i12_post, ← i13_post,
+      i14_post1, coefficient1_post1, i16_post1, i17_post1, coefficient2_post1, i18_post1,
+      coefficient3_post1, i19_post1, i20_post1, coefficient4_post1, i21_post1, i22_post1,
+      coefficient5_post1, i23_post1, coefficient6_post1, i24_post1, i25_post1, coefficient7_post1,
+      i26_post1]
+
+/-- **`t0` unpacking of a polynomial**: coefficient `m` is `2^12` minus the number in bits
+`13m`, …, `13m + 12` of the 416 bytes. -/
+theorem poly_t0_deserialize_spec (serialized : Slice Std.U8) (hs : serialized.length = 416)
+    (result : Poly) :
+    encoding.t0.deserialize portableOps serialized result ⦃ r => ∀ m < 256,
+      coeffZ r.simd_units m = 4096 - bitsNat 13 (fun t => byteBit serialized.val (13 * m + t)) ⦄ := by
+  unfold encoding.t0.deserialize encoding.t0.deserialize_loop
+  simp only [lift, bind_ok]
+  have hl : Slice.len (Std.Array.to_slice result.simd_units) = 32#usize := by scalar_tac
+  rw [hl]
+  have hbody : (fun x : core.ops.range.Range Usize × Units =>
+      encoding.t0.deserialize_loop.body portableOps serialized x.1 x.2) =
+      deserBody encoding.t0.OUTPUT_BYTES_PER_SIMD_UNIT
+        (fun s u => simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.t0_deserialize s u)
+        serialized := by
+    funext x
+    unfold encoding.t0.deserialize_loop.body deserBody
+    rfl
+  rw [hbody]
+  step with deser_poly_spec encoding.t0.OUTPUT_BYTES_PER_SIMD_UNIT 13
+    (by simp [encoding.t0.OUTPUT_BYTES_PER_SIMD_UNIT])
+    (fun s u => simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.t0_deserialize s u)
+    (fun bit x => x.val = 4096 - bitsNat 13 bit)
+    (fun s u hs => by
+      simp only [simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.t0_deserialize]
+      exact t0_deserialize_spec s hs u)
+    (fun bit bit' x hb hx => by rw [hx, bitsNat_congr 13 hb]) serialized (by omega) result.simd_units
+    as ⟨a, ha⟩
+  intro m hm
+  have h := ha m hm
+  simp only [coeffZ, lane, Std.Array.getElem!_Nat_eq] at h ⊢
+  exact h
+
 end Bridge.MlDsa
