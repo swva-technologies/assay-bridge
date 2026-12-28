@@ -1,9 +1,13 @@
 import Bridge.Sha2.Lean256
 import Bridge.SlhDsa.Model
 import Bridge.SlhDsa.Sha2
+import Bridge.SlhDsa.Sha2Rom
 import Bridge.SlhDsa.Verify
 import Bridge.SlhDsa.Wire
 import LeanBoot.SlhDsa.Spec
+import HashSig.SLHDSA.Security.Sha2Bound
+import HashSig.SLHDSA.Security.Sha2Conformance
+import HashSig.SLHDSA.Security.Wire
 
 /-!
 # lean-boot's specification of SLH-DSA-SHA2-128s is VCVio's model
@@ -17,7 +21,8 @@ SLH-DSA-SHA2-128s, on every key, signature and message of any length, and
 No translated code is involved. This file has no `module` header because `LeanBoot` has none.
 -/
 
-open SLHDSA SLHDSA.Concrete VCVio.Algorithms.Sha2
+open SLHDSA SLHDSA.Concrete SLHDSA.Security VCVio.Algorithms.Sha2 OracleComp OracleSpec SignatureAlg
+open scoped ENNReal
 
 namespace Bridge.SlhDsa.LeanBoot
 
@@ -28,29 +33,37 @@ open _root_.LeanBoot.Spec (SlhDsa.short SlhDsa.chosen SlhDsa.chain SlhDsa.nibble
 /-- The parameter set. -/
 abbrev set128s : ValidatedParams := FipsParameterSet.validatedParams .SLHDSA_SHA2_128s
 
-/-- Its hash functions. -/
-abbrev hashes : ByteHashes set128s.params := sha2Hashes set128s.params
+/-- `PRF`, with which a signer makes the secret values. Checking a signature does not use it. -/
+abbrev SecretFunction : Type :=
+  Bytes set128s.params.n → Bytes set128s.params.n → Adrs → Bytes set128s.params.n
+
+/-- The hash functions of the parameter set, with any `PRF`. The model has two families that differ
+only in it (`Bridge/SlhDsa/Sha2Rom.lean`), and the proofs here cover both. -/
+def hashes (prf : SecretFunction) : ByteHashes set128s.params :=
+  { sha2Hashes set128s.params with PRF := prf }
 
 /-- The model's functions with them. -/
-abbrev model : Primitives set128s.params := hashes.prims
+abbrev model (prf : SecretFunction) : Primitives set128s.params := (hashes prf).prims
 
 /-- A node, which is 16 bytes. -/
-abbrev Node : Type := model.Y
+abbrev Node (prf : SecretFunction) : Type := (model prf).Y
 
 /-- A public seed, which is 16 bytes. -/
-abbrev Seed : Type := model.PkSeed
+abbrev Seed (prf : SecretFunction) : Type := (model prf).PkSeed
+
+variable {prf : SecretFunction}
 
 /-- The bytes of a node. -/
-def bytes (y : Node) : List UInt8 := Vector.toList (show Bytes 16 from y)
+def bytes (y : Node prf) : List UInt8 := Vector.toList (show Bytes 16 from y)
 
 /-- The bytes of a public seed. -/
-def seedBytes (s : Seed) : List UInt8 := Vector.toList (show Bytes 16 from s)
+def seedBytes (s : Seed prf) : List UInt8 := Vector.toList (show Bytes 16 from s)
 
 /-- A node has 16 bytes. -/
-theorem length_bytes (y : Node) : (bytes y).length = 16 := Vector.length_toList
+theorem length_bytes (y : Node prf) : (bytes y).length = 16 := Vector.length_toList
 
 /-- A public seed has 16 bytes. -/
-theorem length_seedBytes (s : Seed) : (seedBytes s).length = 16 := Vector.length_toList
+theorem length_seedBytes (s : Seed prf) : (seedBytes s).length = 16 := Vector.length_toList
 
 /-! ## Numbers and bytes -/
 
@@ -83,8 +96,8 @@ theorem digest_eq (a : ByteArray) :
   (Bridge.Sha2.sha256_eq_digest a.data.toList).symm
 
 /-- `F`, `H` and `Tₗ`. -/
-theorem thash_eq (seed : Seed) (a : Adrs) (ha : InDomain a) (l : List Node) :
-    bytes (model.Thash seed (model.adrsToKey a) l) =
+theorem thash_eq (seed : Seed prf) (a : Adrs) (ha : InDomain a) (l : List (Node prf)) :
+    bytes ((model prf).Thash seed ((model prf).adrsToKey a) l) =
       SlhDsa.short (seedBytes seed) (address a) (l.flatMap bytes) := by
   have hkey : sha2AdrsKey a = ⟨a.compressSha2.toArray, by simp⟩ :=
     sha2AdrsKey_eq_compressed a ha.canonical (Adrs.fits_iff.2 (by simpa using ha.layer))
@@ -130,12 +143,12 @@ theorem size_mgf1 (x : ByteArray) : (mgf1Sha256 x 30).size = 30 := by
   rfl
 
 /-- `H_msg`, of which the specification keeps the 32 bytes of the last hash. -/
-theorem hmsg_eq (r : Node) (seed : Seed) (root : Node) (m : List UInt8) :
-    Vector.toList (model.Hmsg r seed root m) =
+theorem hmsg_eq (r : Node prf) (seed : Seed prf) (root : Node prf) (m : List UInt8) :
+    Vector.toList ((model prf).Hmsg r seed root m) =
       (SlhDsa.chosen (bytes r) (seedBytes seed ++ bytes root) m).take 30 := by
   let start := bytesToByteArray (n := 16) r ++ bytesToByteArray (n := 16) seed
   let inner := sha256 (start ++ bytesToByteArray (n := 16) root ++ ByteArray.mk m.toArray)
-  have h : model.Hmsg r seed root m =
+  have h : (model prf).Hmsg r seed root m =
       byteArrayPrefixOrZero (mgf1Sha256 (start ++ inner) 30) 30 := rfl
   have hr : (bytesToByteArray (n := 16) r).data.toList = bytes r := rfl
   have hs : (bytesToByteArray (n := 16) seed).data.toList = seedBytes seed := rfl
@@ -155,9 +168,9 @@ theorem hmsg_eq (r : Node) (seed : Seed) (root : Node) (m : List UInt8) :
 /-! ## Chains -/
 
 /-- A chain. -/
-theorem chain_eq_chain (seed : Seed) (a : Adrs) (x : Node) (i s : ℕ)
+theorem chain_eq_chain (seed : Seed prf) (a : Adrs) (x : Node prf) (i s : ℕ)
     (ha : ∀ j < i + s, InDomain (a.setHashAddress j)) :
-    bytes (SLHDSA.chain model seed a x i s) =
+    bytes (SLHDSA.chain (model prf) seed a x i s) =
       SlhDsa.chain (seedBytes seed) (address a) i (bytes x) s := by
   induction s with
   | zero => rw [SLHDSA.chain_zero]; rfl
@@ -170,12 +183,12 @@ theorem chain_eq_chain (seed : Seed) (a : Adrs) (x : Node) (i s : ℕ)
 /-! ## Trees -/
 
 /-- The way up a tree, for the address `x` of its nodes. -/
-theorem climb_eq_climb (seed : Seed) (nodeHash : ℕ → ℕ → Node → Node → Node)
+theorem climb_eq_climb (seed : Seed prf) (nodeHash : ℕ → ℕ → (Node prf) → (Node prf) → (Node prf))
     (nodeAdrs : ℕ → ℕ → Adrs) (x : _root_.LeanBoot.Spec.SlhDsa.Address)
-    (hhash : ∀ z t l r, nodeHash z t l r = model.H seed (nodeAdrs z t) l r)
+    (hhash : ∀ z t l r, nodeHash z t l r = (model prf).H seed (nodeAdrs z t) l r)
     (hadrs : ∀ z t, address (nodeAdrs z t) = { x with second := z, third := t })
     (index height : ℕ) (hdom : ∀ z ≤ height, InDomain (nodeAdrs z (index / 2 ^ z)))
-    (leaf : Node) (auth : Vector Node height) (neighbour : ℕ → List UInt8)
+    (leaf : Node prf) (auth : Vector (Node prf) height) (neighbour : ℕ → List UInt8)
     (hn : ∀ k (h : k < height), bytes auth[k] = neighbour k) :
     bytes (PerfectMerkleTree.climb nodeHash index leaf auth.toList) =
       SlhDsa.climb (seedBytes seed) x index neighbour (bytes leaf) height := by
@@ -189,7 +202,7 @@ theorem climb_eq_climb (seed : Seed) (nodeHash : ℕ → ℕ → Node → Node �
       intro hk
       have hget : auth.toList.getD k leaf = auth[k] := by
         simp [List.getD_eq_getElem?_getD, show k < height by omega]
-      have step : ∀ l r : Node, bytes (nodeHash (k + 1) (index / 2 ^ (k + 1)) l r) =
+      have step : ∀ l r : (Node prf), bytes (nodeHash (k + 1) (index / 2 ^ (k + 1)) l r) =
           SlhDsa.short (seedBytes seed) { x with second := k + 1, third := index / 2 ^ (k + 1) }
             (bytes l ++ bytes r) := by
         intro l r
@@ -203,9 +216,9 @@ theorem climb_eq_climb (seed : Seed) (nodeHash : ℕ → ℕ → Node → Node �
 /-! ## Digits -/
 
 /-- A digit of a node. -/
-theorem digits_eq (m : Node) (i : ℕ) (hi : i < 32) :
-    (wotsMsgDigitsCore model.core m).getD i 0 = SlhDsa.nibble (bytes m) i := by
-  have h : wotsMsgDigitsCore model.core m = base2b (bytes m) 4 32 := rfl
+theorem digits_eq (m : Node prf) (i : ℕ) (hi : i < 32) :
+    (wotsMsgDigitsCore (model prf).core m).getD i 0 = SlhDsa.nibble (bytes m) i := by
+  have h : wotsMsgDigitsCore (model prf).core m = base2b (bytes m) 4 32 := rfl
   rw [h, base2b_bigEndian _ _ _ (by rw [length_bytes]), length_bytes]
   unfold SlhDsa.nibble
   rw [toInt_eq, show (16 : ℕ) ^ (31 - i) = 2 ^ (8 * 16 - 4 * (i + 1)) by
@@ -213,11 +226,11 @@ theorem digits_eq (m : Node) (i : ℕ) (hi : i < 32) :
   simp [List.getD_eq_getElem?_getD, hi]
 
 /-- The sum of what the digits leave. -/
-theorem checksum_eq (m : Node) :
-    WotsChecksum.wotsChecksumValue 16 (wotsMsgDigitsCore model.core m) =
+theorem checksum_eq (m : Node prf) :
+    WotsChecksum.wotsChecksumValue 16 (wotsMsgDigitsCore (model prf).core m) =
       SlhDsa.left (bytes m) 32 := by
-  have hl : (wotsMsgDigitsCore model.core m).length = 32 := wotsMsgDigitsCore_length _ _
-  have key : ∀ n ≤ 32, (((wotsMsgDigitsCore model.core m).take n).map
+  have hl : (wotsMsgDigitsCore (model prf).core m).length = 32 := wotsMsgDigitsCore_length _ _
+  have key : ∀ n ≤ 32, (((wotsMsgDigitsCore (model prf).core m).take n).map
       fun d => 16 - 1 - d).sum = SlhDsa.left (bytes m) n := by
     intro n
     induction n with
@@ -231,10 +244,10 @@ theorem checksum_eq (m : Node) :
   rwa [List.take_of_length_le (by omega)] at this
 
 /-- All 35 digits. -/
-theorem steps_eq (m : Node) (i : ℕ) (hi : i < 35) :
-    chainStepsCore model.core m i = SlhDsa.digit (bytes m) i := by
-  have hl : (wotsMsgDigitsCore model.core m).length = 32 := wotsMsgDigitsCore_length _ _
-  have hc : WotsEncoding.checksumDigits set128s.params (wotsMsgDigitsCore model.core m) =
+theorem steps_eq (m : Node prf) (i : ℕ) (hi : i < 35) :
+    chainStepsCore (model prf).core m i = SlhDsa.digit (bytes m) i := by
+  have hl : (wotsMsgDigitsCore (model prf).core m).length = 32 := wotsMsgDigitsCore_length _ _
+  have hc : WotsEncoding.checksumDigits set128s.params (wotsMsgDigitsCore (model prf).core m) =
       base2b (toByte (SlhDsa.left (bytes m) 32 * 2 ^ 4) 2) 4 3 := by
     rw [← checksum_eq, ← Nat.shiftLeft_eq]; rfl
   have bound : ∀ n, SlhDsa.left (bytes m) n ≤ 15 * n := by
@@ -258,10 +271,10 @@ theorem steps_eq (m : Node) (i : ℕ) (hi : i < 35) :
     all_goals omega
 
 /-- The key that chains lead to. -/
-theorem wots_eq (seed : Seed) (a : Adrs) (ha : InDomain a) (index : ℕ) (hi : index < 2 ^ 32)
-    (m : Node) (sig : WotsSig set128s.params model.core) (ends : ℕ → List UInt8)
+theorem wots_eq (seed : Seed prf) (a : Adrs) (ha : InDomain a) (index : ℕ) (hi : index < 2 ^ 32)
+    (m : Node prf) (sig : WotsSig set128s.params (model prf).core) (ends : ℕ → List UInt8)
     (he : ∀ i (h : i < 35), bytes (sig[i]'h) = ends i) :
-    bytes (wotsPkFromSig model sig m seed (wotsLeafAdrs a index)) =
+    bytes (wotsPkFromSig (model prf) sig m seed (wotsLeafAdrs a index)) =
       SlhDsa.chains (seedBytes seed) a.layer a.tree index ends (bytes m) := by
   rw [wotsPkFromSig_eq_tl]
   refine (thash_eq seed _ (ha.wotsLeaf hi).wotsPk _).trans ?_
@@ -271,7 +284,7 @@ theorem wots_eq (seed : Seed) (a : Adrs) (ha : InDomain a) (index : ℕ) (hi : i
     List.map_ofFn]
   refine congrArg List.flatten (List.ext_getElem (by simp; rfl) fun i h1 h2 => ?_)
   have hi' : i < 35 := by simpa using h2
-  have hs := chainStepsCore_lt model.core m i
+  have hs := chainStepsCore_lt (model prf).core m i
   rw [show set128s.params.w = 16 from rfl] at hs
   rw [List.getElem_ofFn, List.getElem_map, List.getElem_range]
   simp only [Function.comp_apply]
@@ -331,23 +344,23 @@ theorem choice_eq (h : Chooses parts choices) (i : ℕ) (hi : i < 14) :
 /-! ## The parts of a signature -/
 
 /-- The nodes of a tree that signs the message. -/
-def treeNodes (t : ForsTreeSigCore set128s.params model.core) : List Node := t.sk :: t.auth.toList
+def treeNodes (t : ForsTreeSigCore set128s.params (model prf).core) : List (Node prf) := t.sk :: t.auth.toList
 
 /-- The nodes of a layer. -/
-def layerNodes (s : XmssSigCore set128s.params model.core) : List Node :=
+def layerNodes (s : XmssSigCore set128s.params (model prf).core) : List (Node prf) :=
   s.wots.toList ++ s.auth.toList
 
 /-- The nodes of a signature, in the order in which they are written. -/
-def nodes (sig : GeneralScheme.SignatureCore set128s model.core) : List Node :=
+def nodes (sig : GeneralScheme.SignatureCore set128s (model prf).core) : List (Node prf) :=
   sig.randomness :: (sig.fors.toList.flatMap treeNodes ++ sig.hypertree.toList.flatMap layerNodes)
 
 /-- A signature is the bytes of its nodes. -/
-theorem encode_eq (sig : GeneralScheme.SignatureCore set128s model.core) :
-    encodeSignature set128s hashes.codec sig = (nodes sig).flatMap bytes := by
-  let node : Node ≃ Aeneas.Std.Array Aeneas.Std.U8 16#usize :=
+theorem encode_eq (sig : GeneralScheme.SignatureCore set128s (model prf).core) :
+    encodeSignature set128s (hashes prf).codec sig = (nodes sig).flatMap bytes := by
+  let node : (Node prf) ≃ Aeneas.Std.Array Aeneas.Std.U8 16#usize :=
     encodeBytes (n := set128s.params.n) (by rfl)
-  have hnode : ∀ y : Node, (node y).val = ofBytes (bytes y) := fun y => encodeBytes_val _ y
-  have h := flatMap_signatureNodes hashes.codec node hnode sig
+  have hnode : ∀ y : (Node prf), (node y).val = ofBytes (bytes y) := fun y => encodeBytes_val _ y
+  have h := flatMap_signatureNodes (hashes prf).codec node hnode sig
   have hn : signatureNodes node sig = (nodes sig).map node := by
     simp only [signatureNodes, nodes, List.map_cons, List.map_append, List.map_flatMap]
     refine congrArg₂ _ rfl (congrArg₂ _ rfl ?_)
@@ -360,8 +373,8 @@ theorem encode_eq (sig : GeneralScheme.SignatureCore set128s model.core) :
   rw [← ofBytes_flatMap, toBytes_ofBytes]
 
 /-- A part of a signature is a node. -/
-theorem part_eq {signature : List UInt8} {l : List Node} (hs : signature = l.flatMap bytes)
-    {i : ℕ} {y : Node} (h : l[i]? = some y) : SlhDsa.part signature i = bytes y := by
+theorem part_eq {signature : List UInt8} {l : List (Node prf)} (hs : signature = l.flatMap bytes)
+    {i : ℕ} {y : Node prf} (h : l[i]? = some y) : SlhDsa.part signature i = bytes y := by
   obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp h
   unfold SlhDsa.part
   rw [hs, Nat.mul_comm, drop_flatMap bytes 16 length_bytes l i hi,
@@ -375,9 +388,9 @@ theorem getElem?_flatMap_blocks {α β : Type} (f : α → List β) (c : ℕ)
   rw [← List.getElem?_drop, drop_flatMap f c hc l i hi, List.getElem?_append_left (by rw [hc]; exact hr)]
 
 /-- Entry `r` of tree `i` of the 14. -/
-theorem nodes_fors (sig : GeneralScheme.SignatureCore set128s model.core) (i r : ℕ) (hi : i < 14)
+theorem nodes_fors (sig : GeneralScheme.SignatureCore set128s (model prf).core) (i r : ℕ) (hi : i < 14)
     (hr : r < 13) : (nodes sig)[1 + 13 * i + r]? = (treeNodes (sig.fors[i]'hi))[r]? := by
-  have hc : ∀ t, (treeNodes t).length = 13 := fun t => by
+  have hc : ∀ t, (treeNodes (prf := prf) t).length = 13 := fun t => by
     rw [treeNodes, List.length_cons, Vector.length_toList]; rfl
   have hl : sig.fors.toList.length = 14 := Vector.length_toList
   rw [nodes, show 1 + 13 * i + r = (i * 13 + r) + 1 by omega, List.getElem?_cons_succ,
@@ -386,11 +399,11 @@ theorem nodes_fors (sig : GeneralScheme.SignatureCore set128s model.core) (i r :
   rfl
 
 /-- Entry `r` of layer `j`. -/
-theorem nodes_layer (sig : GeneralScheme.SignatureCore set128s model.core) (j r : ℕ) (hj : j < 7)
+theorem nodes_layer (sig : GeneralScheme.SignatureCore set128s (model prf).core) (j r : ℕ) (hj : j < 7)
     (hr : r < 44) : (nodes sig)[183 + 44 * j + r]? = (layerNodes (sig.hypertree[j]'hj))[r]? := by
-  have hc : ∀ t, (treeNodes t).length = 13 := fun t => by
+  have hc : ∀ t, (treeNodes (prf := prf) t).length = 13 := fun t => by
     rw [treeNodes, List.length_cons, Vector.length_toList]; rfl
-  have hc' : ∀ s, (layerNodes s).length = 44 := fun s => by
+  have hc' : ∀ s, (layerNodes (prf := prf) s).length = 44 := fun s => by
     rw [layerNodes, List.length_append, Vector.length_toList, Vector.length_toList]; rfl
   have hl : sig.fors.toList.length = 14 := Vector.length_toList
   have hl' : sig.hypertree.toList.length = 7 := Vector.length_toList
@@ -404,7 +417,7 @@ theorem nodes_layer (sig : GeneralScheme.SignatureCore set128s model.core) (j r 
 
 section Verify
 
-variable {sig : GeneralScheme.SignatureCore set128s model.core} {signature : List UInt8}
+variable {sig : GeneralScheme.SignatureCore set128s (model prf).core} {signature : List UInt8}
 
 /-- The base address of the 14 trees is in the domain. -/
 theorem inDomain_fors (parts : DigestParts set128s.params) : InDomain parts.forsAdrs :=
@@ -412,8 +425,8 @@ theorem inDomain_fors (parts : DigestParts set128s.params) : InDomain parts.fors
 
 /-- **The key of the 14 trees** (Algorithm 17). -/
 theorem forest_eq (hs : signature = (nodes sig).flatMap bytes) (h : Chooses parts choices)
-    (seed : Seed) :
-    bytes (forsPkFromSig model sig.fors parts.md.toList seed parts.forsAdrs) =
+    (seed : Seed prf) :
+    bytes (forsPkFromSig (model prf) sig.fors parts.md.toList seed parts.forsAdrs) =
       SlhDsa.forest (seedBytes seed) choices signature := by
   have hdom := inDomain_fors parts
   rw [forsPkFromSig_eq_tl]
@@ -438,7 +451,7 @@ theorem forest_eq (hs : signature = (nodes sig).flatMap bytes) (h : Chooses part
     intro z t; rw [← h.tree, ← h.leaf]; rfl
   have hsk : SlhDsa.part signature (1 + 13 * i) = bytes (sig.fors[i]'hi).sk :=
     part_eq hs ((nodes_fors sig i 0 hi (by omega)).trans rfl)
-  have hleaf : bytes (model.F seed (forsNodeAdrs parts.forsAdrs 0 (SlhDsa.choice choices i))
+  have hleaf : bytes ((model prf).F seed (forsNodeAdrs parts.forsAdrs 0 (SlhDsa.choice choices i))
       (sig.fors[i]'hi).sk) = SlhDsa.short (seedBytes seed)
         ⟨0, SlhDsa.lowest choices, 3, SlhDsa.leaf choices 0, 0, SlhDsa.choice choices i⟩
         (SlhDsa.part signature (1 + 13 * i)) := by
@@ -449,8 +462,8 @@ theorem forest_eq (hs : signature = (nodes sig).flatMap bytes) (h : Chooses part
   unfold SlhDsa.rootOf
   dsimp only
   rw [← hleaf]
-  refine climb_eq_climb seed (forsNodeHash model seed parts.forsAdrs)
-    (forsNodeAdrs parts.forsAdrs) _ (forsNodeHash_eq_h model seed parts.forsAdrs) hx _ 12
+  refine climb_eq_climb seed (forsNodeHash (model prf) seed parts.forsAdrs)
+    (forsNodeAdrs parts.forsAdrs) _ (forsNodeHash_eq_h (model prf) seed parts.forsAdrs) hx _ 12
     (fun z hz => hdom.forsNode (by omega) ((Nat.div_le_self _ _).trans_lt hlt)) _ _ _
     fun k hk => (part_eq hs ?_).symm
   rw [show 1 + 13 * i + 1 + k = 1 + 13 * i + (k + 1) by omega,
@@ -461,11 +474,11 @@ theorem forest_eq (hs : signature = (nodes sig).flatMap bytes) (h : Chooses part
 /-! ## Layers -/
 
 /-- **One layer** (Algorithm 11). -/
-theorem layer_eq (hs : signature = (nodes sig).flatMap bytes) (seed : Seed)
+theorem layer_eq (hs : signature = (nodes sig).flatMap bytes) (seed : Seed prf)
     (pos : LayerPosition set128s) (hj : pos.layer.val < 7)
     (htree : pos.tree.val = SlhDsa.tree choices pos.layer.val)
-    (hleaf : pos.leaf.val = SlhDsa.leaf choices pos.layer.val) (message : Node) :
-    bytes (xmssPkFromSig model pos.leaf.val (sig.hypertree[pos.layer.val]'hj) message seed
+    (hleaf : pos.leaf.val = SlhDsa.leaf choices pos.layer.val) (message : Node prf) :
+    bytes (xmssPkFromSig (model prf) pos.leaf.val (sig.hypertree[pos.layer.val]'hj) message seed
         pos.toAdrs) =
       SlhDsa.layerRoot (seedBytes seed) choices signature pos.layer.val (bytes message) := by
   have hdom : InDomain pos.toAdrs := inDomain_toAdrs (by decide) (by decide) pos
@@ -484,8 +497,8 @@ theorem layer_eq (hs : signature = (nodes sig).flatMap bytes) (seed : Seed)
         List.getElem?_eq_getElem (by rw [Vector.length_toList]; exact hi), Vector.getElem_toList]
       rfl)
   rw [← hwots]
-  refine climb_eq_climb seed (xmssNodeHash model seed pos.toAdrs) (xmssNodeAdrs pos.toAdrs)
-    ⟨pos.layer.val, pos.tree.val, 2, 0, 0, 0⟩ (xmssNodeHash_eq_h model seed pos.toAdrs)
+  refine climb_eq_climb seed (xmssNodeHash (model prf) seed pos.toAdrs) (xmssNodeAdrs pos.toAdrs)
+    ⟨pos.layer.val, pos.tree.val, 2, 0, 0, 0⟩ (xmssNodeHash_eq_h (model prf) seed pos.toAdrs)
     (fun _ _ => rfl) _ 9
     (fun z hz => hdom.xmssNode (by omega) ((Nat.div_le_self _ _).trans_lt hlt)) _ _ _ fun k hk => ?_
   rw [show 183 + 44 * pos.layer.val + 35 + k = 183 + 44 * pos.layer.val + (35 + k) by omega]
@@ -496,18 +509,18 @@ theorem layer_eq (hs : signature = (nodes sig).flatMap bytes) (seed : Seed)
   rfl
 
 /-- The layers from a position on. -/
-theorem recover_eq (hs : signature = (nodes sig).flatMap bytes) (seed : Seed) (n : ℕ) :
+theorem recover_eq (hs : signature = (nodes sig).flatMap bytes) (seed : Seed prf) (n : ℕ) :
     ∀ (pos : LayerPosition set128s) (rem : pos.layer.val + (n + 1) = set128s.params.d)
-      (message : Node) (s : Vector (XmssSig set128s.params model.core) (n + 1)),
+      (message : Node prf) (s : Vector (XmssSig set128s.params (model prf).core) (n + 1)),
       s.toList = sig.hypertree.toList.drop pos.layer.val →
       pos.tree.val = SlhDsa.tree choices pos.layer.val →
       pos.leaf.val = SlhDsa.leaf choices pos.layer.val →
       bytes message = SlhDsa.top (seedBytes seed) choices signature pos.layer.val →
-      bytes (GeneralHypertree.recoverFromPosition set128s model seed pos (n + 1) rem message s) =
+      bytes (GeneralHypertree.recoverFromPosition set128s (model prf) seed pos (n + 1) rem message s) =
         SlhDsa.top (seedBytes seed) choices signature 7 := by
   have hd : set128s.params.d = 7 := rfl
   have head : ∀ (n : ℕ) (pos : LayerPosition set128s) (hj : pos.layer.val < 7)
-      (s : Vector (XmssSig set128s.params model.core) (n + 1)),
+      (s : Vector (XmssSig set128s.params (model prf).core) (n + 1)),
       s.toList = sig.hypertree.toList.drop pos.layer.val →
       s.head = sig.hypertree[pos.layer.val]'hj := by
     intro n pos hj s h
@@ -544,9 +557,9 @@ theorem recover_eq (hs : signature = (nodes sig).flatMap bytes) (seed : Seed) (n
 
 /-- **The root that a signature leads to** (Algorithm 13). -/
 theorem top_eq (hs : signature = (nodes sig).flatMap bytes) (h : Chooses parts choices)
-    (seed : Seed) :
-    bytes (GeneralHypertree.pkFromSig set128s model
-        (forsPkFromSig model sig.fors parts.md.toList seed parts.forsAdrs) sig.hypertree seed
+    (seed : Seed prf) :
+    bytes (GeneralHypertree.pkFromSig set128s (model prf)
+        (forsPkFromSig (model prf) sig.fors parts.md.toList seed parts.forsAdrs) sig.hypertree seed
         parts) =
       SlhDsa.top (seedBytes seed) choices signature 7 := by
   rw [GeneralHypertree.pkFromSig_eq_recoverFromPosition]
@@ -561,11 +574,26 @@ end Verify
 /-! ## Verification -/
 
 /-- `slh_verify_internal`, FIPS 205's Algorithm 20, on byte strings in VCVio's model of
-SLH-DSA-SHA2-128s. A key or signature of the wrong length is rejected. -/
-def modelVerifyInternal (key message signature : List UInt8) : Bool :=
-  match decodePublicKey hashes.codec key, SLHDSA.decodeSignature set128s hashes.codec signature with
-  | .ok key, .ok signature => GeneralScheme.verifyInternal set128s model message signature key
+SLH-DSA-SHA2-128s with the hash functions `B`. A key or signature of the wrong length is rejected. -/
+def internalBytes (B : ByteHashes set128s.params) [DecidableEq B.prims.Y]
+    (key message signature : List UInt8) : Bool :=
+  match decodePublicKey B.codec key, SLHDSA.decodeSignature set128s B.codec signature with
+  | .ok key, .ok signature => GeneralScheme.verifyInternal set128s B.prims message signature key
   | _, _ => false
+
+/-- The same with the model's functions for any `PRF`. -/
+abbrev modelVerifyInternal (prf : SecretFunction) (key message signature : List UInt8) : Bool :=
+  internalBytes (hashes prf) key message signature
+
+/-- `slh_verify` is `slh_verify_internal` of the message with its context before it. -/
+theorem verifyBytes_eq_internal (B : ByteHashes set128s.params) [DecidableEq B.prims.Y]
+    (key message signature context : List UInt8) (hc : context.length ≤ 255) :
+    verifyBytes set128s B.prims B.codec key message signature context =
+      internalBytes B key ([0, UInt8.ofNat context.length] ++ context ++ message) signature := by
+  unfold verifyBytes internalBytes External.verifyPure
+  rw [External.encodePureMessage_eq_ok _ _ hc]
+  cases decodePublicKey B.codec key <;>
+    cases SLHDSA.decodeSignature set128s B.codec signature <;> rfl
 
 /-- A hash of the specification has 16 bytes. -/
 theorem length_short (seed : List UInt8) (x : _root_.LeanBoot.Spec.SlhDsa.Address)
@@ -582,46 +610,46 @@ theorem length_top (seed choices signature : List UInt8) :
   exact length_short _ _ _
 
 /-- Nodes are equal if their bytes are. -/
-theorem bytes_inj {x y : Node} : bytes x = bytes y ↔ x = y :=
+theorem bytes_inj {x y : Node prf} : bytes x = bytes y ↔ x = y :=
   ⟨fun h => Vector.toList_inj.mp h, congrArg bytes⟩
 
 /-- **lean-boot's specification of a right signature is VCVio's model of FIPS 205's Algorithm 20**
 for SLH-DSA-SHA2-128s, on every key, signature and message. -/
 theorem leanBoot_verify_eq (key signature message : List UInt8) :
     _root_.LeanBoot.Spec.SlhDsa.verify key signature message =
-      modelVerifyInternal key message signature := by
-  unfold _root_.LeanBoot.Spec.SlhDsa.verify modelVerifyInternal
+      modelVerifyInternal prf key message signature := by
+  unfold _root_.LeanBoot.Spec.SlhDsa.verify modelVerifyInternal internalBytes
   by_cases hs : signature.length = 7856
-  · obtain ⟨sig, henc⟩ := exists_encodeSignature set128s hashes signature
+  · obtain ⟨sig, henc⟩ := exists_encodeSignature set128s (hashes prf) signature
       (hs.trans (show 7856 = set128s.params.signatureBytes by rfl))
-    have hsig : SLHDSA.decodeSignature set128s hashes.codec signature = .ok sig :=
+    have hsig : SLHDSA.decodeSignature set128s (hashes prf).codec signature = .ok sig :=
       (SLHDSA.decodeSignature_eq_ok_iff _ _ _ _).2 henc
     have hnodes : signature = (nodes sig).flatMap bytes := henc.trans (encode_eq sig)
     simp only [hsig]
     by_cases hk : key.length = 32
-    · obtain ⟨pk, hpk⟩ : ∃ pk : PublicKeyCore model.core, key = encodePublicKey hashes.codec pk := by
-        obtain ⟨pk, hpk⟩ := (publicKeyCodec hashes.codec).equiv.surjective
+    · obtain ⟨pk, hpk⟩ : ∃ pk : PublicKeyCore (model prf).core, key = encodePublicKey (hashes prf).codec pk := by
+        obtain ⟨pk, hpk⟩ := (publicKeyCodec (hashes prf).codec).equiv.surjective
           ⟨key.toArray, by rw [List.size_toArray, hk]; rfl⟩
         exact ⟨pk, by simp [encodePublicKey, WireCodec.encode, hpk, Vector.toList]⟩
       have hkey : key = seedBytes pk.pkSeed ++ bytes pk.pkRoot :=
-        hpk.trans (encodePublicKey_eq hashes.codec pk)
+        hpk.trans (encodePublicKey_eq (hashes prf).codec pk)
       have hroot : key.drop 16 = bytes pk.pkRoot := by
         rw [hkey, List.drop_left' (length_seedBytes _)]
       have hseed : key.take 16 = seedBytes pk.pkSeed := by
         rw [hkey, List.take_left' (length_seedBytes _)]
       have hrandom : SlhDsa.part signature 0 =
           bytes sig.randomness := part_eq hnodes rfl
-      have hdecode : decodePublicKey hashes.codec key = .ok pk :=
+      have hdecode : decodePublicKey (hashes prf).codec key = .ok pk :=
         (decodePublicKey_eq_ok_iff _ _ _).2 hpk
       rw [hroot, hseed, hrandom]
       simp only [hdecode]
       rw [hkey]
       rw [GeneralScheme.verifyInternal_eq_decide]
-      have h := chooses (model.Hmsg sig.randomness pk.pkSeed pk.pkRoot message) _
+      have h := chooses ((model prf).Hmsg sig.randomness pk.pkSeed pk.pkRoot message) _
         (hmsg_eq sig.randomness pk.pkSeed pk.pkRoot message)
       rw [← top_eq hnodes h pk.pkSeed]
       simp only [hs, true_and, bytes_inj]
-    · rw [show decodePublicKey hashes.codec key = _ from
+    · rw [show decodePublicKey (hashes prf).codec key = _ from
         WireCodec.decode_eq_error_of_length_ne _ key hk]
       have hne : ¬ SlhDsa.top (key.take 16) (SlhDsa.chosen
           (SlhDsa.part signature 0) key message)
@@ -631,7 +659,7 @@ theorem leanBoot_verify_eq (key signature message : List UInt8) :
         rw [length_top, List.length_drop] at hl
         omega
       simp [hne]
-  · rw [show SLHDSA.decodeSignature set128s hashes.codec signature = _ from
+  · rw [show SLHDSA.decodeSignature set128s (hashes prf).codec signature = _ from
       WireCodec.decode_eq_error_of_length_ne _ signature hs]
     simp only [hs, false_and, decide_false]
     split <;> simp_all
@@ -642,11 +670,66 @@ theorem leanBoot_verify_message_eq (key signature message context : List UInt8)
     _root_.LeanBoot.Spec.SlhDsa.verify key signature
         ([0, UInt8.ofNat context.length] ++ context ++ message) =
       modelVerify .SLHDSA_SHA2_128s key message signature context := by
-  rw [leanBoot_verify_eq]
-  change _ = verifyBytes set128s model hashes.codec key message signature context
-  unfold modelVerifyInternal verifyBytes External.verifyPure
-  rw [External.encodePureMessage_eq_ok _ _ hc]
-  cases decodePublicKey hashes.codec key <;>
-    cases SLHDSA.decodeSignature set128s hashes.codec signature <;> rfl
+  have e : hashes (sha2Hashes set128s.params).PRF = sha2Hashes set128s.params := rfl
+  rw [leanBoot_verify_eq (prf := (sha2Hashes set128s.params).PRF), modelVerifyInternal, e]
+  exact (verifyBytes_eq_internal _ key message signature context hc).symm
+
+/-! ## The bound on forging a signature -/
+
+/-- Keys and signatures of the random-oracle model as FIPS 205 writes them. -/
+abbrev romCodec : CoreWireCodec set128s.params (sha2Core set128s) :=
+  (sha2RomHashes set128s.params).codec
+
+/-- **VCVio's random-oracle SLH-DSA-SHA2-128s**, signing with a fresh random value, for messages
+signed in the context `ctx`, with keys and signatures as FIPS 205 writes them. Its hash functions
+are oracles: SHA-256 for each layout of FIPS 205 § 11.2.1, a random function of whole messages. -/
+noncomputable def romScheme (ctx : PureContext) :=
+  Wire.scheme (sha2RomScheme set128s (fun _ => $ᵗ (sha2Core set128s).Y)
+      ($ᵗ (sha2Core set128s).PkSeed)) ctx.encode
+    (publicKeyCodec romCodec).canonicalEncoding (signatureCodec set128s romCodec).canonicalEncoding
+
+/-- Verification of the internal algorithms on byte strings, for any hash functions. -/
+theorem wire_verify_eq {E : Type} (B : ByteHashes set128s.params) [DecidableEq B.prims.Y]
+    [SampleableType B.prims.SkSeed] [SampleableType B.prims.SkPrf]
+    (optRand : PublicKeyCore B.prims.core → ProbComp B.prims.Y) (pkSeedDist : ProbComp B.prims.PkSeed)
+    (encode : E → List UInt8) (key : List UInt8) (message : E) (signature : List UInt8) :
+    (Wire.scheme (internalAlg set128s B.prims optRand pkSeedDist) encode
+        (publicKeyCodec B.codec).canonicalEncoding
+        (signatureCodec set128s B.codec).canonicalEncoding).verify key message signature =
+      pure (internalBytes B key (encode message) signature) := by
+  simp only [Wire.scheme, WireCodec.canonicalEncoding, internalAlg]
+  unfold internalBytes decodePublicKey SLHDSA.decodeSignature
+  cases (publicKeyCodec B.codec).decode key <;>
+    cases (signatureCodec set128s B.codec).decode signature <;> rfl
+
+/-- **The bound on forging a signature that lean-boot accepts.** With every oracle query of
+`romScheme` answered by SHA-256, its verification is lean-boot's specification
+`LeanBoot.Spec.SlhDsa.verify` of the message with the context before it, the input that lean-boot
+checks. And for every adversary that makes at most `qh` queries to the oracle and `qs` to the
+signer, VCVio bounds its chance of a strong forgery against `romScheme`.
+
+The bound is in the random-oracle model: SHA-256 stands for a random function of whole messages,
+which no theorem here shows that it is. It is a Merkle–Damgård hash, and the model hides its
+length extension; the bound says nothing about attacks on its compression function. -/
+theorem leanBoot_unforgeable (ctx : PureContext) (adv : StrongUnforgeableAdversary (romScheme ctx))
+    {qh qs : ℕ} (hadv : adv.RomQueryBound qh qs) :
+    (∀ key message signature,
+      ((romScheme ctx).map (simulateQ' (unifFwdAnswerImpl sha2Answer))).verify key message
+          signature =
+        pure (_root_.LeanBoot.Spec.SlhDsa.verify key signature (ctx.encode message))) ∧
+    strongUnforgeableAdvantage sha2Runtime adv ≤ sha2Bound set128s qh qs +
+      3 / (256 ^ set128s.params.n : ℕ) := by
+  refine ⟨fun key message signature => ?_, ?_⟩
+  · rw [romScheme, Wire.map_scheme, sha2RomScheme_map_sha2Answer (by decide)]
+    refine (@wire_verify_eq _ (sha2RomHashes set128s.params) (inferInstanceAs (DecidableEq (Bytes 16)))
+      (inferInstanceAs (SampleableType (Bytes 16))) (inferInstanceAs (SampleableType (Bytes 16)))
+      _ _ _ key message signature).trans ?_
+    have e : hashes (sha2RomHashes set128s.params).PRF = sha2RomHashes set128s.params := rfl
+    rw [leanBoot_verify_eq (prf := (sha2RomHashes set128s.params).PRF), modelVerifyInternal, e]
+    congr 1
+  · refine (Wire.strongUnforgeableAdvantage_le _ _ ctx.encode_injective _ _ adv).trans ?_
+    exact (sha2StrongAdvantage_def (vp := set128s) _).symm.trans_le
+      (sha2StrongAdvantage_le_sha2Bound_validatedParams .SLHDSA_SHA2_128s _
+        (Wire.romQueryBound_reduce _ _ _ _ adv hadv))
 
 end Bridge.SlhDsa.LeanBoot
