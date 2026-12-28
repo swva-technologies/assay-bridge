@@ -67,6 +67,13 @@ enough coefficients. Implicit rejection is covered: on a ciphertext that does no
 itself, decapsulation returns `SHAKE256(z ‖ c)`. The headline theorems are in
 `Bridge/MlKem/Fips203.lean` and, for the release build, `Bridge/MlKem/Release.lean`.
 
+**Two Lean specifications from elsewhere are proved equal to the models.** The SHA-256 of
+[Lean-sha256](https://github.com/swva-technologies/lean-sha256), which Odo and lean-boot link, is
+VCVio's SHA-256 on every message (`Bridge/Sha2/Lean256.lean`). lean-boot's specification of
+SLH-DSA-SHA2-128s verification is VCVio's on every key, signature and message, and VCVio's bound
+on forging a signature holds, with SHA-256 and SHA-512 as random oracles, for a scheme that
+verifies exactly as lean-boot's specification does (`Bridge/SlhDsa/LeanBoot.lean`).
+
 **The results hold for builds with and without overflow checks.** Each crate is translated twice:
 as `cargo build` compiles it, where an integer overflow or a failed debug assertion panics, and as
 `cargo build --release` compiles it, where neither is checked. The theorems are proved about the
@@ -80,6 +87,8 @@ function, says that the release build returns the same values.
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | key generation, signing and verification proved with the hash code, and tested on NIST's vectors; the model's unforgeability bound carried over in the random-oracle model |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHA-2 parameter sets | key generation, signing and verification proved with the hash code (messages under `2^59 - 257` bytes), and tested on NIST's vectors; the model's unforgeability bound carried over with SHA-256 and SHA-512 as random oracles |
 | `libcrux-ml-kem` 0.0.13 (portable) | ML-KEM (FIPS 203), the three parameter sets | key generation, encapsulation, decapsulation and key checks proved with the hash code (assuming matrix sampling ends), and tested on NIST's vectors |
+| Lean-sha256 (specification) | SHA-256 | proved equal to VCVio's |
+| lean-boot (specification) | SLH-DSA-SHA2-128s verification | proved equal to VCVio's; the model's unforgeability bound stated for it with SHA-256 and SHA-512 as random oracles |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
 "Tested on NIST's vectors" means that the Lean translation, when run, reproduces them. The tests run

@@ -1,4 +1,6 @@
 import Bridge
+import Bridge.Sha2.Lean256
+import Bridge.SlhDsa.LeanBoot
 
 /-!
 # Headline statement freeze
@@ -3114,3 +3116,46 @@ example (ctx : SLHDSA.Security.PureContext) :
         fips205.slh_dsa_sha2_256f.PublicKey.Insts.Fips205TraitsVerifierArrayU849856.verify ctx := by
   rw [crateSchemeShort_eq, crateSchemeShort_eq]
   exact Bridge.Unchecked.uncheckedScheme_sha2_256f_eq ctx
+
+section LeanBoot
+
+/-! ### Lean-sha256 and lean-boot
+
+The SHA-256 that Odo and lean-boot link (Lean-sha256) and lean-boot's check of an
+SLH-DSA-SHA2-128s signature are written apart from VCVio. These statements say that their
+specifications are VCVio's functions, and that VCVio's bound on forging a signature holds for a
+random-oracle scheme whose verification is lean-boot's specification. -/
+
+-- Lean-sha256's specification of SHA-256 is VCVio's SHA-256.
+example (message : List UInt8) :
+    (VCVio.Algorithms.Sha2.sha256 ⟨message.toArray⟩).data.toList =
+      (LeanSha256.Spec.digest message).bytes :=
+  Bridge.Sha2.sha256_eq_digest message
+
+-- lean-boot's specification of SLH-DSA-SHA2-128s verification, on a message that carries a pure
+-- context of at most 255 bytes, is FIPS 205's `slh_verify` in VCVio's model.
+example (key signature message context : List UInt8) (hc : context.length ≤ 255) :
+    LeanBoot.Spec.SlhDsa.verify key signature ([0, UInt8.ofNat context.length] ++ context ++ message) =
+      slhVerify .SLHDSA_SHA2_128s key message signature context :=
+  slhVerify_eq ▸ Bridge.SlhDsa.LeanBoot.leanBoot_verify_message_eq key signature message context hc
+
+-- The random-oracle scheme for SLH-DSA-SHA2-128s in FIPS 205's formats verifies, with every query
+-- answered by VCVio's SHA-256 and SHA-512, exactly as lean-boot's specification does; and VCVio's
+-- bound on the strong unforgeability advantage holds for it. That the bound carries over to SHA-256
+-- itself is the random-oracle heuristic, which no theorem proves.
+example (ctx : SLHDSA.Security.PureContext)
+    (adv : SignatureAlg.StrongUnforgeableAdversary (Bridge.SlhDsa.LeanBoot.romScheme ctx)) {qh qs : ℕ}
+    (hadv : adv.RomQueryBound qh qs) :
+    (∀ key message signature,
+      ((Bridge.SlhDsa.LeanBoot.romScheme ctx).map
+          (simulateQ' (OracleComp.unifFwdAnswerImpl SLHDSA.Security.sha2Answer))).verify key message
+          signature =
+        pure (LeanBoot.Spec.SlhDsa.verify key signature (ctx.encode message))) ∧
+    SignatureAlg.strongUnforgeableAdvantage SLHDSA.Security.sha2Runtime adv ≤
+      SLHDSA.Security.securityBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams.params
+          (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams.params.n) 2 1 qh qs +
+        SLHDSA.Security.sha2BadBound SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams qh qs +
+        3 / (256 ^ SLHDSA.FipsParameterSet.SLHDSA_SHA2_128s.validatedParams.params.n : ℕ) :=
+  Bridge.SlhDsa.LeanBoot.leanBoot_unforgeable ctx adv hadv
+
+end LeanBoot
