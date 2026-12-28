@@ -12,14 +12,17 @@ public import Bridge.Keccak.Squeeze
 public import Bridge.Keccak.State
 public import Bridge.Keccak.Steps
 public import Bridge.Keccak.Xof
+public import Bridge.MlDsa.EncodingBits
 public import Bridge.MlDsa.Forward
 public import Bridge.MlDsa.Hash
 public import Bridge.MlDsa.Inverse
 public import Bridge.MlDsa.Model
 public import Bridge.MlDsa.NttModel
+public import Bridge.MlDsa.Pack
 public import Bridge.MlDsa.PolyOps
 public import Bridge.MlDsa.Rounding
 public import Bridge.MlDsa.Scalar
+public import Bridge.MlDsa.Serialize
 public import Bridge.MlDsa.Vector
 public import Bridge.MlKem.Cbd
 public import Bridge.MlKem.CbdModel
@@ -55,6 +58,7 @@ public meta import Bridge.Refine.AgreeTactic
 public import Bridge.Refine.Array
 public import Bridge.Refine.Byte
 public import Bridge.Refine.Checked
+public import Bridge.Refine.Chunks
 public import Bridge.Refine.Compile
 public import Bridge.Refine.Loop
 public import Bridge.Refine.Nat

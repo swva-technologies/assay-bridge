@@ -17,7 +17,7 @@ carries of the additions.
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace Bridge.MlKem
-open libcrux_ml_kem
+open libcrux_ml_kem Bridge.Refine
 
 /-- `next` on a range of `i32` that is not empty. -/
 theorem i32_range_next (s e : Std.I32) (h : s.val < e.val) :
