@@ -60,6 +60,11 @@ lean_exe mlkem_tests where
   root := `MlKemTests
   srcDir := "tests"
 
+/-- NIST's ACVP vectors for ML-DSA on the translated code and on the model. -/
+lean_exe mldsa_tests where
+  root := `MlDsaTests
+  srcDir := "tests"
+
 /-- The translated code against the compiled Rust on random and modified inputs
 (`tests/differential`, run by `scripts/check_differential.sh`). -/
 lean_exe differential_tests where

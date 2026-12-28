@@ -80,6 +80,7 @@ function, says that the release build returns the same values.
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHAKE parameter sets | key generation, signing and verification proved with the hash code, and tested on NIST's vectors; the model's unforgeability bound carried over in the random-oracle model |
 | `fips205` 0.5.0 | SLH-DSA (FIPS 205), the six SHA-2 parameter sets | key generation, signing and verification proved with the hash code (messages under `2^59 - 257` bytes), and tested on NIST's vectors; the model's unforgeability bound carried over with SHA-256 and SHA-512 as random oracles |
 | `libcrux-ml-kem` 0.0.13 (portable) | ML-KEM (FIPS 203), the three parameter sets | key generation, encapsulation, decapsulation and key checks proved with the hash code (assuming matrix sampling ends), and tested on NIST's vectors |
+| `libcrux-ml-dsa` 0.0.13 (portable) | ML-DSA (FIPS 204), the three parameter sets | translated, and tested on NIST's vectors against a pure model; proofs planned |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
 "Tested on NIST's vectors" means that the Lean translation, when run, reproduces them. The tests run
@@ -105,7 +106,15 @@ need not be run twice.
   and calls `libcrux`'s hashes. They do not change any result;
 - for ML-KEM, NIST's ACVP vectors for key generation, encapsulation, decapsulation and the key
   checks, with the three parameter sets, on both builds of the translation and on the model, which
-  also agree on random seeds. These tests run the translated `libcrux-sha3` code end to end.
+  also agree on random seeds. These tests run the translated `libcrux-sha3` code end to end;
+- for ML-DSA, NIST's ACVP vectors for key generation, signing and verification, with the three
+  parameter sets, on both builds of the translation and on a pure model of FIPS 204 built on
+  VCVio's ML-DSA specification (`Bridge/MlDsa/Model.lean`), which also agree on random seeds and
+  messages and reject modified signatures. Signing and verification are tested through the
+  internal interface, the external one with a context, and HashML-DSA with SHAKE128. The crate
+  does not take the message representative `μ` from outside or pre-hash with other functions, so
+  those tests, 85 to 87 of the 180 signing and verification tests of each parameter set, are
+  skipped and counted.
 
 The translation is also compared with the compiled crates it comes from, built by the stable Rust
 compiler as `cargo build --release` builds them, on the same random inputs
@@ -157,6 +166,7 @@ lake build                      # the Bridge and Translated libraries
 lake exe translation_tests      # slow the first time: compiles Mathlib's C code
 lake exe acvp_tests             # a sample of NIST's SLH-DSA vectors; --full runs all
 lake exe mlkem_tests            # all of NIST's ML-KEM vectors
+lake exe mldsa_tests            # NIST's ML-DSA vectors the crate supports (about 20 minutes)
 ./scripts/check_differential.sh # the translation against the compiled crates (needs cargo)
 ./scripts/replay_proofs.sh      # Lean's kernel replay and nanoda (about 25 minutes)
 ./scripts/check_vendor.sh       # the fork's vendored crates against the published ones

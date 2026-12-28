@@ -351,6 +351,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8e | ML-KEM translated and passing ACVP, with a pure model | 500 (done) | 8c |
 | 8f | Checks of the trusted tools: proof replay, translator from source, differential tests, vendored copies | 300, with 200 of Rust and scripts (done) | 8d |
 | 8g | ML-KEM proved equal to its model, both builds | 13,600 (done) | 8e |
+| 8i | ML-DSA translated and passing ACVP, with a pure model | 950 (done) | 8g |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -844,6 +845,54 @@ code.
   functions and the variant, whose methods take the hash functions. Five functions `match` on a
   literal parameter and have short proofs by hand.
 - VCVio has no IND-CCA theorem for the full scheme, so no security statement carries over yet.
+
+### 8i. ML-DSA translated, with a model
+
+Adam approved this on 2026-12-28, as the next step after ML-KEM. The crate is `libcrux-ml-dsa`
+0.0.13, the latest release, from the same `libcrux` commit as `libcrux-ml-kem`: the portable code of
+the three parameter sets of FIPS 204.
+
+**Exit:** both builds of the portable key generation, signing and verification (internal, external
+with a context, and HashML-DSA with SHAKE128) translate and compile; the translation and a pure
+model reproduce NIST's ACVP vectors for what the crate offers; no proof yet.
+
+**Done, 2026-12-28.** What it found:
+
+- Aeneas cannot translate three things in the crate as published, at the pinned commit or at the
+  latest nightly (`2026.12.28-f06cd91`, which also needs Lean `v4.38.0-rc2`, not yet stable, so
+  the pin stays). The source patch rewrites each without changing a result, and the crate's own
+  tests (19, on the portable code) pass with it:
+  - the nested loops of `power2round_vector` and `decompose_vector`: the inner loop becomes a
+    function of its own;
+  - the borrow of an `Option` of a borrowed domain-separation context in
+    `derive_message_representative`: the callers take the context apart
+    (`DomainSeparationContext::into_parts`) and pass its slice and its pre-hash OID;
+  - in the release build, the wrapping negation of an `i32` in `compute_one_hint`, written
+    `0 - gamma2`.
+- The Lean of both builds needs an output patch of about 290 lines: const generics of the SHAKE256
+  instances that Aeneas leaves explicit where the trait has them implicit, and calls to functions of
+  the module `matrix` from functions with a parameter named `matrix`.
+- The crate calls five more functions of `libcrux-sha3`'s incremental SHAKE128 and SHAKE256
+  (`shake128_squeeze_first_five_blocks`, `shake256_init`, `shake256_absorb_final`,
+  `shake256_squeeze_first_block`, `shake256_squeeze_next_block`); they are now translated with the
+  rest of `libcrux-sha3`, not yet proved. Its other external functions are byte operations and
+  the no-op classification barriers of `libcrux-secrets`.
+- `Bridge/MlDsa/Model.lean` builds FIPS 204 on VCVio's `MLDSA` specification, with SHAKE from
+  VCVio's Keccak. VCVio's executable samplers call C through the FFI, and its pure ones read fixed
+  lengths; FIPS 204's `RejNTTPoly`, `RejBoundedPoly` and `SampleInBall` read until done. The model
+  writes each as a machine fed one byte at a time, run on the unbounded stream (`exact`) or on its
+  first `n` bytes (`within n`); `keygen_within` and `verify_within` say that the algorithms return
+  the same with both when the bytes suffice (signing's statement is left to the proofs). Signing
+  gives up after 814 attempts, as the crate does and FIPS 204, Appendix C, allows.
+- Run, both translations and the model reproduce the 75 key generations and the 188 signing and
+  94 verification tests that the crate supports, and agree on random seeds and messages through
+  each interface, where they also reject a modified signature. NIST's other 258 signing and
+  verification tests (85 to 87 of the 180 of each parameter set) give the message representative
+  `μ` from outside, or pre-hash with a function other than SHAKE128, which the crate does not
+  offer; they are skipped and counted. The tests take about 20 minutes on four cores, so CI runs all of them.
+
+**Next:** prove that the translation equals the model, as for ML-KEM in 8g, with the incremental
+SHAKE256.
 
 ### 8f. Checks of the trusted tools
 
