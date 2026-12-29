@@ -45,6 +45,7 @@ public import Bridge.MlDsa.VerifyMath
 public import Bridge.MlDsa.Fips204Verify44
 public import Bridge.MlDsa.Fips204Verify65
 public import Bridge.MlDsa.Fips204Verify87
+public import Bridge.MlDsa.Release
 public import Bridge.MlKem.Cbd
 public import Bridge.MlKem.CbdModel
 public import Bridge.MlKem.Compress
@@ -136,6 +137,7 @@ public import Bridge.SlhDsa.WotsSign
 public import Bridge.SlhDsa.Xmss
 public import Bridge.SlhDsa.XmssSign
 public import Bridge.Unchecked.Fips205
+public import Bridge.Unchecked.MlDsa
 public import Bridge.Unchecked.MlKem
 public import Bridge.Unchecked.Security
 public import Bridge.Unchecked.Sha2

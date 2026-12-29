@@ -175,21 +175,28 @@ def returned? (e : Expr) : Option Expr :=
 /-- The rules for the checked operations, by operation. -/
 def checkedRules : List (Name × List Name) :=
   [(``HAdd.hAdd, [``Agrees.usize_add, ``Agrees.u32_add, ``Agrees.u64_add, ``Agrees.i16_add,
-      ``Agrees.i32_add, ``Agrees.u8_add, ``Agrees.u16_add]),
+      ``Agrees.i32_add, ``Agrees.i64_add, ``Agrees.u8_add, ``Agrees.u16_add]),
    (``HSub.hSub, [``Agrees.usize_sub, ``Agrees.u32_sub, ``Agrees.u64_sub, ``Agrees.i16_sub,
-      ``Agrees.i32_sub, ``Agrees.u8_sub, ``Agrees.u16_sub]),
+      ``Agrees.i32_sub, ``Agrees.i64_sub, ``Agrees.u8_sub, ``Agrees.u16_sub]),
    (``HMul.hMul, [``Agrees.usize_mul, ``Agrees.u32_mul, ``Agrees.u64_mul, ``Agrees.i16_mul,
-      ``Agrees.i32_mul, ``Agrees.u8_mul, ``Agrees.u16_mul]),
+      ``Agrees.i32_mul, ``Agrees.i64_mul, ``Agrees.u8_mul, ``Agrees.u16_mul]),
    (``HShiftLeft.hShiftLeft, [``Agrees.u32_shl, ``Agrees.u64_shl, ``Agrees.u8_shl_i,
       ``Agrees.u16_shl_i, ``Agrees.u32_shl_i, ``Agrees.u64_shl_i, ``Agrees.usize_shl_i,
-      ``Agrees.i16_shl_i, ``Agrees.i32_shl_i,
+      ``Agrees.i16_shl_i, ``Agrees.i32_shl_i, ``Agrees.i64_shl_i,
       ``Agrees.u8_shl_u, ``Agrees.u16_shl_u, ``Agrees.u32_shl_u,
-      ``Agrees.u64_shl_u, ``Agrees.usize_shl_u, ``Agrees.i16_shl_u, ``Agrees.i32_shl_u]),
+      ``Agrees.u64_shl_u, ``Agrees.usize_shl_u, ``Agrees.i16_shl_u, ``Agrees.i32_shl_u, ``Agrees.i64_shl_u]),
    (``HShiftRight.hShiftRight, [``Agrees.u32_shr, ``Agrees.u64_shr, ``Agrees.u8_shr_i,
       ``Agrees.u16_shr_i, ``Agrees.u32_shr_i, ``Agrees.u64_shr_i, ``Agrees.usize_shr_i,
-      ``Agrees.i16_shr_i, ``Agrees.i32_shr_i,
+      ``Agrees.i16_shr_i, ``Agrees.i32_shr_i, ``Agrees.i64_shr_i,
       ``Agrees.u8_shr_u, ``Agrees.u16_shr_u, ``Agrees.u32_shr_u,
-      ``Agrees.u64_shr_u, ``Agrees.usize_shr_u, ``Agrees.i16_shr_u, ``Agrees.i32_shr_u])]
+      ``Agrees.u64_shr_u, ``Agrees.usize_shr_u, ``Agrees.i16_shr_u, ``Agrees.i32_shr_u, ``Agrees.i64_shr_u])]
+
+/-- Whether a type is `Result` of a machine integer. -/
+def isScalarResult (t : Expr) : MetaM Bool := do
+  let t ← whnfR t
+  unless t.isAppOfArity ``Aeneas.Std.Result 1 do return false
+  let r ← whnfR t.appArg!
+  return r.isAppOfArity ``Aeneas.Std.UScalar 1 || r.isAppOfArity ``Aeneas.Std.IScalar 1
 
 /-- Steps that only the checked version may have. -/
 def droppable : List Name := [``Aeneas.Std.massert, ``HMod.hMod, ``HAdd.hAdd]
@@ -392,7 +399,13 @@ partial def agreeSteps (g : MVarId) (x y : Expr) : MetaM (List MVarId) := do
     let paired ← do
       if isBind y then
         let b ← headStep y.appFn!.appArg!
-        if headIn a droppable then same a b else sameHead a b
+        -- A scalar step cannot be compared with a step whose result has another type; a loop of
+        -- the checked version may return more than the release one, which a hand proof handles.
+        if headIn a droppable then same a b
+        else sameHead a b <&&> do
+          let ta ← inferType a
+          let tb ← inferType b
+          if (← isScalarResult ta) || (← isScalarResult tb) then isDefEq ta tb else pure true
       else pure !(headIn a droppable)
     unless paired do
       let h ← mkFreshExprSyntheticOpaqueMVar (← withLocalDeclD `a x.getAppArgs[0]! fun v =>

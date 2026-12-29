@@ -568,6 +568,18 @@ theorem i32_shr_i_eq_ok {a c : Std.I32} {tys : IScalarTy} {s : IScalar tys} (h :
   rw [ishr_i_eq_ok h]
   exact iscalar_eq_of_bv ((IScalar.wrapping_shr_bv_eq _ _).trans (Std.I32.wrapping_shr_bv_eq _ _).symm)
 
+/-- A checked left shift of `i64` by a signed distance is the wrapping one. -/
+theorem i64_shl_i_eq_ok {a c : Std.I64} {tys : IScalarTy} {s : IScalar tys} (h : a <<< s = ok c) :
+    c = Std.I64.wrapping_shl a (IScalar.hcast .U32 s) := by
+  rw [ishl_i_eq_ok h]
+  exact iscalar_eq_of_bv ((IScalar.wrapping_shl_bv_eq _ _).trans (Std.I64.wrapping_shl_bv_eq _ _).symm)
+
+/-- A checked right shift of `i64` by a signed distance is the wrapping one. -/
+theorem i64_shr_i_eq_ok {a c : Std.I64} {tys : IScalarTy} {s : IScalar tys} (h : a >>> s = ok c) :
+    c = Std.I64.wrapping_shr a (IScalar.hcast .U32 s) := by
+  rw [ishr_i_eq_ok h]
+  exact iscalar_eq_of_bv ((IScalar.wrapping_shr_bv_eq _ _).trans (Std.I64.wrapping_shr_bv_eq _ _).symm)
+
 /-- A checked add on `i16` is the wrapping one. -/
 theorem i16_add_eq_ok {a b c : Std.I16} (h : a + b = ok c) : c = Std.I16.wrapping_add a b := by
   rw [iadd_eq_ok h]
@@ -597,6 +609,21 @@ theorem i32_sub_eq_ok {a b c : Std.I32} (h : a - b = ok c) : c = Std.I32.wrappin
 theorem i32_mul_eq_ok {a b c : Std.I32} (h : a * b = ok c) : c = Std.I32.wrapping_mul a b := by
   rw [imul_eq_ok h]
   exact iscalar_eq_of_bv ((IScalar.wrapping_mul_bv_eq _ _).trans (Std.I32.wrapping_mul_bv_eq _ _).symm)
+
+/-- A checked add on `i64` is the wrapping one. -/
+theorem i64_add_eq_ok {a b c : Std.I64} (h : a + b = ok c) : c = Std.I64.wrapping_add a b := by
+  rw [iadd_eq_ok h]
+  exact iscalar_eq_of_bv ((IScalar.wrapping_add_bv_eq _ _).trans (Std.I64.wrapping_add_bv_eq _ _).symm)
+
+/-- A checked sub on `i64` is the wrapping one. -/
+theorem i64_sub_eq_ok {a b c : Std.I64} (h : a - b = ok c) : c = Std.I64.wrapping_sub a b := by
+  rw [isub_eq_ok h]
+  exact iscalar_eq_of_bv ((IScalar.wrapping_sub_bv_eq _ _).trans (Std.I64.wrapping_sub_bv_eq _ _).symm)
+
+/-- A checked mul on `i64` is the wrapping one. -/
+theorem i64_mul_eq_ok {a b c : Std.I64} (h : a * b = ok c) : c = Std.I64.wrapping_mul a b := by
+  rw [imul_eq_ok h]
+  exact iscalar_eq_of_bv ((IScalar.wrapping_mul_bv_eq _ _).trans (Std.I64.wrapping_mul_bv_eq _ _).symm)
 
 /-- A checked add on `u8` is the wrapping one. -/
 theorem u8_add_eq_ok {a b c : Std.U8} (h : a + b = ok c) : c = Std.U8.wrapping_add a b := by
@@ -711,6 +738,18 @@ theorem i32_shr_u_eq_ok {a c : Std.I32} {tys : UScalarTy} {s : UScalar tys} (h :
     c = Std.I32.wrapping_shr a (UScalar.cast .U32 s) := by
   rw [ishr_u_eq_ok h]
   exact iscalar_eq_of_bv ((IScalar.wrapping_shr_bv_eq _ _).trans (Std.I32.wrapping_shr_bv_eq _ _).symm)
+
+/-- A checked left shift of `i64` by an unsigned distance is the wrapping one. -/
+theorem i64_shl_u_eq_ok {a c : Std.I64} {tys : UScalarTy} {s : UScalar tys} (h : a <<< s = ok c) :
+    c = Std.I64.wrapping_shl a (UScalar.cast .U32 s) := by
+  rw [ishl_u_eq_ok h]
+  exact iscalar_eq_of_bv ((IScalar.wrapping_shl_bv_eq _ _).trans (Std.I64.wrapping_shl_bv_eq _ _).symm)
+
+/-- A checked right shift of `i64` by an unsigned distance is the wrapping one. -/
+theorem i64_shr_u_eq_ok {a c : Std.I64} {tys : UScalarTy} {s : UScalar tys} (h : a >>> s = ok c) :
+    c = Std.I64.wrapping_shr a (UScalar.cast .U32 s) := by
+  rw [ishr_u_eq_ok h]
+  exact iscalar_eq_of_bv ((IScalar.wrapping_shr_bv_eq _ _).trans (Std.I64.wrapping_shr_bv_eq _ _).symm)
 
 /-! ## Assertions -/
 
