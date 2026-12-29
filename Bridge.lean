@@ -19,6 +19,7 @@ public import Bridge.MlDsa.Inverse
 public import Bridge.MlDsa.KeyEncoding
 public import Bridge.MlDsa.SigEncoding
 public import Bridge.MlDsa.Sample
+public import Bridge.MlDsa.SampleEta
 public import Bridge.MlDsa.Model
 public import Bridge.MlDsa.NttModel
 public import Bridge.MlDsa.Pack
