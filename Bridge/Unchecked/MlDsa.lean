@@ -3,7 +3,6 @@ module
 public import Translated.LibcruxMlDsa.Funs
 public import Bridge.Unchecked.Sha3
 public import Translated.LibcruxMlDsa.Unchecked
-import all Aeneas.Std.Array.Core
 
 /-!
 # `libcrux-ml-dsa` without overflow checks
@@ -47,15 +46,6 @@ theorem DsaCopyAgrees.refl {T : Type u} (I : core.marker.Copy T) : DsaCopyAgrees
   ⟨DsaCloneAgrees.refl _⟩
 
 attribute [agrees] DsaCopyAgrees.cloneInst
-
-/-- Mapping two functions that agree pointwise over a list agrees. -/
-theorem mapM_with_length_agrees {T : Type u} {f g : T → Result T} (h : ∀ a, Agrees (f a) (g a))
-    (l : List T) : Agrees (List.mapM_with_length f l) (List.mapM_with_length g l) := by
-  induction l with
-  | nil => exact Agrees.refl _
-  | cons a l ih =>
-    simp only [List.mapM_with_length]
-    exact Agrees.bind ih (fun _ => Agrees.bind (h a) fun _ => Agrees.refl _)
 
 /-- Cloning an array with agreeing element clones agrees. -/
 @[agrees]

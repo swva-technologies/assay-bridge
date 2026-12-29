@@ -857,12 +857,9 @@ theorem sign44_eq (sk : types.MLDSASigningKey 2560#usize) (msg ctx : Slice Std.U
     (hatt : signWithin mldsa44 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
       (seedOf randomness)) :
     ml_dsa_44.portable.sign sk msg ctx randomness ⦃ r =>
-      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
-      | none => r = .Err .ContextTooLongError
-      | some M => match signInternal exact mldsa44 (toByteArray sk.value.val) M (seedOf randomness) with
-        | none => r = .Err .RejectionSamplingError
-        | some b => ∃ s, r = .Ok s ∧ toByteArray s.value.val = b ⦄ := by
-  unfold ml_dsa_44.portable.sign ml_dsa_generic.instantiations.portable.ml_dsa_44.sign
+      SignsAs mldsa44 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r ⦄ := by
+  unfold SignsAs ml_dsa_44.portable.sign ml_dsa_generic.instantiations.portable.ml_dsa_44.sign
     ml_dsa_generic.ml_dsa_44.sign ml_dsa_generic.ml_dsa_44.sign_mut pre_hash.DomainSeparationContext.new
   simp only [types.MLDSASigningKey.as_ref, types.MLDSASignature.zero, lift, bind_ok, constants.CONTEXT_MAX_LEN]
   by_cases hc : ctx.length ≤ 255

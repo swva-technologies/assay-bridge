@@ -503,21 +503,21 @@ theorem zero_spec : polynomial.PolynomialRingElement.zero portableOps ⦃ _ => T
   simp [simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.zero,
     simd.portable.vector_type.zero]
 
-/-- The inner loop of `use_hint`: every unit of `tmp`, holding hint bits, becomes UseHint of the
+/-- The inner loop of `use_hint`: every unit of `buf`, holding hint bits, becomes UseHint of the
 unit of polynomial `i` and those bits. -/
-theorem use_hint_inner_spec (gamma2 : Std.I32) (v : Slice Poly) (i : Std.Usize) (tmp : Poly)
+theorem use_hint_inner_spec (gamma2 : Std.I32) (v : Slice Poly) (i : Std.Usize) (buf : Poly)
     (hg : gamma2.val = 95232 ∨ gamma2.val = 261888) (hi : i.val < v.length)
     (h : ∀ n < 256, -8380417 < coeffZ (v[i.val]!).simd_units n ∧
       coeffZ (v[i.val]!).simd_units n < 8380417)
-    (hh : ∀ n < 256, coeffZ tmp.simd_units n = 0 ∨ coeffZ tmp.simd_units n = 1) :
-    arithmetic.use_hint_loop0_loop0 portableOps ⟨0#usize, 32#usize⟩ gamma2 v i tmp ⦃ r =>
+    (hh : ∀ n < 256, coeffZ buf.simd_units n = 0 ∨ coeffZ buf.simd_units n = 1) :
+    arithmetic.use_hint_loop0_loop0 portableOps ⟨0#usize, 32#usize⟩ gamma2 v i buf ⦃ r =>
       ∀ n < 256, coeffZ r.simd_units n =
-        useOneHint gamma2.val (coeffZ (v[i.val]!).simd_units n % 8380417) (coeffZ tmp.simd_units n) ⦄ := by
+        useOneHint gamma2.val (coeffZ (v[i.val]!).simd_units n % 8380417) (coeffZ buf.simd_units n) ⦄ := by
   unfold arithmetic.use_hint_loop0_loop0
   apply Bridge.Refine.range_loop_spec _ 32#usize
     (fun j (p : Poly) => (∀ u < j, ∀ l < 8, lane p.simd_units u l =
-        useOneHint gamma2.val (lane (v[i.val]!).simd_units u l % 8380417) (lane tmp.simd_units u l)) ∧
-      ∀ u, j ≤ u → p.simd_units[u]! = tmp.simd_units[u]!)
+        useOneHint gamma2.val (lane (v[i.val]!).simd_units u l % 8380417) (lane buf.simd_units u l)) ∧
+      ∀ u, j ≤ u → p.simd_units[u]! = buf.simd_units[u]!)
   · rintro j p hj ⟨h1, h2⟩
     have hj32 : j.val < 32 := by simpa using hj
     obtain ⟨j', hj', hn⟩ := Bridge.Refine.next_of_lt _ 32#usize hj
@@ -527,7 +527,7 @@ theorem use_hint_inner_spec (gamma2 : Std.I32) (v : Slice Poly) (i : Std.Usize) 
     step as ⟨x, hx⟩
     step as ⟨y, back, hy, hback⟩
     have ex : x = (v[i.val]!).simd_units[j.val]! := by rw [hx, ← epre]; simp [hj32]
-    have ey : y = tmp.simd_units[j.val]! := by rw [← h2 _ le_rfl, hy]; simp [hj32]
+    have ey : y = buf.simd_units[j.val]! := by rw [← h2 _ le_rfl, hy]; simp [hj32]
     simp only [simd.portable.vector_type.Coefficients.Insts.Libcrux_ml_dsaSimdTraitsOperations.use_hint]
     step with use_hint_spec gamma2 x y hg (fun l hl => by
         rw [ex]; have := h (j.val * 8 + l) (by omega)

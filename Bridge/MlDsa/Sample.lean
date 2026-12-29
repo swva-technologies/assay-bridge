@@ -401,21 +401,21 @@ def LaneSt (str : List Std.U8) (T : ℕ) (s : Usize) (d : Bool) (o : Std.Array S
   (d = true ↔ 256 ≤ s.val) ∧ LaneD str T s.val o
 
 /-- One block of 168 bytes for lane `l` of the scratch rows. -/
-theorem lane_block_spec {β : Type} (tmp : Slice (Std.Array Std.I32 263#usize)) (l : Usize)
-    (hl : l.val < tmp.length) (blk : Std.Array Std.U8 168#usize) (str : List Std.U8) (T0 : ℕ)
+theorem lane_block_spec {β : Type} (buf : Slice (Std.Array Std.I32 263#usize)) (l : Usize)
+    (hl : l.val < buf.length) (blk : Std.Array Std.U8 168#usize) (str : List Std.U8) (T0 : ℕ)
     (hrand : ∀ j < 168, blk.val[j]! = str[3 * T0 + j]!) (s : Usize)
-    (hinv : LaneD str T0 s.val (tmp.val[l.val]!)) (hs : s.val < 256) (R : β) :
+    (hinv : LaneD str T0 s.val (buf.val[l.val]!)) (hs : s.val < 256) (R : β) :
     (do
       let sl ← lift (Std.Array.to_slice blk)
-      let (a1, index_mut_back) ← Slice.index_mut_usize tmp l
+      let (a1, index_mut_back) ← Slice.index_mut_usize buf l
       let (d2, s2, a2) ← sample.rejection_sample_less_than_field_modulus portableOps sl s a1
       let s1 := index_mut_back a2
       ok (s1, s2, d2, R)) ⦃ x =>
-      x.2.2.2 = R ∧ x.1.length = tmp.length ∧ (∀ k, k ≠ l.val → x.1.val[k]! = tmp.val[k]!) ∧
+      x.2.2.2 = R ∧ x.1.length = buf.length ∧ (∀ k, k ≠ l.val → x.1.val[k]! = buf.val[k]!) ∧
         LaneSt str (T0 + 56) x.2.1 x.2.2.1 (x.1.val[l.val]!) ⦄ := by
   step as ⟨sl, hsl⟩
   step as ⟨a1, back, ha1, hback⟩
-  have ha1' : a1 = tmp.val[l.val]! := by rw [ha1, getElem!_pos tmp.val l.val (by simpa using hl)]
+  have ha1' : a1 = buf.val[l.val]! := by rw [ha1, getElem!_pos buf.val l.val (by simpa using hl)]
   rw [← ha1'] at hinv
   step with rej_block_spec sl str T0 (fun j hj => by
       rw [hsl]; simp only [Slice.length, hsl] at hj; simp only [Std.Array.val_to_slice]
@@ -426,10 +426,10 @@ theorem lane_block_spec {β : Type} (tmp : Slice (Std.Array Std.I32 263#usize)) 
   have e : (back a2).val[l.val]! = a2 := by
     rw [hback, ← Slice.getElem!_Nat_eq, Slice.getElem!_Nat_set_eq _ _ _ _ ⟨rfl, by simpa using hl⟩]
   have hfin : LaneSt str (T0 + 56) s2 d2 ((back a2).val[l.val]!) := by rw [e]; exact ⟨hd2, hl2⟩
-  have hne : ∀ k, k ≠ l.val → (back a2).val[k]! = tmp.val[k]! := fun k hk => by
+  have hne : ∀ k, k ≠ l.val → (back a2).val[k]! = buf.val[k]! := fun k hk => by
     rw [hback, ← Slice.getElem!_Nat_eq, Slice.getElem!_Nat_set_ne _ _ _ _ (Ne.symm hk),
       Slice.getElem!_Nat_eq]
-  have hlen : (back a2).length = tmp.length := by rw [hback]; simp
+  have hlen : (back a2).length = buf.length := by rw [hback]; simp
   exact ⟨hlen, hne, hfin⟩
 
 /-- Four blocks of 168 bytes. -/
@@ -449,18 +449,18 @@ theorem laneSt_keep (str : List Std.U8) (T T' : ℕ) (h : T ≤ T') (s : Usize)
   ⟨hst.1, laneD_keep str T T' s.val o h hst.2 (hst.1.mp rfl)⟩
 
 /-- Lane 0 of one round of the four-lane sampler. -/
-theorem lane0_round_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (h4 : tmp.length = 4)
+theorem lane0_round_spec (buf : Slice (Std.Array Std.I32 263#usize)) (h4 : buf.length = 4)
     (R : Blocks4) (str : List Std.U8) (T0 : ℕ)
     (hrand : ∀ j < 168, (blockAt R 0).val[j]! = str[3 * T0 + j]!) (s : Usize) (d : Bool)
-    (hst : LaneSt str T0 s d (tmp.val[0]!)) :
-    (if d then ok (tmp, s, d, R) else do
+    (hst : LaneSt str T0 s d (buf.val[0]!)) :
+    (if d then ok (buf, s, d, R) else do
       let (a, _, _, _) := R
       let sl ← lift (Std.Array.to_slice a)
-      let (a1, index_mut_back) ← Slice.index_mut_usize tmp 0#usize
+      let (a1, index_mut_back) ← Slice.index_mut_usize buf 0#usize
       let (d2, s2, a2) ← sample.rejection_sample_less_than_field_modulus portableOps sl s a1
       let s1 := index_mut_back a2
       ok (s1, s2, d2, R)) ⦃ x =>
-      x.2.2.2 = R ∧ x.1.length = 4 ∧ (∀ k, k ≠ 0 → x.1.val[k]! = tmp.val[k]!) ∧
+      x.2.2.2 = R ∧ x.1.length = 4 ∧ (∀ k, k ≠ 0 → x.1.val[k]! = buf.val[k]!) ∧
         LaneSt str (T0 + 56) x.2.1 x.2.2.1 (x.1.val[0]!) ⦄ := by
   cases d with
   | true =>
@@ -472,25 +472,25 @@ theorem lane0_round_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (h4 : tmp.l
     obtain ⟨b0, b1, b2, b3⟩ := R
     have hs : s.val < 256 := by
       by_contra h; have := hst.1.mpr (by omega); simp at this
-    apply WP.spec_mono (lane_block_spec tmp 0#usize
+    apply WP.spec_mono (lane_block_spec buf 0#usize
         (by simp only [h4]; simp) _ str T0 hrand s hst.2 hs
       (b0, b1, b2, b3))
     rintro x ⟨hx, hl, hk, hx'⟩
     exact ⟨hx, by rw [hl, h4], hk, hx'⟩
 
 /-- Lane 1 of one round of the four-lane sampler. -/
-theorem lane1_round_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (h4 : tmp.length = 4)
+theorem lane1_round_spec (buf : Slice (Std.Array Std.I32 263#usize)) (h4 : buf.length = 4)
     (R : Blocks4) (str : List Std.U8) (T0 : ℕ)
     (hrand : ∀ j < 168, (blockAt R 1).val[j]! = str[3 * T0 + j]!) (s : Usize) (d : Bool)
-    (hst : LaneSt str T0 s d (tmp.val[1]!)) :
-    (if d then ok (tmp, s, d, R) else do
+    (hst : LaneSt str T0 s d (buf.val[1]!)) :
+    (if d then ok (buf, s, d, R) else do
       let (_, a, _, _) := R
       let sl ← lift (Std.Array.to_slice a)
-      let (a1, index_mut_back) ← Slice.index_mut_usize tmp 1#usize
+      let (a1, index_mut_back) ← Slice.index_mut_usize buf 1#usize
       let (d2, s2, a2) ← sample.rejection_sample_less_than_field_modulus portableOps sl s a1
       let s1 := index_mut_back a2
       ok (s1, s2, d2, R)) ⦃ x =>
-      x.2.2.2 = R ∧ x.1.length = 4 ∧ (∀ k, k ≠ 1 → x.1.val[k]! = tmp.val[k]!) ∧
+      x.2.2.2 = R ∧ x.1.length = 4 ∧ (∀ k, k ≠ 1 → x.1.val[k]! = buf.val[k]!) ∧
         LaneSt str (T0 + 56) x.2.1 x.2.2.1 (x.1.val[1]!) ⦄ := by
   cases d with
   | true =>
@@ -502,25 +502,25 @@ theorem lane1_round_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (h4 : tmp.l
     obtain ⟨b0, b1, b2, b3⟩ := R
     have hs : s.val < 256 := by
       by_contra h; have := hst.1.mpr (by omega); simp at this
-    apply WP.spec_mono (lane_block_spec tmp 1#usize
+    apply WP.spec_mono (lane_block_spec buf 1#usize
         (by simp only [h4]; simp) _ str T0 hrand s hst.2 hs
       (b0, b1, b2, b3))
     rintro x ⟨hx, hl, hk, hx'⟩
     exact ⟨hx, by rw [hl, h4], hk, hx'⟩
 
 /-- Lane 2 of one round of the four-lane sampler. -/
-theorem lane2_round_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (h4 : tmp.length = 4)
+theorem lane2_round_spec (buf : Slice (Std.Array Std.I32 263#usize)) (h4 : buf.length = 4)
     (R : Blocks4) (str : List Std.U8) (T0 : ℕ)
     (hrand : ∀ j < 168, (blockAt R 2).val[j]! = str[3 * T0 + j]!) (s : Usize) (d : Bool)
-    (hst : LaneSt str T0 s d (tmp.val[2]!)) :
-    (if d then ok (tmp, s, d, R) else do
+    (hst : LaneSt str T0 s d (buf.val[2]!)) :
+    (if d then ok (buf, s, d, R) else do
       let (_, _, a, _) := R
       let sl ← lift (Std.Array.to_slice a)
-      let (a1, index_mut_back) ← Slice.index_mut_usize tmp 2#usize
+      let (a1, index_mut_back) ← Slice.index_mut_usize buf 2#usize
       let (d2, s2, a2) ← sample.rejection_sample_less_than_field_modulus portableOps sl s a1
       let s1 := index_mut_back a2
       ok (s1, s2, d2, R)) ⦃ x =>
-      x.2.2.2 = R ∧ x.1.length = 4 ∧ (∀ k, k ≠ 2 → x.1.val[k]! = tmp.val[k]!) ∧
+      x.2.2.2 = R ∧ x.1.length = 4 ∧ (∀ k, k ≠ 2 → x.1.val[k]! = buf.val[k]!) ∧
         LaneSt str (T0 + 56) x.2.1 x.2.2.1 (x.1.val[2]!) ⦄ := by
   cases d with
   | true =>
@@ -532,25 +532,25 @@ theorem lane2_round_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (h4 : tmp.l
     obtain ⟨b0, b1, b2, b3⟩ := R
     have hs : s.val < 256 := by
       by_contra h; have := hst.1.mpr (by omega); simp at this
-    apply WP.spec_mono (lane_block_spec tmp 2#usize
+    apply WP.spec_mono (lane_block_spec buf 2#usize
         (by simp only [h4]; simp) _ str T0 hrand s hst.2 hs
       (b0, b1, b2, b3))
     rintro x ⟨hx, hl, hk, hx'⟩
     exact ⟨hx, by rw [hl, h4], hk, hx'⟩
 
 /-- Lane 3 of one round of the four-lane sampler. -/
-theorem lane3_round_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (h4 : tmp.length = 4)
+theorem lane3_round_spec (buf : Slice (Std.Array Std.I32 263#usize)) (h4 : buf.length = 4)
     (R : Blocks4) (str : List Std.U8) (T0 : ℕ)
     (hrand : ∀ j < 168, (blockAt R 3).val[j]! = str[3 * T0 + j]!) (s : Usize) (d : Bool)
-    (hst : LaneSt str T0 s d (tmp.val[3]!)) :
-    (if d then ok (tmp, s, d, R) else do
+    (hst : LaneSt str T0 s d (buf.val[3]!)) :
+    (if d then ok (buf, s, d, R) else do
       let (_, _, _, a) := R
       let sl ← lift (Std.Array.to_slice a)
-      let (a1, index_mut_back) ← Slice.index_mut_usize tmp 3#usize
+      let (a1, index_mut_back) ← Slice.index_mut_usize buf 3#usize
       let (d2, s2, a2) ← sample.rejection_sample_less_than_field_modulus portableOps sl s a1
       let s1 := index_mut_back a2
       ok (s1, s2, d2, R)) ⦃ x =>
-      x.2.2.2 = R ∧ x.1.length = 4 ∧ (∀ k, k ≠ 3 → x.1.val[k]! = tmp.val[k]!) ∧
+      x.2.2.2 = R ∧ x.1.length = 4 ∧ (∀ k, k ≠ 3 → x.1.val[k]! = buf.val[k]!) ∧
         LaneSt str (T0 + 56) x.2.1 x.2.2.1 (x.1.val[3]!) ⦄ := by
   cases d with
   | true =>
@@ -562,7 +562,7 @@ theorem lane3_round_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (h4 : tmp.l
     obtain ⟨b0, b1, b2, b3⟩ := R
     have hs : s.val < 256 := by
       by_contra h; have := hst.1.mpr (by omega); simp at this
-    apply WP.spec_mono (lane_block_spec tmp 3#usize
+    apply WP.spec_mono (lane_block_spec buf 3#usize
         (by simp only [h4]; simp) _ str T0 hrand s hst.2 hs
       (b0, b1, b2, b3))
     rintro x ⟨hx, hl, hk, hx'⟩
@@ -652,21 +652,21 @@ theorem getElem!_xofBlock (A : _root_.Array UInt64) (r k n j : ℕ) (hj : j < n)
 
 /-- What the four-lane loop keeps after `n` rounds past the first five blocks. -/
 def X4Inv (A : ℕ → _root_.Array UInt64) (strs : ℕ → List Std.U8) (n : ℕ)
-    (tmp : Slice (Std.Array Std.I32 263#usize)) (st : hash_functions.portable.Shake128X4)
+    (buf : Slice (Std.Array Std.I32 263#usize)) (st : hash_functions.portable.Shake128X4)
     (s0 s1 s2 s3 : Usize) (d0 d1 d2 d3 : Bool) : Prop :=
-  tmp.length = 4 ∧ X4At128 st A (4 + n) ∧ LaneSt (strs 0) (280 + 56 * n) s0 d0 (tmp.val[0]!) ∧
-    LaneSt (strs 1) (280 + 56 * n) s1 d1 (tmp.val[1]!) ∧
-    LaneSt (strs 2) (280 + 56 * n) s2 d2 (tmp.val[2]!) ∧
-    LaneSt (strs 3) (280 + 56 * n) s3 d3 (tmp.val[3]!)
+  buf.length = 4 ∧ X4At128 st A (4 + n) ∧ LaneSt (strs 0) (280 + 56 * n) s0 d0 (buf.val[0]!) ∧
+    LaneSt (strs 1) (280 + 56 * n) s1 d1 (buf.val[1]!) ∧
+    LaneSt (strs 2) (280 + 56 * n) s2 d2 (buf.val[2]!) ∧
+    LaneSt (strs 3) (280 + 56 * n) s3 d3 (buf.val[3]!)
 
 /-- One round of the four-lane loop keeps the invariant one round further. -/
 theorem fourRound_spec (A : ℕ → _root_.Array UInt64) (hA : ∀ k, (A k).size = 25)
     (strs : ℕ → List Std.U8) (limit : ℕ)
     (hstr : ∀ l < 4, ∀ i < 3 * limit + 168, (strs l)[i]! = xofOut (A l) 168 i) (n : ℕ)
-    (hn : 280 + 56 * n < limit) (tmp : Slice (Std.Array Std.I32 263#usize))
+    (hn : 280 + 56 * n < limit) (buf : Slice (Std.Array Std.I32 263#usize))
     (st : hash_functions.portable.Shake128X4) (s0 s1 s2 s3 : Usize) (d0 d1 d2 d3 : Bool)
-    (hinv : X4Inv A strs n tmp st s0 s1 s2 s3 d0 d1 d2 d3) :
-    fourRound tmp st s0 s1 s2 s3 d0 d1 d2 d3 ⦃ r => ∃ x : Slice (Std.Array Std.I32 263#usize) ×
+    (hinv : X4Inv A strs n buf st s0 s1 s2 s3 d0 d1 d2 d3) :
+    fourRound buf st s0 s1 s2 s3 d0 d1 d2 d3 ⦃ r => ∃ x : Slice (Std.Array Std.I32 263#usize) ×
       hash_functions.portable.Shake128X4 × Usize × Usize × Usize × Usize × Bool × Bool × Bool ×
           Bool,
       r = cont x ∧ X4Inv A strs (n + 1) x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1 x.2.2.2.2.2.1
@@ -685,7 +685,7 @@ theorem fourRound_spec (A : ℕ → _root_.Array UInt64) (hA : ∀ k, (A k).size
           hj]; congr 1; omega
     · rw [show (blockAt R 3) = R.2.2.2 from rfl, hR3, getElem!_xofBlock _ _ _ _ _
           hj]; congr 1; omega
-  step with lane0_round_spec tmp h4 R (strs 0) _ (hb 0 (by omega)) s0 d0 hl0
+  step with lane0_round_spec buf h4 R (strs 0) _ (hb 0 (by omega)) s0 d0 hl0
     as ⟨t1, s01, d01, R1, hR1e, ht1, hk1, hl01⟩
   subst hR1e
   rw [← hk1 1 (by omega)] at hl1
@@ -769,11 +769,11 @@ theorem flat_loop0_spec (A : ℕ → _root_.Array UInt64) (hA : ∀ k, (A k).siz
     (strs : ℕ → List Std.U8) (limit : ℕ)
     (hstr : ∀ l < 4, ∀ i < 3 * limit + 168, (strs l)[i]! = xofOut (A l) 168 i)
     (hlim : ∀ l < 4, 256 ≤ (accD (strs l) limit).length) (n : ℕ)
-    (tmp : Slice (Std.Array Std.I32 263#usize)) (st : hash_functions.portable.Shake128X4)
+    (buf : Slice (Std.Array Std.I32 263#usize)) (st : hash_functions.portable.Shake128X4)
     (s0 s1 s2 s3 : Usize) (d0 d1 d2 d3 : Bool)
-    (h0 : X4Inv A strs n tmp st s0 s1 s2 s3 d0 d1 d2 d3) :
+    (h0 : X4Inv A strs n buf st s0 s1 s2 s3 d0 d1 d2 d3) :
     sample.sample_up_to_four_ring_elements_flat_loop0 portableOps
-      hash_functions.portable.Shake128X4.Insts.Libcrux_ml_dsaHash_functionsShake128XofX4 tmp st
+      hash_functions.portable.Shake128X4.Insts.Libcrux_ml_dsaHash_functionsShake128XofX4 buf st
       s0 s1 s2 s3 d0 d1 d2 d3 ⦃ o => o.length = 4 ∧
         ∀ l < 4, ∀ k < 256, ((o.val[l]!).val[k]!).val = (((accD (strs l) limit)[k]! : ℕ) : ℤ) ⦄ :=
             by
@@ -884,11 +884,11 @@ theorem laneD_zero (str : List Std.U8) (o : Std.Array Std.I32 263#usize) : LaneD
 
 /-- **Writing the sampled rows**: entry `start + k` of the matrix takes row `k` of the scratch
 rows, for `k < er`. -/
-theorem flat_loop1_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (htmp : tmp.length = 4)
-    (V : ℕ → ℕ → ℤ) (hv : ∀ l < 4, ∀ n < 256, ((tmp.val[l]!).val[n]!).val = V l n)
+theorem flat_loop1_spec (buf : Slice (Std.Array Std.I32 263#usize)) (htmp : buf.length = 4)
+    (V : ℕ → ℕ → ℤ) (hv : ∀ l < 4, ∀ n < 256, ((buf.val[l]!).val[n]!).val = V l n)
     (start er : Usize) (her : er.val ≤ 4) (matrix : Slice Poly)
     (hfit : start.val + er.val ≤ matrix.length) :
-    sample.sample_up_to_four_ring_elements_flat_loop1 portableOps ⟨0#usize, er⟩ matrix tmp start
+    sample.sample_up_to_four_ring_elements_flat_loop1 portableOps ⟨0#usize, er⟩ matrix buf start
       ⦃ m => m.length = matrix.length ∧
         (∀ k < er.val, ∀ n < 256, coeffZ (m.val[start.val + k]!).simd_units n = V k n) ∧
         ∀ j, (j < start.val ∨ start.val + er.val ≤ j) → m.val[j]! = matrix.val[j]! ⦄ := by
@@ -900,7 +900,7 @@ theorem flat_loop1_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (htmp : tmp.
   · rintro k m hk ⟨hml, hvals, hrest⟩
     obtain ⟨k', hk', hn⟩ := Bridge.Refine.next_of_lt k er hk
     simp only [sample.sample_up_to_four_ring_elements_flat_loop1.body, hn, bind_ok]
-    have hk4 : k.val < tmp.length := by rw [htmp]; omega
+    have hk4 : k.val < buf.length := by rw [htmp]; omega
     step as ⟨a, ha⟩
     step as ⟨sl, hsl⟩
     step as ⟨i, hi⟩
@@ -912,7 +912,7 @@ theorem flat_loop1_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (htmp : tmp.
       · subst hkk
         rw [hback, ← hi, ← Slice.getElem!_Nat_eq, Slice.getElem!_Nat_set_eq _ _ _ _ ⟨rfl, hil⟩, hp1
             n hn2,
-          hsl, Std.Array.val_to_slice, ha, ← getElem!_pos tmp.val k.val (by simpa using hk4),
+          hsl, Std.Array.val_to_slice, ha, ← getElem!_pos buf.val k.val (by simpa using hk4),
           hv _ (by omega) _ hn2]
       · rw [hback, ← Slice.getElem!_Nat_eq, Slice.getElem!_Nat_set_ne _ _ _ _ (by omega),
           Slice.getElem!_Nat_eq]
@@ -921,7 +921,7 @@ theorem flat_loop1_spec (tmp : Slice (Std.Array Std.I32 263#usize)) (htmp : tmp.
         Slice.getElem!_Nat_eq]
       exact hrest j (by omega)
   · rintro k m hk ⟨hml, hvals, hrest⟩
-    have hb : sample.sample_up_to_four_ring_elements_flat_loop1.body portableOps tmp start ⟨k, er⟩
+    have hb : sample.sample_up_to_four_ring_elements_flat_loop1.body portableOps buf start ⟨k, er⟩
         m =
         ok (done m) := by
       simp [sample.sample_up_to_four_ring_elements_flat_loop1.body,
@@ -949,7 +949,7 @@ the streams of all four seeds, also those past the requested entries, must have 
 within `limit` groups. -/
 theorem flat_spec (cols : Usize) (hcols : 0 < cols.val) (seed : Slice Std.U8)
     (hseed : seed.length = 32) (matrix : Slice Poly) (r0 r1 r2 r3 : Std.Array Std.U8 840#usize)
-    (tmp : Slice (Std.Array Std.I32 263#usize)) (htmp : tmp.length = 4) (start er : Usize)
+    (buf : Slice (Std.Array Std.I32 263#usize)) (htmp : buf.length = 4) (start er : Usize)
     (her : er.val ≤ 4) (hfit : start.val + er.val ≤ matrix.length) (hst : start.val + 4 ≤ Usize.max)
     (strs : ℕ → List Std.U8) (limit : ℕ)
     (hstr : ∀ l < 4, ∀ i < 3 * limit + 840,
@@ -957,7 +957,7 @@ theorem flat_spec (cols : Usize) (hcols : 0 < cols.val) (seed : Slice Std.U8)
     (hlim : ∀ l < 4, 256 ≤ (accD (strs l) limit).length) :
     sample.sample_up_to_four_ring_elements_flat portableOps
       hash_functions.portable.Shake128X4.Insts.Libcrux_ml_dsaHash_functionsShake128XofX4 cols seed
-      matrix r0 r1 r2 r3 tmp start er ⦃ r =>
+      matrix r0 r1 r2 r3 buf start er ⦃ r =>
       r.1.length = matrix.length ∧ r.2.2.2.2.2.length = 4 ∧
       (∀ k < er.val, ∀ n < 256,
         coeffZ (r.1.val[start.val + k]!).simd_units n = (((accD (strs k) limit)[n]! : ℕ) : ℤ)) ∧
@@ -1139,12 +1139,12 @@ theorem matrix_flat_body_spec (cols : Usize) (hcols : 0 < cols.val) (seed : Slic
     (matrix : Slice Poly) (hml : matrix.length = len)
     (hdone : ∀ idx < it.iter.start.val, ∀ n < 256, coeffZ (matrix.val[idx]!).simd_units n =
       (((accD (dsaStream seed.val cols.val limit idx) limit)[n]! : ℕ) : ℤ))
-    (r0 r1 r2 r3 : Std.Array Std.U8 840#usize) (tmp : Std.Array (Std.Array Std.I32 263#usize)
+    (r0 r1 r2 r3 : Std.Array Std.U8 840#usize) (buf : Std.Array (Std.Array Std.I32 263#usize)
         4#usize) :
     samplex4.matrix_flat_loop.body portableOps
       hash_functions.portable.Shake128X4.Insts.Libcrux_ml_dsaHash_functionsShake128XofX4 cols seed
           it
-      matrix r0 r1 r2 r3 tmp ⦃ r => ∃ it' m' q0 q1 q2 q3 t',
+      matrix r0 r1 r2 r3 buf ⦃ r => ∃ it' m' q0 q1 q2 q3 t',
         r = cont (it', m', q0, q1, q2, q3, t') ∧ it'.iter.end = it.iter.end ∧
         it'.step_by = it.step_by ∧ it'.iter.start.val = min (it.iter.start.val + 4) len ∧
         m'.length = len ∧ ∀ idx < it'.iter.start.val, ∀ n < 256, coeffZ (m'.val[idx]!).simd_units n
@@ -1168,7 +1168,7 @@ theorem matrix_flat_body_spec (cols : Usize) (hcols : 0 < cols.val) (seed : Slic
       rintro z ⟨hz, -⟩
       omega
   intro er her
-  step with Std.Array.to_slice_mut_spec tmp as ⟨ts, tback, hts, htback⟩
+  step with Std.Array.to_slice_mut_spec buf as ⟨ts, tback, hts, htback⟩
   have htl : ts.length = 4 := by simp [Slice.length, hts]
   step with flat_spec cols hcols seed hseed matrix r0 r1 r2 r3 ts htl it.iter.start er (by omega)
     (by omega) (by scalar_tac) (fun l => dsaStream seed.val cols.val limit (it.iter.start.val +

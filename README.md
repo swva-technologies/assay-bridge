@@ -72,6 +72,19 @@ enough coefficients. Implicit rejection is covered: on a ciphertext that does no
 itself, decapsulation returns `SHAKE256(z ‖ c)`. The headline theorems are in
 `Bridge/MlKem/Fips203.lean` and, for the release build, `Bridge/MlKem/Release.lean`.
 
+**ML-DSA in `libcrux-ml-dsa` is proved to compute like FIPS 204.** For all three parameter sets
+(44, 65 and 87), the crate's portable `generate_key_pair`, `sign` and `verify` return the same as a
+pure Lean model of FIPS 204 built on VCVio's ML-DSA specification (`Bridge/MlDsa/Model.lean`):
+`keygen`, and `signInternal` and `verifyInternal` on FIPS 204's message with a context, with SHAKE128
+and SHAKE256 computed by the translated `libcrux-sha3`. A context of more than 255 bytes gives the
+crate's error, and so does signing that gives up after 814 attempts. Each theorem assumes that the
+rejection samplers it runs finish within some number of SHAKE bytes, including the padding lanes
+that the crate samples four at a time; signing also assumes that the secret key's `s₁` and `s₂`
+have coefficients in `[-η, η]`, as every key from key generation has. Verification assumes nothing
+about the signature. The headline theorems are in `Bridge/MlDsa/Fips204Keygen.lean`,
+`Fips204Sign44.lean` to `Fips204Sign87.lean`, `Fips204Verify44.lean` to `Fips204Verify87.lean` and,
+for the release build, `Bridge/MlDsa/Release.lean`.
+
 **Two Lean specifications from elsewhere are proved equal to the models.** The SHA-256 of
 [Lean-sha256](https://github.com/swva-technologies/lean-sha256), which Odo and lean-boot link, is
 VCVio's SHA-256 on every message (`Bridge/Sha2/Lean256.lean`). lean-boot's specification of
@@ -94,7 +107,7 @@ function, says that the release build returns the same values.
 | `libcrux-ml-kem` 0.0.13 (portable) | ML-KEM (FIPS 203), the three parameter sets | key generation, encapsulation, decapsulation and key checks proved with the hash code (assuming matrix sampling ends), and tested on NIST's vectors |
 | Lean-sha256 (specification) | SHA-256 | proved equal to VCVio's |
 | lean-boot (specification) | SLH-DSA-SHA2-128s verification | proved equal to VCVio's; the model's unforgeability bound stated for it with SHA-256 and SHA-512 as random oracles |
-| `libcrux-ml-dsa` 0.0.13 (portable) | ML-DSA (FIPS 204), the three parameter sets | translated, and tested on NIST's vectors against a pure model; proofs planned |
+| `libcrux-ml-dsa` 0.0.13 (portable) | ML-DSA (FIPS 204), the three parameter sets | key generation, signing and verification proved with the hash code (assuming sampling ends, and for signing a secret key in range, as from key generation), and tested on NIST's vectors |
 | LMS/HSS, FAEST, SDitH | | planned, conditions in the plan |
 
 "Tested on NIST's vectors" means that the Lean translation, when run, reproduces them. The tests run

@@ -1821,6 +1821,198 @@ example (sk : types.MlKemPrivateKey 3168#usize)
 
 end MlKem
 
+/-! ## `libcrux-ml-dsa` 0.0.13, portable
+
+Key generation, signing and verification of the three parameter sets return what the model of
+`Bridge/MlDsa/Model.lean` (FIPS 204 on VCVio's `MLDSA` specification) returns with its unbounded
+samplers. Each assumes that the samplers it runs finish within `3 L` bytes of SHAKE, counting the
+lanes that the crate samples past the last entry; signing also assumes a secret key whose `s₁` and
+`s₂` lie in `[-η, η]` (`skInRange`). `SignsAs` (`Bridge/MlDsa/SignLoop.lean`) is the `match` on
+the message `M'` and on `signInternal`. The second group is the release build.
+-/
+
+section MlDsa
+
+open Bridge.Refine MLDSA MLDSA.Concrete Bridge.MlDsa libcrux_ml_dsa
+
+set_option maxRecDepth 8000
+
+example (randomness : Std.Array Std.U8 32#usize) (L : ℕ) (hL : keygenLanes mldsa44 L (seedOf randomness)) :
+    ml_dsa_44.portable.generate_key_pair randomness ⦃ kp =>
+      (toByteArray kp.verification_key.value.val, toByteArray kp.signing_key.value.val) =
+        keygen exact mldsa44 (seedOf randomness) ⦄ :=
+  generate_key_pair_44_eq randomness L hL
+
+example (sk : types.MLDSASigningKey 2560#usize) (msg ctx : Slice Std.U8)
+    (randomness : Std.Array Std.U8 32#usize) (hrange : skInRange mldsa44 (toByteArray sk.value.val)) (L : ℕ)
+    (hlanes : ∀ idx < 16, (rejNTTPolyWithin (3 * L)
+      (entrySeed (decodeSk mldsa44 (toByteArray sk.value.val)).rho (idx / 4) (idx % 4))).isSome)
+    (hatt : signWithin mldsa44 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
+      (seedOf randomness)) :
+    ml_dsa_44.portable.sign sk msg ctx randomness ⦃ r =>
+      SignsAs mldsa44 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r ⦄ :=
+  sign44_eq sk msg ctx randomness hrange L hlanes hatt
+
+example (vk : types.MLDSAVerificationKey 1312#usize) (msg ctx : Slice Std.U8)
+    (sig : types.MLDSASignature 2420#usize) (L : ℕ)
+    (hlanes : ∀ idx < 16, (rejNTTPolyWithin (3 * L)
+      (entrySeed (pkDecode mldsa44 (toByteArray vk.value.val)).1 (idx / 4) (idx % 4))).isSome)
+    (hball : (sampleInBallWithin mldsa44.tau (3 * L) (toByteArray (window sig.value.val 0 32))).isSome) :
+    ml_dsa_44.portable.verify vk msg ctx sig ⦃ r =>
+      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
+      | none => r = .Err .VerificationContextTooLongError
+      | some M => (r = .Ok () ↔
+          verifyInternal exact mldsa44 (toByteArray vk.value.val) M (toByteArray sig.value.val) = true) ⦄ :=
+  verify44_eq vk msg ctx sig L hlanes hball
+
+example (randomness : Std.Array Std.U8 32#usize) (L : ℕ) (hL : keygenLanes mldsa65 L (seedOf randomness)) :
+    ml_dsa_65.portable.generate_key_pair randomness ⦃ kp =>
+      (toByteArray kp.verification_key.value.val, toByteArray kp.signing_key.value.val) =
+        keygen exact mldsa65 (seedOf randomness) ⦄ :=
+  generate_key_pair_65_eq randomness L hL
+
+example (sk : types.MLDSASigningKey 4032#usize) (msg ctx : Slice Std.U8)
+    (randomness : Std.Array Std.U8 32#usize) (hrange : skInRange mldsa65 (toByteArray sk.value.val)) (L : ℕ)
+    (hlanes : ∀ idx < 32, (rejNTTPolyWithin (3 * L)
+      (entrySeed (decodeSk mldsa65 (toByteArray sk.value.val)).rho (idx / 5) (idx % 5))).isSome)
+    (hatt : signWithin mldsa65 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
+      (seedOf randomness)) :
+    ml_dsa_65.portable.sign sk msg ctx randomness ⦃ r =>
+      SignsAs mldsa65 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r ⦄ :=
+  sign65_eq sk msg ctx randomness hrange L hlanes hatt
+
+example (vk : types.MLDSAVerificationKey 1952#usize) (msg ctx : Slice Std.U8)
+    (sig : types.MLDSASignature 3309#usize) (L : ℕ)
+    (hlanes : ∀ idx < 32, (rejNTTPolyWithin (3 * L)
+      (entrySeed (pkDecode mldsa65 (toByteArray vk.value.val)).1 (idx / 5) (idx % 5))).isSome)
+    (hball : (sampleInBallWithin mldsa65.tau (3 * L) (toByteArray (window sig.value.val 0 48))).isSome) :
+    ml_dsa_65.portable.verify vk msg ctx sig ⦃ r =>
+      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
+      | none => r = .Err .VerificationContextTooLongError
+      | some M => (r = .Ok () ↔
+          verifyInternal exact mldsa65 (toByteArray vk.value.val) M (toByteArray sig.value.val) = true) ⦄ :=
+  verify65_eq vk msg ctx sig L hlanes hball
+
+example (randomness : Std.Array Std.U8 32#usize) (L : ℕ) (hL : keygenLanes mldsa87 L (seedOf randomness)) :
+    ml_dsa_87.portable.generate_key_pair randomness ⦃ kp =>
+      (toByteArray kp.verification_key.value.val, toByteArray kp.signing_key.value.val) =
+        keygen exact mldsa87 (seedOf randomness) ⦄ :=
+  generate_key_pair_87_eq randomness L hL
+
+example (sk : types.MLDSASigningKey 4896#usize) (msg ctx : Slice Std.U8)
+    (randomness : Std.Array Std.U8 32#usize) (hrange : skInRange mldsa87 (toByteArray sk.value.val)) (L : ℕ)
+    (hlanes : ∀ idx < 56, (rejNTTPolyWithin (3 * L)
+      (entrySeed (decodeSk mldsa87 (toByteArray sk.value.val)).rho (idx / 7) (idx % 7))).isSome)
+    (hatt : signWithin mldsa87 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
+      (seedOf randomness)) :
+    ml_dsa_87.portable.sign sk msg ctx randomness ⦃ r =>
+      SignsAs mldsa87 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r ⦄ :=
+  sign87_eq sk msg ctx randomness hrange L hlanes hatt
+
+example (vk : types.MLDSAVerificationKey 2592#usize) (msg ctx : Slice Std.U8)
+    (sig : types.MLDSASignature 4627#usize) (L : ℕ)
+    (hlanes : ∀ idx < 56, (rejNTTPolyWithin (3 * L)
+      (entrySeed (pkDecode mldsa87 (toByteArray vk.value.val)).1 (idx / 7) (idx % 7))).isSome)
+    (hball : (sampleInBallWithin mldsa87.tau (3 * L) (toByteArray (window sig.value.val 0 64))).isSome) :
+    ml_dsa_87.portable.verify vk msg ctx sig ⦃ r =>
+      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
+      | none => r = .Err .VerificationContextTooLongError
+      | some M => (r = .Ok () ↔
+          verifyInternal exact mldsa87 (toByteArray vk.value.val) M (toByteArray sig.value.val) = true) ⦄ :=
+  verify87_eq vk msg ctx sig L hlanes hball
+
+example (randomness : Std.Array Std.U8 32#usize) (L : ℕ) (hL : keygenLanes mldsa44 L (seedOf randomness)) :
+    ∃ kp, unchecked.ml_dsa_44.portable.generate_key_pair randomness = ok kp ∧
+      (toByteArray kp.verification_key.value.val, toByteArray kp.signing_key.value.val) =
+        keygen exact mldsa44 (seedOf randomness) :=
+  release_generate_key_pair_44 randomness L hL
+
+example (sk : types.MLDSASigningKey 2560#usize) (msg ctx : Slice Std.U8)
+    (randomness : Std.Array Std.U8 32#usize) (hrange : skInRange mldsa44 (toByteArray sk.value.val)) (L : ℕ)
+    (hlanes : ∀ idx < 16, (rejNTTPolyWithin (3 * L)
+      (entrySeed (decodeSk mldsa44 (toByteArray sk.value.val)).rho (idx / 4) (idx % 4))).isSome)
+    (hatt : signWithin mldsa44 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
+      (seedOf randomness)) :
+    ∃ r, unchecked.ml_dsa_44.portable.sign sk msg ctx randomness = ok r ∧
+      SignsAs mldsa44 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r :=
+  release_sign_44 sk msg ctx randomness hrange L hlanes hatt
+
+example (vk : types.MLDSAVerificationKey 1312#usize) (msg ctx : Slice Std.U8)
+    (sig : types.MLDSASignature 2420#usize) (L : ℕ)
+    (hlanes : ∀ idx < 16, (rejNTTPolyWithin (3 * L)
+      (entrySeed (pkDecode mldsa44 (toByteArray vk.value.val)).1 (idx / 4) (idx % 4))).isSome)
+    (hball : (sampleInBallWithin mldsa44.tau (3 * L) (toByteArray (window sig.value.val 0 32))).isSome) :
+    ∃ r, unchecked.ml_dsa_44.portable.verify vk msg ctx sig = ok r ∧
+      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
+      | none => r = .Err .VerificationContextTooLongError
+      | some M => (r = .Ok () ↔
+          verifyInternal exact mldsa44 (toByteArray vk.value.val) M (toByteArray sig.value.val) = true) :=
+  release_verify_44 vk msg ctx sig L hlanes hball
+
+example (randomness : Std.Array Std.U8 32#usize) (L : ℕ) (hL : keygenLanes mldsa65 L (seedOf randomness)) :
+    ∃ kp, unchecked.ml_dsa_65.portable.generate_key_pair randomness = ok kp ∧
+      (toByteArray kp.verification_key.value.val, toByteArray kp.signing_key.value.val) =
+        keygen exact mldsa65 (seedOf randomness) :=
+  release_generate_key_pair_65 randomness L hL
+
+example (sk : types.MLDSASigningKey 4032#usize) (msg ctx : Slice Std.U8)
+    (randomness : Std.Array Std.U8 32#usize) (hrange : skInRange mldsa65 (toByteArray sk.value.val)) (L : ℕ)
+    (hlanes : ∀ idx < 32, (rejNTTPolyWithin (3 * L)
+      (entrySeed (decodeSk mldsa65 (toByteArray sk.value.val)).rho (idx / 5) (idx % 5))).isSome)
+    (hatt : signWithin mldsa65 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
+      (seedOf randomness)) :
+    ∃ r, unchecked.ml_dsa_65.portable.sign sk msg ctx randomness = ok r ∧
+      SignsAs mldsa65 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r :=
+  release_sign_65 sk msg ctx randomness hrange L hlanes hatt
+
+example (vk : types.MLDSAVerificationKey 1952#usize) (msg ctx : Slice Std.U8)
+    (sig : types.MLDSASignature 3309#usize) (L : ℕ)
+    (hlanes : ∀ idx < 32, (rejNTTPolyWithin (3 * L)
+      (entrySeed (pkDecode mldsa65 (toByteArray vk.value.val)).1 (idx / 5) (idx % 5))).isSome)
+    (hball : (sampleInBallWithin mldsa65.tau (3 * L) (toByteArray (window sig.value.val 0 48))).isSome) :
+    ∃ r, unchecked.ml_dsa_65.portable.verify vk msg ctx sig = ok r ∧
+      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
+      | none => r = .Err .VerificationContextTooLongError
+      | some M => (r = .Ok () ↔
+          verifyInternal exact mldsa65 (toByteArray vk.value.val) M (toByteArray sig.value.val) = true) :=
+  release_verify_65 vk msg ctx sig L hlanes hball
+
+example (randomness : Std.Array Std.U8 32#usize) (L : ℕ) (hL : keygenLanes mldsa87 L (seedOf randomness)) :
+    ∃ kp, unchecked.ml_dsa_87.portable.generate_key_pair randomness = ok kp ∧
+      (toByteArray kp.verification_key.value.val, toByteArray kp.signing_key.value.val) =
+        keygen exact mldsa87 (seedOf randomness) :=
+  release_generate_key_pair_87 randomness L hL
+
+example (sk : types.MLDSASigningKey 4896#usize) (msg ctx : Slice Std.U8)
+    (randomness : Std.Array Std.U8 32#usize) (hrange : skInRange mldsa87 (toByteArray sk.value.val)) (L : ℕ)
+    (hlanes : ∀ idx < 56, (rejNTTPolyWithin (3 * L)
+      (entrySeed (decodeSk mldsa87 (toByteArray sk.value.val)).rho (idx / 7) (idx % 7))).isSome)
+    (hatt : signWithin mldsa87 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
+      (seedOf randomness)) :
+    ∃ r, unchecked.ml_dsa_87.portable.sign sk msg ctx randomness = ok r ∧
+      SignsAs mldsa87 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r :=
+  release_sign_87 sk msg ctx randomness hrange L hlanes hatt
+
+example (vk : types.MLDSAVerificationKey 2592#usize) (msg ctx : Slice Std.U8)
+    (sig : types.MLDSASignature 4627#usize) (L : ℕ)
+    (hlanes : ∀ idx < 56, (rejNTTPolyWithin (3 * L)
+      (entrySeed (pkDecode mldsa87 (toByteArray vk.value.val)).1 (idx / 7) (idx % 7))).isSome)
+    (hball : (sampleInBallWithin mldsa87.tau (3 * L) (toByteArray (window sig.value.val 0 64))).isSome) :
+    ∃ r, unchecked.ml_dsa_87.portable.verify vk msg ctx sig = ok r ∧
+      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
+      | none => r = .Err .VerificationContextTooLongError
+      | some M => (r = .Ok () ↔
+          verifyInternal exact mldsa87 (toByteArray vk.value.val) M (toByteArray sig.value.val) = true) :=
+  release_verify_87 vk msg ctx sig L hlanes hball
+
+end MlDsa
+
 /-! ## The release build
 
 Cargo's release profile leaves out the overflow checks and the debug assertions. The same source

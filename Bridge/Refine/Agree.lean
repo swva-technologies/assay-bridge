@@ -2,6 +2,7 @@ module
 
 public import Bridge.Refine.Checked
 import all Init.Internal.Order.Basic
+import all Aeneas.Std.Array.Core
 
 /-!
 # Two builds of the same code
@@ -548,5 +549,15 @@ theorem Agrees.loop {σ : Type u} {α : Type v} {body body' : σ → Result (Con
     (s : σ) (h : ∀ s, Agrees (body s) (body' s)) :
     Agrees (Std.loop body s) (Std.loop body' s) :=
   loop_map id (fun s r e => (h s r e).trans (by cases r <;> rfl)) s
+
+/-- Mapping a list with two functions that agree. -/
+theorem mapM_with_length_agrees {T : Type u} {U : Type v} {f f' : T → Result U}
+    (h : ∀ a, Agrees (f a) (f' a)) :
+    ∀ l : List T, Agrees (List.mapM_with_length f l) (List.mapM_with_length f' l)
+  | [] => Agrees.refl _
+  | a :: l => by
+    simp only [List.mapM_with_length]
+    exact Agrees.bind (mapM_with_length_agrees h l) fun _ => Agrees.bind (h a) fun _ =>
+      Agrees.refl _
 
 end Bridge.Refine

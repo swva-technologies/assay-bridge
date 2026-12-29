@@ -51,11 +51,8 @@ theorem release_sign_44 (sk : types.MLDSASigningKey 2560#usize) (msg ctx : Slice
     (hatt : signWithin mldsa44 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
       (seedOf randomness)) :
     ∃ r, unchecked.ml_dsa_44.portable.sign sk msg ctx randomness = ok r ∧
-      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
-      | none => r = .Err .ContextTooLongError
-      | some M => match signInternal exact mldsa44 (toByteArray sk.value.val) M (seedOf randomness) with
-        | none => r = .Err .RejectionSamplingError
-        | some b => ∃ s, r = .Ok s ∧ toByteArray s.value.val = b :=
+      SignsAs mldsa44 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r :=
   release_of_spec (sign44_eq sk msg ctx randomness hrange L hlanes hatt)
     (ml_dsa_44.portable.sign.agrees sk msg ctx randomness)
 
@@ -95,11 +92,8 @@ theorem release_sign_65 (sk : types.MLDSASigningKey 4032#usize) (msg ctx : Slice
     (hatt : signWithin mldsa65 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
       (seedOf randomness)) :
     ∃ r, unchecked.ml_dsa_65.portable.sign sk msg ctx randomness = ok r ∧
-      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
-      | none => r = .Err .ContextTooLongError
-      | some M => match signInternal exact mldsa65 (toByteArray sk.value.val) M (seedOf randomness) with
-        | none => r = .Err .RejectionSamplingError
-        | some b => ∃ s, r = .Ok s ∧ toByteArray s.value.val = b :=
+      SignsAs mldsa65 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r :=
   release_of_spec (sign65_eq sk msg ctx randomness hrange L hlanes hatt)
     (ml_dsa_65.portable.sign.agrees sk msg ctx randomness)
 
@@ -139,11 +133,8 @@ theorem release_sign_87 (sk : types.MLDSASigningKey 4896#usize) (msg ctx : Slice
     (hatt : signWithin mldsa87 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
       (seedOf randomness)) :
     ∃ r, unchecked.ml_dsa_87.portable.sign sk msg ctx randomness = ok r ∧
-      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
-      | none => r = .Err .ContextTooLongError
-      | some M => match signInternal exact mldsa87 (toByteArray sk.value.val) M (seedOf randomness) with
-        | none => r = .Err .RejectionSamplingError
-        | some b => ∃ s, r = .Ok s ∧ toByteArray s.value.val = b :=
+      SignsAs mldsa87 (toByteArray sk.value.val) (seedOf randomness)
+        (formatPure (toByteArray ctx.val) (toByteArray msg.val)) r :=
   release_of_spec (sign87_eq sk msg ctx randomness hrange L hlanes hatt)
     (ml_dsa_87.portable.sign.agrees sk msg ctx randomness)
 

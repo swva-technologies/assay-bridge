@@ -478,4 +478,15 @@ theorem formatPure_eq (ctx : Slice Std.U8) (msg : List Std.U8) (h : ctx.length �
   rw [size_toByteArray, ite_eq_left h]
   simp [toByteArray]
 
+/-- What the crate's public `sign` returns, by FIPS 204's `ML-DSA.Sign`: given the message `M'`
+(`none` for a context of more than 255 bytes), the signature of `signInternal exact`, or the
+crate's error when the context is too long or signing gives up. -/
+def SignsAs {N : Usize} (p : Params) (sk : ByteArray) (rnd : Bytes 32) (F : Option (List MLDSA.Byte))
+    (r : core.result.Result (types.MLDSASignature N) types.SigningError) : Prop :=
+  match F with
+  | none => r = .Err .ContextTooLongError
+  | some M => match signInternal exact p sk M rnd with
+    | none => r = .Err .RejectionSamplingError
+    | some b => ∃ s, r = .Ok s ∧ toByteArray s.value.val = b
+
 end Bridge.MlDsa
