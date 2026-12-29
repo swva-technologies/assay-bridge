@@ -491,11 +491,13 @@ theorem deser_ntt_vec_spec (f : Slice Std.U8 → Poly → Result Poly) (W B : �
     (hlen : ce.chunks.length = serialized.length / W) (hcl : ce.chunks.length ≤ Usize.max)
     (re : Slice Poly) (hK : ce.chunks.length ≤ re.length) :
     loop (deserNttBody f) (⟨⟨ce.chunks, ce.remainder⟩, 0#usize⟩, re) ⦃ r =>
-      r.length = re.length ∧ ∀ i < ce.chunks.length, ∀ n < 256, coeffQ (r.val[i]!).simd_units n =
-        nttZ (fun m => ((g m (byteBit (window serialized.val (W * i) W)) : ℤ) : Coeff)) n ⦄ := by
+      r.length = re.length ∧ ∀ i < ce.chunks.length, (∀ n < 256, coeffQ (r.val[i]!).simd_units n =
+        nttZ (fun m => ((g m (byteBit (window serialized.val (W * i) W)) : ℤ) : Coeff)) n) ∧
+        Bounded (r.val[i]!).simd_units (B + 8 * 6285312) ⦄ := by
   refine chunk_loop_spec _ ce.chunks ce.remainder (fun j (o : Slice Poly) => o.length = re.length ∧
-    ∀ i < j, ∀ n < 256, coeffQ (o.val[i]!).simd_units n =
-      nttZ (fun m => ((g m (byteBit (window serialized.val (W * i) W)) : ℤ) : Coeff)) n) _ ?_ ?_
+    ∀ i < j, (∀ n < 256, coeffQ (o.val[i]!).simd_units n =
+      nttZ (fun m => ((g m (byteBit (window serialized.val (W * i) W)) : ℤ) : Coeff)) n) ∧
+      Bounded (o.val[i]!).simd_units (B + 8 * 6285312)) _ ?_ ?_
     re ⟨rfl, fun i hi => absurd hi (by omega)⟩
   · intro j o hj ⟨hol, hinv⟩
     simp only [deserNttBody]
@@ -520,18 +522,20 @@ theorem deser_ntt_vec_spec (f : Slice Std.U8 → Poly → Result Poly) (W B : �
       exact e
     subst hpre2'
     have hbd : Bounded pre2.simd_units B := fun n hn => by rw [hp1 n hn]; exact hg n hn _
-    step with poly_ntt_spec B pre2 hbd (by exact_mod_cast hB) as ⟨p3, hq, _⟩
-    refine ⟨j', _, hj', ?_, fun i hi n hn => ?_, rfl⟩
+    step with poly_ntt_spec B pre2 hbd (by exact_mod_cast hB) as ⟨p3, hq, hb3⟩
+    refine ⟨j', _, hj', ?_, fun i hi => ?_, rfl⟩
     · simp [hback2, hback, Slice.length, hol]
     · rw [hback2, hback]
       by_cases hij : i = j.val
       · subst hij
-        rw [← Slice.getElem!_Nat_eq, Slice.getElem!_Nat_set_eq _ _ _ _ ⟨rfl, by simp; omega⟩, hq n hn]
+        rw [← Slice.getElem!_Nat_eq, Slice.getElem!_Nat_set_eq _ _ _ _ ⟨rfl, by simp; omega⟩]
+        refine ⟨fun n hn => ?_, hb3⟩
+        rw [hq n hn]
         refine nttZ_congr (fun m hm => ?_) n hn
         simp only [coeffQ, hp1 m hm, ← hce j.val hj, window]
       · rw [← Slice.getElem!_Nat_eq, Slice.getElem!_Nat_set_ne _ _ _ _ (by omega),
           Slice.getElem!_Nat_set_ne _ _ _ _ (by omega), Slice.getElem!_Nat_eq]
-        exact hinv i (by omega) n hn
+        exact hinv i (by omega)
   · intro j o hj hinv
     simp only [deserNttBody]
     rw [chunk_next_ge _ _ _ (by omega)]
@@ -544,9 +548,10 @@ theorem deser_ntt_vec_spec (f : Slice Std.U8 → Poly → Result Poly) (W B : �
 theorem t0_deserialize_vec_ntt_spec (serialized : Slice Std.U8) (K : ℕ)
     (hs : serialized.length = 416 * K) (re : Slice Poly) (hK : K ≤ re.length) :
     encoding.t0.deserialize_to_vector_then_ntt portableOps serialized re ⦃ r =>
-      r.length = re.length ∧ ∀ i < K, ∀ n < 256, coeffQ (r.val[i]!).simd_units n =
+      r.length = re.length ∧ ∀ i < K, (∀ n < 256, coeffQ (r.val[i]!).simd_units n =
         nttZ (fun m => ((4096 - bitsNat 13 (fun t =>
-          byteBit (window serialized.val (416 * i) 416) (13 * m + t)) : ℤ) : Coeff)) n ⦄ := by
+          byteBit (window serialized.val (416 * i) 416) (13 * m + t)) : ℤ) : Coeff)) n) ∧
+        Bounded (r.val[i]!).simd_units (2 ^ 26) ⦄ := by
   unfold encoding.t0.deserialize_to_vector_then_ntt encoding.t0.deserialize_to_vector_then_ntt_loop
   step as ⟨c, hc⟩
   step with chunks_exact_spec serialized c (by omega) as ⟨ce, hlen, hce⟩
@@ -568,16 +573,18 @@ theorem t0_deserialize_vec_ntt_spec (serialized : Slice Std.U8) (K : ℕ)
       by push_cast; omega⟩)
     serialized ce hce hlen (by have h := re.property; simp only [Slice.length] at hK; omega) re (by omega)) ?_
   rintro r ⟨hr, hq⟩
-  exact ⟨hr, fun i hi => hq i (by omega)⟩
+  exact ⟨hr, fun i hi => ⟨(hq i (by omega)).1, fun n hn => by
+    have := (hq i (by omega)).2 n hn; constructor <;> omega⟩⟩
 
 /-- **`s1` or `s2` of the secret key, unpacked and in the NTT domain.** -/
 theorem error_deserialize_vec_ntt_spec (eta : constants.Eta) (W : Usize)
     (hW : W.val = 32 * etaWidth eta) (serialized : Slice Std.U8) (K : ℕ)
     (hs : serialized.length = W.val * K) (re : Slice Poly) (hK : K ≤ re.length) :
     encoding.error.deserialize_to_vector_then_ntt portableOps eta W serialized re ⦃ r =>
-      r.length = re.length ∧ ∀ i < K, ∀ n < 256, coeffQ (r.val[i]!).simd_units n =
+      r.length = re.length ∧ ∀ i < K, (∀ n < 256, coeffQ (r.val[i]!).simd_units n =
         nttZ (fun m => ((etaInt eta - bitsNat (etaWidth eta) (fun t =>
-          byteBit (window serialized.val (W.val * i) W.val) (etaWidth eta * m + t)) : ℤ) : Coeff)) n ⦄ := by
+          byteBit (window serialized.val (W.val * i) W.val) (etaWidth eta * m + t)) : ℤ) : Coeff)) n) ∧
+        Bounded (r.val[i]!).simd_units (2 ^ 26) ⦄ := by
   unfold encoding.error.deserialize_to_vector_then_ntt
     encoding.error.deserialize_to_vector_then_ntt_loop
   have hw : 0 < etaWidth eta ∧ etaWidth eta ≤ 4 ∧ etaInt eta ≤ 4 ∧ 0 ≤ etaInt eta := by
@@ -605,6 +612,7 @@ theorem error_deserialize_vec_ntt_spec (eta : constants.Eta) (W : Usize)
         _ = 16 := by norm_num
     constructor <;> push_cast <;> omega
   rintro r ⟨hr, hq⟩
-  exact ⟨hr, fun i hi => hq i (by omega)⟩
+  exact ⟨hr, fun i hi => ⟨(hq i (by omega)).1, fun n hn => by
+    have := (hq i (by omega)).2 n hn; constructor <;> omega⟩⟩
 
 end Bridge.MlDsa
