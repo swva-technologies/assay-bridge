@@ -5,14 +5,16 @@ public import Bridge.MlDsa.SignWithin
 public import Bridge.MlDsa.Fips204Keygen
 import all LatticeCrypto.MLDSA.Concrete.Encoding
 import all LatticeCrypto.MLDSA.Concrete.NTT
+import all LatticeCrypto.MLDSA.Concrete.Rounding
 
 /-!
 # The signing loop of `libcrux-ml-dsa` against FIPS 204
 
 The pieces of `sign_internal` shared by the three parameter sets: the message representative
 (`derive_message_representative_spec`), the links of the crate's `A y` and `c v` to the model's
-(`w_link`, `smul_link`), one attempt of the crate against the model's attempt (`crate_attempt`),
-with the accepted signature in relation `SigRel`, and the loop of attempts (`sign_loop_spec`).
+(`w_link`, `smul_link`), the commitment hash (`commit_hash_link`), one attempt of the crate against the model's attempt (`crate_attempt`),
+with the accepted signature in relation `SigRel`, the loop of attempts (`sign_loop_spec`), and the
+challenge of every attempt the loop reaches within the bound (`ball_of_attempts`).
 -/
 
 @[expose] public section
@@ -303,5 +305,81 @@ theorem derive_message_representative_spec (vkh : Slice Std.U8) (hvkh : vkh.leng
       have := congrArg ByteArray.size hs3; simp at this; exact this
     rw [Std.Array.from_slice_val _ _ (by simpa using hs3l), hs3]
     simp
+
+/-- The model's `w₁` coefficient is the crate's high part. -/
+theorem coeffNat_highBits (p : Params) (hg : p.gamma2 = 95232 ∨ p.gamma2 = 261888) (f : Rq) (x : ℤ)
+    (m : ℕ) (hm : m < 256) (hf : f.get ⟨m, hm⟩ = (x : Coeff)) :
+    coeffNat (highBits p f) m = (decomposeHigh p.gamma2 (x % 8380417)).toNat := by
+  have hi := highBitsCoeff_int p.gamma2 hg x
+  have hg' : (p.gamma2 : ℤ) = 95232 ∨ (p.gamma2 : ℤ) = 261888 := by rcases hg with h | h <;> simp [h]
+  have hb := decomposeHigh_bounds hg' (Int.emod_nonneg x (b := 8380417) (by norm_num))
+    (Int.emod_lt_of_pos x (b := 8380417) (by norm_num))
+  simp only [coeffNat, dite_eq_left hm, highBits]
+  have hq : modulus = 8380417 := rfl
+  have hlt : highBitsCoeff (x : Coeff) p.gamma2 < modulus := by
+    rcases hg' with h | h <;> rw [h] at hi hb <;> omega
+  rw [Vector.get_ofFn, hf, ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+  omega
+
+/-- **The commitment hash**: the crate hashes `μ` with the packed high parts of `w`, which is FIPS
+204's `H(μ ‖ w1Encode(w₁))`. -/
+theorem commit_hash_link (p : Params) (s : Samplers) (w : ℕ)
+    (hw : simpleWidth ((modulus - 1) / (2 * p.gamma2) - 1) = w) (hg : p.gamma2 = 95232 ∨ p.gamma2 = 261888)
+    (v : RqVec p.k) (W : ℕ → ℕ → ℤ)
+    (hW : ∀ (r : Fin p.k) (n : Fin ringDegree), (v.get r).get n = (W r.val n.val : Coeff))
+    (mu : Bytes 64) (mr ser out : List Std.U8) (hmr : toByteArray mr = vectorToByteArray mu)
+    (hlen : ser.length = 32 * w * p.k)
+    (hser : ∀ i < p.k, PackedBits w (fun n => (decomposeHigh p.gamma2 (W i n % 8380417)).toNat)
+      ((window ser (32 * w * i) (32 * w)).map toUInt8))
+    (hout : toByteArray out = Keccak.shake256 ⟨(mr.map toUInt8 ++ ser.map toUInt8).toArray⟩ (p.lambda / 4)) :
+    toByteArray out = vectorToByteArray ((s.prims p).hashCommitment mu
+      ((s.prims p).w1Encode ((s.prims p).highBitsVec v))) := by
+  have hw0 : 0 < w := by rw [← hw]; unfold simpleWidth; omega
+  have he := w1_eq_w1Encode p w hw ((s.prims p).highBitsVec v) ser hlen (fun i hi => by
+    refine PackedBits.congr hw0 (N := 256) ?_ (fun n hn => ?_) (hser i hi)
+    · simp only [List.length_map, window, List.length_take]; omega
+    · have hv : ((s.prims p).highBitsVec v).get ⟨i, hi⟩ = highBits p (v.get ⟨i, hi⟩) := Vector.get_map _ _ _
+      erw [hv]; rw [coeffNat_highBits p hg _ (W i n) n hn (hW ⟨i, hi⟩ ⟨n, hn⟩)])
+  show _ = vectorToByteArray (hashBytes _ _)
+  unfold hashBytes
+  rw [vectorToByteArray_byteArrayToVector _ _ (Keccak.shake256_size _ _), hout]
+  congr 1
+  apply ByteArray.ext
+  rw [ByteArray.data_append, ← hmr]
+  show _ = (mr.map toUInt8).toArray ++ (w1Encode p ((s.prims p).highBitsVec v)).toArray
+  rw [← he]; simp
+
+/-- **The challenge of an attempt the loop reaches** is found within `N` bytes, when
+`attemptsWithin` holds and the model rejected every earlier attempt. -/
+theorem ball_of_attempts {p : Params} {N : ℕ} (sk : SecretKey p) (aHat : TqMatrix p.k p.l)
+    (mu rhoP : Bytes 64) (h : attemptsWithin p N sk aHat mu rhoP 0) (a : ℕ) (ha : a < signingAttempts)
+    (hF : (List.range' 0 a).findSome? (fun i => encAttempt (within N) p sk aHat mu rhoP (i * p.l)) = none) :
+    (sampleInBallWithin p.tau N
+      (vectorToByteArray (attemptHash p ((within N).prims p) aHat mu rhoP (a * p.l)))).isSome := by
+  suffices ∀ d i, i + d = a → attemptsWithin p N sk aHat mu rhoP i →
+      (List.range' i d).findSome? (fun i => encAttempt (within N) p sk aHat mu rhoP (i * p.l)) = none →
+      (sampleInBallWithin p.tau N
+        (vectorToByteArray (attemptHash p ((within N).prims p) aHat mu rhoP (a * p.l)))).isSome from
+    this a 0 (by omega) h hF
+  intro d
+  induction d with
+  | zero =>
+    intro i hi hw _
+    rewrite [attemptsWithin, ite_eq_left (show i < signingAttempts by omega)] at hw
+    simp only [Bool.and_eq_true] at hw
+    rw [← hi, Nat.add_zero]; exact hw.1
+  | succ d ih =>
+    intro i hi hw hF
+    rewrite [attemptsWithin, ite_eq_left (show i < signingAttempts by omega)] at hw
+    simp only [Bool.and_eq_true, Bool.or_eq_true] at hw
+    rw [List.range'_succ, List.findSome?_cons] at hF
+    rcases hw.2 with hacc | hnext
+    · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hacc
+      have : encAttempt (within N) p sk aHat mu rhoP (i * p.l) = some (sigEncode p x.cTilde x.z x.h) := by
+        unfold encAttempt; rw [hx]; rfl
+      rw [this] at hF; exact absurd hF (by simp)
+    · cases he : encAttempt (within N) p sk aHat mu rhoP (i * p.l) with
+      | some _ => rw [he] at hF; exact absurd hF (by simp)
+      | none => rw [he] at hF; exact ih (i + 1) (by omega) hnext hF
 
 end Bridge.MlDsa
