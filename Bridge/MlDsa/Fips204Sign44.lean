@@ -9,7 +9,8 @@ import all LatticeCrypto.MLDSA.Concrete.Encoding
 One iteration of the crate's attempt loop is the model's attempt (`sign44_body_spec`): it samples
 the mask, computes `w = A y` and its decomposition, hashes the commitment, samples the challenge,
 and makes the four checks of FIPS 204 and the hint, in the crate's order. The loop of attempts is
-the model's (`sign44_loop_spec`).
+the model's (`sign44_loop_spec`), `sign_internal` is the model's `ML-DSA.Sign_internal`
+(`sign44_internal_spec`), and the public `sign` is FIPS 204's `ML-DSA.Sign` (`sign44_eq`).
 -/
 
 @[expose] public section
@@ -570,5 +571,324 @@ theorem sign44_loop_spec (N : ℕ) (hN : 8 ≤ N) (sk : SecretKey mldsa44)
   apply WP.spec_mono (sign44_body_spec N hN sk aHat mu rhoP E1 E2 E0 hE1 hE1b hE2 hE2b hE0 hE0b hWN pre hpre
     shake hsh s1n s2n t0n hs1n hs2n ht0n matrix hA hAb mr ms hmr hms ds att (c, r, h) hatt hpc)
   rintro (_ | _) hr <;> exact hr
+
+/-- The packed size of a response polynomial of ML-DSA-44. -/
+@[step] theorem gamma1_ring44_spec : ml_dsa_generic.ml_dsa_44.GAMMA1_RING_ELEMENT_SIZE ⦃ r => r.val = 576 ⦄ := by
+  unfold ml_dsa_generic.ml_dsa_44.GAMMA1_RING_ELEMENT_SIZE constants.gamma1_ring_element_size
+    constants.ml_dsa_44.BITS_PER_GAMMA1_COEFFICIENT constants.COEFFICIENTS_IN_RING_ELEMENT
+  step*
+
+set_option maxRecDepth 4000 in
+/-- `sign_internal` of ML-DSA-44 (FIPS 204, Algorithm 7) is the model's: the signature of the
+first accepted attempt, or the rejection-sampling error when all 814 attempts are rejected. The
+secret key's `s₁` and `s₂` lie in `[-η, η]`, the sampled matrix and the attempts stay within the
+bound `L`, and the hint region of the output buffer is zero. -/
+theorem sign44_internal_spec (sk msg : Slice Std.U8) (dsc : Option pre_hash.DomainSeparationContext)
+    (randomness : Std.Array Std.U8 32#usize) (signature : Std.Array Std.U8 2420#usize)
+    (hsk : sk.length = 2560) (hrange : skInRange mldsa44 (toByteArray sk.val)) (L : ℕ)
+    (hlanes : ∀ idx < 16, (rejNTTPolyWithin (3 * L)
+      (entrySeed (decodeSk mldsa44 (toByteArray sk.val)).rho (idx / 4) (idx % 4))).isSome)
+    (hatt : signWithin mldsa44 (3 * L) (toByteArray sk.val) (msgRep dsc msg.val) (seedOf randomness))
+    (hsig : window signature.val 2336 84 = List.replicate 84 0#u8) :
+    ml_dsa_generic.ml_dsa_44.sign_internal portableOps
+      samplex4.portable.PortableSampler.Insts.Libcrux_ml_dsaSamplex4X4Sampler
+      hash_functions.portable.Shake128X4.Insts.Libcrux_ml_dsaHash_functionsShake128XofX4
+      hash_functions.portable.Shake256.Insts.Libcrux_ml_dsaHash_functionsShake256DsaXof
+      hash_functions.portable.Shake256Xof.Insts.Libcrux_ml_dsaHash_functionsShake256Xof
+      hash_functions.portable.Shake256X4.Insts.Libcrux_ml_dsaHash_functionsShake256XofX4
+      sk msg dsc randomness signature ⦃ r =>
+        match signInternal (within (3 * L)) mldsa44 (toByteArray sk.val) (msgRep dsc msg.val)
+          (seedOf randomness) with
+        | none => r.1 = .Err .RejectionSamplingError
+        | some b => r.1 = .Ok () ∧ toByteArray r.2.val = b ⦄ := by
+  unfold ml_dsa_generic.ml_dsa_44.sign_internal
+  simp only [constants.SEED_FOR_A_SIZE, constants.SEED_FOR_SIGNING_SIZE,
+    constants.BYTES_FOR_VERIFICATION_KEY_HASH, constants.ml_dsa_44.COLUMNS_IN_A, constants.ml_dsa_44.ROWS_IN_A,
+    constants.ml_dsa_44.ETA, libcrux_secrets.mem_requests.ct_classify, bind_ok]
+  have hskv : sk.val.length = 2560 := hsk
+  step with core.slice.Slice.split_at.spec sk 32#usize (by simp; omega) as ⟨sA, r0, hsA1, hr01, hsA2, hr02⟩
+  step with core.slice.Slice.split_at.spec r0 32#usize (by simp at *; omega)
+    as ⟨sK, r1, hsK1, hr11, hsK2, hr12⟩
+  step with core.slice.Slice.split_at.spec r1 64#usize (by simp at *; omega) as ⟨sV, r2, hsV1, hr21, hsV2, hr22⟩
+  step as ⟨i, hi⟩
+  step as ⟨i1, hi1⟩
+  step with core.slice.Slice.split_at.spec r2 i1 (by simp at *; omega) as ⟨sS1, r3, hS11, hr31, hS12, hr32⟩
+  step as ⟨i2, hi2⟩
+  step with core.slice.Slice.split_at.spec r3 i2 (by simp at *; omega) as ⟨sS2, sT0, hS21, hT01, hS22, hT02⟩
+  step with poly_zero_coeff_spec as ⟨pre, hpre⟩
+  simp only [lift, bind_ok, Std.Array.to_slice_mut]
+  have hS1l : sS1.length = 96 * 4 := by simp at *; omega
+  have hS2l : sS2.length = 96 * 4 := by simp at *; omega
+  have hT0l : sT0.length = 416 * 4 := by simp at *; omega
+  step with error_deserialize_vec_ntt_spec constants.Eta.Two i (by rw [hi]; rfl) sS1 4
+    (by rw [hi]; exact hS1l) (Std.Array.repeat 4#usize pre).to_slice (by simp) as ⟨s1v, hs1l, hs1⟩
+  step with error_deserialize_vec_ntt_spec constants.Eta.Two i (by rw [hi]; rfl) sS2 4
+    (by rw [hi]; exact hS2l) (Std.Array.repeat 4#usize pre).to_slice (by simp) as ⟨s2v, hs2l, hs2⟩
+  step with t0_deserialize_vec_ntt_spec sT0 4 hT0l (Std.Array.repeat 4#usize pre).to_slice (by simp)
+    as ⟨t0v, ht0l, ht0⟩
+  -- The model's `ρ`, `K` and `tr` are the crate's first bytes.
+  have hsAv : sA.val = window sk.val 0 32 := by rw [hsA2]; simp [window]
+  have hrho : toByteArray sA.val = vectorToByteArray (decodeSk mldsa44 (toByteArray sk.val)).rho := by
+    rw [hsAv]; exact (byteArrayToVector_window sk.val 0 32 (by omega)).symm
+  simp only [samplex4.portable.PortableSampler.Insts.Libcrux_ml_dsaSamplex4X4Sampler.matrix_flat]
+  step with matrix_flat_spec 4#usize (by decide) sA (by simp at *; omega) (Std.Array.repeat 16#usize pre).to_slice
+    (by simp) L (fun idx hidx => accD_of_within L _ sA.val hrho 4 idx
+      (hlanes idx (by simpa using hidx))) as ⟨mat, hmatl, hmat⟩
+  -- The message representative `μ`.
+  have hsVl : sV.length = 64 := by simp at *; omega
+  generalize hM : msgRep dsc msg.val = M at hatt ⊢
+  rcases dsc with _ | ⟨ctx, oid⟩
+  on_goal 1 =>
+    step with derive_message_representative_spec sV hsVl false _ none msg _ as ⟨mrv, hmrv⟩
+    replace hmrv : toByteArray mrv.val = Keccak.shake256 ⟨(sV.val.map toUInt8 ++ M).toArray⟩ 64 := by
+      rw [hmrv, ← hM]; simp [msgRep, domainPrefix]
+  on_goal 2 =>
+    simp only [pre_hash.DomainSeparationContext.into_parts, bind_ok]
+    step with derive_message_representative_spec sV hsVl true _ oid msg _ as ⟨mrv, hmrv⟩
+    replace hmrv : toByteArray mrv.val = Keccak.shake256 ⟨(sV.val.map toUInt8 ++ M).toArray⟩ 64 := by
+      rw [hmrv, ← hM]; simp [msgRep]
+  all_goals
+    -- `ρ'` and the model's `μ`, `ρ'`.
+    step with xof_init_spec as ⟨x0, hx0⟩
+    step with xof_absorb_spec x0 [] hx0 sK as ⟨x1, hx1⟩
+    step with xof_absorb_spec x1 _ hx1 randomness.to_slice as ⟨x2, hx2⟩
+    step with xof_absorb_final_spec x2 _ hx2 mrv.to_slice as ⟨x3, hx3⟩
+    step with xof_squeeze_spec x3 _ hx3 (Std.Array.repeat 64#usize 0#u8).to_slice as ⟨junk, s11, hs11⟩
+    set skM := decodeSk mldsa44 (toByteArray sk.val) with hskM
+    set P := (within (3 * L)).prims mldsa44 with hP
+    set mu := P.hashMessage skM.tr M with hmu
+    set rhoP := P.hashPrivateSeed skM.key (seedOf randomness) mu with hrhoP
+    have hsVv : sV.val = window sk.val 64 64 := by rw [hsV2, hr12, hr02]; simp [window, List.drop_drop]
+    have hsKv : sK.val = window sk.val 32 32 := by rw [hsK2, hr02]; simp [window]
+    have hmr : toByteArray mrv.val = vectorToByteArray mu := by
+      rw [hmrv, hmu]
+      show _ = vectorToByteArray (hashBytes _ _)
+      unfold hashBytes
+      rw [vectorToByteArray_byteArrayToVector _ _ (Keccak.shake256_size _ _)]
+      refine congrArg (fun x => Keccak.shake256 x 64) ?_
+      apply ByteArray.ext
+      rw [ByteArray.data_append, hskM]
+      show _ = (vectorToByteArray (byteArrayToVector (toByteArray sk.val) 64 64)).data ++ _
+      rw [byteArrayToVector_window sk.val 64 64 (by omega), ← hsVv]
+      simp [toByteArray]
+    have hs11l : s11.val.length = 64 := by
+      have := congrArg ByteArray.size hs11
+      rw [VCVio.Algorithms.Keccak.shake256_size, size_toByteArray] at this
+      rw [this]; rfl
+    have hms : toByteArray ((Std.Array.repeat 64#usize 0#u8).from_slice s11).val = vectorToByteArray rhoP := by
+      rw [Std.Array.from_slice_val _ _ (by rw [hs11l]; rfl), hs11, hrhoP]
+      show _ = vectorToByteArray (hashBytes _ _)
+      unfold hashBytes
+      rw [vectorToByteArray_byteArrayToVector _ _ (Keccak.shake256_size _ _)]
+      simp only [Std.Array.val_to_slice, List.nil_append]
+      rw [Std.Array.length_eq]
+      refine congrArg (fun x => Keccak.shake256 x 64) ?_
+      rw [vectorToByteArray_seedOf, ← hmr, hskM]
+      show _ = vectorToByteArray (byteArrayToVector (toByteArray sk.val) 32 32) ++ _ ++ _
+      rw [byteArrayToVector_window sk.val 32 32 (by omega), ← hsKv, ← toByteArray_append,
+        ← toByteArray_append]
+      simp [toByteArray]
+    -- The model's key vectors and matrix, from the crate's.
+    have hS1v : sS1.val = window sk.val 128 384 := by
+      rw [hS12, hi1, hi, hr22, hr12, hr02]; simp [window, List.drop_drop]
+    have hS2v : sS2.val = window sk.val 512 384 := by
+      rw [hS22, hi2, hi, hr32, hi1, hi, hr22, hr12, hr02]; simp [window, List.drop_drop]
+    have hT0v : sT0.val = sk.val.drop 896 := by
+      rw [hT02, hi2, hi, hr32, hi1, hi, hr22, hr12, hr02]; simp [List.drop_drop]
+    have hw3 : rangeWidth (-(mldsa44.eta : ℤ)) (mldsa44.eta : ℤ) = etaWidth .Two := rangeWidth_eta .Two
+    have hE1 : ∀ (j : Fin mldsa44.l) (n : Fin ringDegree), (skM.s1.get j).get n =
+        ((etaInt .Two - bitsNat (etaWidth .Two) (fun t =>
+          byteBit (window sS1.val (96 * j.val) 96) (etaWidth .Two * n.val + t)) : ℤ) : Coeff) := by
+      intro j n
+      rw [hskM, decodeSk_s1_get mldsa44 sk.val 96 rfl (by rw [show mldsa44.l = 4 from rfl]; omega) j.val j.isLt n.val n.isLt, hS1v,
+        window_window _ _ _ _ _ (by have := j.isLt; change j.val < 4 at this; omega), hw3]
+      rfl
+    have hE2 : ∀ (j : Fin mldsa44.k) (n : Fin ringDegree), (skM.s2.get j).get n =
+        ((etaInt .Two - bitsNat (etaWidth .Two) (fun t =>
+          byteBit (window sS2.val (96 * j.val) 96) (etaWidth .Two * n.val + t)) : ℤ) : Coeff) := by
+      intro j n
+      rw [hskM, decodeSk_s2_get mldsa44 sk.val 96 rfl
+        (by rw [show mldsa44.l = 4 from rfl, show mldsa44.k = 4 from rfl]; omega) j.val j.isLt n.val n.isLt, hS2v,
+        window_window _ _ _ _ _ (by have := j.isLt; change j.val < 4 at this; omega), hw3]
+      rfl
+    have hE0 : ∀ (j : Fin mldsa44.k) (n : Fin ringDegree), (skM.t0.get j).get n =
+        (((4096 : ℤ) - bitsNat 13 (fun t =>
+          byteBit (window sT0.val (416 * j.val) 416) (13 * n.val + t)) : ℤ) : Coeff) := by
+      intro j n
+      rw [hskM, decodeSk_t0_get mldsa44 sk.val 96 rfl
+        (by rw [show mldsa44.l = 4 from rfl, show mldsa44.k = 4 from rfl]; omega) j.val j.isLt n.val n.isLt, hT0v]
+      simp only [window, List.drop_drop]
+      rfl
+    have hE1b : ∀ j < 4, ∀ n < 256, -2 ≤ etaInt .Two - bitsNat (etaWidth .Two) (fun t =>
+        byteBit (window sS1.val (96 * j) 96) (etaWidth .Two * n + t)) ∧ etaInt .Two - bitsNat (etaWidth .Two)
+          (fun t => byteBit (window sS1.val (96 * j) 96) (etaWidth .Two * n + t)) ≤ 2 := by
+      intro j hj n hn
+      have hb := bitsNat_lt (etaWidth .Two) (fun t => byteBit (window sS1.val (96 * j) 96) (etaWidth .Two * n + t))
+      have := small_of_centered _ (by simp only [etaInt, etaWidth] at hb ⊢; omega) _
+        (hE1 ⟨j, hj⟩ ⟨n, hn⟩).symm 2 (by norm_num) (hrange.1 ⟨j, hj⟩ ⟨n, hn⟩)
+      exact this
+    have hE2b : ∀ j < 4, ∀ n < 256, -2 ≤ etaInt .Two - bitsNat (etaWidth .Two) (fun t =>
+        byteBit (window sS2.val (96 * j) 96) (etaWidth .Two * n + t)) ∧ etaInt .Two - bitsNat (etaWidth .Two)
+          (fun t => byteBit (window sS2.val (96 * j) 96) (etaWidth .Two * n + t)) ≤ 2 := by
+      intro j hj n hn
+      have hb := bitsNat_lt (etaWidth .Two) (fun t => byteBit (window sS2.val (96 * j) 96) (etaWidth .Two * n + t))
+      have := small_of_centered _ (by simp only [etaInt, etaWidth] at hb ⊢; omega) _
+        (hE2 ⟨j, hj⟩ ⟨n, hn⟩).symm 2 (by norm_num) (hrange.2 ⟨j, hj⟩ ⟨n, hn⟩)
+      exact this
+    have hE0b : ∀ j < 4, ∀ n < 256, -4096 ≤ (4096 : ℤ) - bitsNat 13 (fun t =>
+        byteBit (window sT0.val (416 * j) 416) (13 * n + t)) ∧ (4096 : ℤ) - bitsNat 13 (fun t =>
+        byteBit (window sT0.val (416 * j) 416) (13 * n + t)) ≤ 4096 := by
+      intro j hj n hn
+      have hb := bitsNat_lt 13 (fun t => byteBit (window sT0.val (416 * j) 416) (13 * n + t))
+      constructor <;> omega
+    have hs1vl : s1v.val.length = 4 := by simpa using hs1l
+    have hs2vl : s2v.val.length = 4 := by simpa using hs2l
+    have ht0vl : t0v.val.length = 4 := by simpa using ht0l
+    have hmatvl : mat.val.length = 16 := by simpa using hmatl
+    have hs1n : ∀ j (hj : j < 4), (∀ m < 256, coeffQ (((Std.Array.repeat 4#usize pre).from_slice s1v).val[j]!).simd_units m =
+        nttZ (coeffAt (polyBackend.coeff (skM.s1.get ⟨j, hj⟩))) m) ∧
+        Bounded (((Std.Array.repeat 4#usize pre).from_slice s1v).val[j]!).simd_units (2 ^ 26) := by
+      intro j hj
+      rw [Std.Array.from_slice_val _ _ (by rw [hs1vl]; rfl)]
+      refine ⟨fun m hm => ?_, (hs1 j hj).2⟩
+      rw [(hs1 j hj).1 m hm, hi]
+      refine nttZ_congr (fun m' hm' => ?_) m hm
+      rw [coeffAt_of_lt _ (show m' < polyBackend.degree from hm')]
+      exact (hE1 ⟨j, hj⟩ ⟨m', hm'⟩).symm
+    have hs2n : ∀ j (hj : j < 4), (∀ m < 256, coeffQ (((Std.Array.repeat 4#usize pre).from_slice s2v).val[j]!).simd_units m =
+        nttZ (coeffAt (polyBackend.coeff (skM.s2.get ⟨j, hj⟩))) m) ∧
+        Bounded (((Std.Array.repeat 4#usize pre).from_slice s2v).val[j]!).simd_units (2 ^ 26) := by
+      intro j hj
+      rw [Std.Array.from_slice_val _ _ (by rw [hs2vl]; rfl)]
+      refine ⟨fun m hm => ?_, (hs2 j hj).2⟩
+      rw [(hs2 j hj).1 m hm, hi]
+      refine nttZ_congr (fun m' hm' => ?_) m hm
+      rw [coeffAt_of_lt _ (show m' < polyBackend.degree from hm')]
+      exact (hE2 ⟨j, hj⟩ ⟨m', hm'⟩).symm
+    have ht0n : ∀ j (hj : j < 4), (∀ m < 256, coeffQ (((Std.Array.repeat 4#usize pre).from_slice t0v).val[j]!).simd_units m =
+        nttZ (coeffAt (polyBackend.coeff (skM.t0.get ⟨j, hj⟩))) m) ∧
+        Bounded (((Std.Array.repeat 4#usize pre).from_slice t0v).val[j]!).simd_units (2 ^ 26) := by
+      intro j hj
+      rw [Std.Array.from_slice_val _ _ (by rw [ht0vl]; rfl)]
+      refine ⟨fun m hm => ?_, (ht0 j hj).2⟩
+      rw [(ht0 j hj).1 m hm]
+      refine nttZ_congr (fun m' hm' => ?_) m hm
+      rw [coeffAt_of_lt _ (show m' < polyBackend.degree from hm')]
+      exact (hE0 ⟨j, hj⟩ ⟨m', hm'⟩).symm
+    have h256 : ∀ idx < 16, 256 ≤ (accD (dsaStream sA.val 4 L idx) L).length := fun idx hidx =>
+      accD_of_within L _ sA.val hrho 4 idx (hlanes idx hidx)
+    have hA : ∀ (r : Fin mldsa44.k) (s : Fin mldsa44.l) (m : Fin polyBackend.degree),
+        polyBackend.coeff (((P.expandA skM.rho).get r).get s).coeffs m =
+          coeffQ (((Std.Array.repeat 16#usize pre).from_slice mat).val[r.val * 4 + s.val]!).simd_units m.val := by
+      intro r s m
+      have hr : r.val < 4 := r.isLt
+      have hs : s.val < 4 := s.isLt
+      have hm : m.val < 256 := m.isLt
+      show polyBackend.coeff (((((within (3 * L)).prims mldsa44).expandA skM.rho).get r).get s).coeffs m = _
+      rw [expandA_within_coeff mldsa44 L skM.rho sA.val hrho r s
+        (h256 _ (by change r.val * 4 + s.val < 16; omega)) m,
+        Std.Array.from_slice_val _ _ (by rw [hmatvl]; rfl), coeffQ, hmat _ (by simp; omega) _ hm]
+      push_cast; rfl
+    have hAb : ∀ idx < 16, ∀ n < 256, 0 ≤ coeffZ (((Std.Array.repeat 16#usize pre).from_slice mat).val[idx]!).simd_units n ∧
+        coeffZ (((Std.Array.repeat 16#usize pre).from_slice mat).val[idx]!).simd_units n < 8380417 := by
+      intro idx hidx n hn
+      rw [Std.Array.from_slice_val _ _ (by rw [hmatvl]; rfl), hmat _ (by simp; omega) _ hn]
+      have := accD_getElem!_lt (dsaStream sA.val 4 L idx) L n (by have := h256 idx hidx; omega)
+      constructor <;> omega
+    -- The attempt loop.
+    have hL : 256 ≤ L := le_trans (h256 0 (by norm_num)) (length_accD_le _ _)
+    have hWN : attemptsWithin mldsa44 (3 * L) skM (P.expandA skM.rho) mu rhoP 0 := by
+      simp only [signWithin, Bool.and_eq_true] at hatt; exact hatt.2
+    step with sign44_loop_spec (3 * L) (by omega) skM (P.expandA skM.rho) mu rhoP _ _ _ hE1 hE1b hE2 hE2b hE0 hE0b
+      hWN pre hpre x0 hx0 _ _ _ hs1n hs2n ht0n _ hA hAb mrv _ hmr hms as ⟨cH, zR, hH, hpost⟩
+    -- The model's signature, and the crate's bytes.
+    have heq : signInternal (within (3 * L)) mldsa44 (toByteArray sk.val) M (seedOf randomness) =
+        (List.range signingAttempts).findSome? (attempt44 (3 * L) skM (P.expandA skM.rho) mu rhoP) :=
+      signInternal_eq _ _ _ _ _
+    rw [heq]
+    cases hF : (List.range signingAttempts).findSome? (attempt44 (3 * L) skM (P.expandA skM.rho) mu rhoP) with
+    | none =>
+      rw [hF] at hpost
+      obtain ⟨rfl, rfl, rfl⟩ := hpost
+      simp only [WP.spec_ok]
+    | some b =>
+      rw [hF] at hpost
+      obtain ⟨c, rs, h, rfl, rfl, rfl, hrel⟩ := hpost
+      simp only [constants.ml_dsa_44.COMMITMENT_HASH_SIZE, constants.ml_dsa_44.GAMMA1_EXPONENT,
+        constants.ml_dsa_44.MAX_ONES_IN_HINT]
+      step as ⟨i3, hi3⟩
+      obtain ⟨cT, z, hv, -, hch, hzr, hrows, htot⟩ := id hrel
+      have hcl : c.val.length = 32 := by
+        have := congrArg ByteArray.size hch
+        rw [size_toByteArray] at this; rw [this]; show cT.toArray.size = _; rw [Vector.size_toArray]; rfl
+      have hzb : ∀ i < 4, ∀ n < 256, -2 ^ (17#usize).val < coeffZ (rs.to_slice.val[i]!).simd_units n ∧
+          coeffZ (rs.to_slice.val[i]!).simd_units n ≤ 2 ^ (17#usize).val := by
+        intro i hi n hn
+        have := (hzr i hi n hn).2
+        have hgb : ((mldsa44.gamma1 - mldsa44.beta : ℕ) : ℤ) = 130994 := rfl
+        rw [hgb] at this
+        rw [Std.Array.val_to_slice]
+        have h17 : (2 : ℤ) ^ (17#usize).val = 131072 := by rfl
+        rw [h17]; constructor <;> [skip; skip] <;> cases abs_lt.1 this <;> omega
+      have htot' : hintTotal (hintRows h.to_slice) (4#usize).val ≤ (80#usize).val := by
+        show hintTotal (hintRows h.to_slice) mldsa44.k ≤ mldsa44.omega
+        rw [hintTotal_congr _ _ _ hrows]; exact htot
+      step with signature_serialize_spec c.to_slice rs.to_slice h.to_slice 32#usize 4#usize 4#usize 17#usize i3
+        80#usize (by simp [hcl]) (Or.inl rfl) (by rw [hi3]; rfl) (by simp) hzb (by simp) htot' signature.to_slice
+        (by rw [hi3]; simp) as ⟨s16, hs16l, h0, hz', hh⟩
+      have hs16v : s16.val.length = 2420 := by simpa using hs16l
+      rw [Std.Array.from_slice_val _ _ (by rw [hs16v]; rfl)]
+      refine sig_bytes_of_rel mldsa44 17 (Or.inl rfl) rfl 576 rfl b c.val rs.val h.to_slice hrel s16.val
+        (by rw [hs16v]; rfl) ?_ (fun i hi => ?_) ?_
+      · have := h0; simp only [Std.Array.val_to_slice] at this; exact this
+      · have := hz' i hi; rw [hi3, Std.Array.val_to_slice] at this; exact this
+      · rw [hi3] at hh
+        have hw : window signature.to_slice.val (32 + 576 * 4) (80 + 4) = List.replicate 84 0#u8 := by
+          rw [Std.Array.val_to_slice]; exact hsig
+        rw [hw] at hh
+        exact hh
+
+/-- **Signing of ML-DSA-44** (FIPS 204, Algorithm 2): the crate's `sign` gives FIPS 204's
+signature, or the error for a context longer than 255 bytes, or for all 814 attempts rejected. -/
+theorem sign44_eq (sk : types.MLDSASigningKey 2560#usize) (msg ctx : Slice Std.U8)
+    (randomness : Std.Array Std.U8 32#usize) (hrange : skInRange mldsa44 (toByteArray sk.value.val)) (L : ℕ)
+    (hlanes : ∀ idx < 16, (rejNTTPolyWithin (3 * L)
+      (entrySeed (decodeSk mldsa44 (toByteArray sk.value.val)).rho (idx / 4) (idx % 4))).isSome)
+    (hatt : signWithin mldsa44 (3 * L) (toByteArray sk.value.val) (msgRep (some ⟨ctx, none⟩) msg.val)
+      (seedOf randomness)) :
+    ml_dsa_44.portable.sign sk msg ctx randomness ⦃ r =>
+      match formatPure (toByteArray ctx.val) (toByteArray msg.val) with
+      | none => r = .Err .ContextTooLongError
+      | some M => match signInternal exact mldsa44 (toByteArray sk.value.val) M (seedOf randomness) with
+        | none => r = .Err .RejectionSamplingError
+        | some b => ∃ s, r = .Ok s ∧ toByteArray s.value.val = b ⦄ := by
+  unfold ml_dsa_44.portable.sign ml_dsa_generic.instantiations.portable.ml_dsa_44.sign
+    ml_dsa_generic.ml_dsa_44.sign ml_dsa_generic.ml_dsa_44.sign_mut pre_hash.DomainSeparationContext.new
+  simp only [types.MLDSASigningKey.as_ref, types.MLDSASignature.zero, lift, bind_ok, constants.CONTEXT_MAX_LEN]
+  by_cases hc : ctx.length ≤ 255
+  · have hc' : ¬ (Slice.len ctx > 255#usize) := by
+      simp only [Slice.len, gt_iff_lt, UScalar.lt_equiv, not_lt]; simpa using hc
+    simp only [hc', ↓reduceIte, bind_ok]
+    rw [formatPure_eq ctx msg.val hc]; dsimp only; rw [sign_within hatt]
+    have hz : window (Array.repeat 2420#usize 0#u8).val 2336 84 = List.replicate 84 0#u8 := by
+      rw [window, Array.repeat_val, List.drop_replicate, List.take_replicate]
+      exact congrArg (List.replicate · 0#u8) (by decide)
+    have hsl : (sk.value.to_slice).val = sk.value.val := Std.Array.val_to_slice _
+    step with sign44_internal_spec sk.value.to_slice msg _ randomness _
+      (by rw [Slice.length, hsl, Std.Array.length_eq]; rfl) (by rw [hsl]; exact hrange) L
+      (by rw [hsl]; exact hlanes) (by rw [hsl]; exact hatt) hz as ⟨res, sg, hpost⟩
+    rw [hsl] at hpost
+    revert hpost
+    rcases signInternal (within (3 * L)) mldsa44 (toByteArray sk.value.val)
+      (msgRep (some ⟨ctx, none⟩) msg.val) (seedOf randomness) with _ | b
+    · rintro rfl; simp
+    · rintro ⟨rfl, hb⟩; simp only [WP.spec_ok]; exact ⟨_, rfl, hb⟩
+  · have hc' : Slice.len ctx > 255#usize := by
+      simp only [Slice.len, gt_iff_lt, UScalar.lt_equiv]; simp at hc ⊢; omega
+    have hf : formatPure (toByteArray ctx.val) (toByteArray msg.val) = none := by
+      unfold formatPure; rw [size_toByteArray, ite_eq_right_iff.mpr]; intro h; exact absurd h hc
+    simp only [hc', ↓reduceIte, hf, bind_ok]
+    show WP.spec (ok (core.result.Result.Err types.SigningError.ContextTooLongError)) _
+    rw [WP.spec_ok]
 
 end Bridge.MlDsa

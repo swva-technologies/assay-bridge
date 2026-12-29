@@ -14,7 +14,10 @@ The pieces of `sign_internal` shared by the three parameter sets: the message re
 (`derive_message_representative_spec`), the links of the crate's `A y` and `c v` to the model's
 (`w_link`, `smul_link`), the commitment hash (`commit_hash_link`), one attempt of the crate against the model's attempt (`crate_attempt`),
 with the accepted signature in relation `SigRel`, the loop of attempts (`sign_loop_spec`), and the
-challenge of every attempt the loop reaches within the bound (`ball_of_attempts`).
+challenge of every attempt the loop reaches within the bound (`ball_of_attempts`), and the bytes
+of the accepted signature (`sig_bytes_of_rel`). The model's signing as a search over the
+attempts (`signInternal_eq`), its message representative (`msgRep`, `formatPure_eq`), and the
+range of the secret key's `s₁` and `s₂` that signing needs (`skInRange`).
 -/
 
 @[expose] public section
@@ -381,5 +384,98 @@ theorem ball_of_attempts {p : Params} {N : ℕ} (sk : SecretKey p) (aHat : TqMat
     · cases he : encAttempt (within N) p sk aHat mu rhoP (i * p.l) with
       | some _ => rw [he] at hF; exact absurd hF (by simp)
       | none => rw [he] at hF; exact ih (i + 1) (by omega) hnext hF
+
+/-- The crate's hint loop over a row reads only the row's 256 entries. -/
+theorem hintRowFold_congr (row row' : ℕ → Bool) (h : ∀ j < 256, row j = row' j) (base : ℕ)
+    (st : List Std.U8 × ℕ) : hintRowFold row base st 256 = hintRowFold row' base st 256 := by
+  unfold hintRowFold
+  refine List.foldl_ext _ _ _ fun st j hj => ?_
+  unfold hintRowStep
+  rw [h j (List.mem_range.1 hj)]
+
+/-- The crate's hint loop over `k` rows reads only their entries. -/
+theorem hintPackFold_congr (rows rows' : ℕ → ℕ → Bool) (k : ℕ)
+    (h : ∀ i < k, ∀ j < 256, rows i j = rows' i j) (off ω : ℕ) (st : List Std.U8 × ℕ) :
+    hintPackFold rows off ω st k = hintPackFold rows' off ω st k := by
+  unfold hintPackFold
+  refine List.foldl_ext _ _ _ fun st i hi => ?_
+  unfold hintPackStep
+  rw [hintRowFold_congr _ _ (h i (List.mem_range.1 hi))]
+
+/-- **The signature bytes**: the crate's serialization of an accepted attempt in relation
+`SigRel` with the signature `b` is `b`. -/
+theorem sig_bytes_of_rel (p : Params) (ge : ℕ) (hge : ge = 17 ∨ ge = 19) (hg1 : p.gamma1 = 2 ^ ge)
+    (W : ℕ) (hW : W = 32 * (ge + 1)) (b : ByteArray) (ch : List Std.U8) (sr : List Poly)
+    (hint : Slice (Std.Array Std.I32 256#usize)) (hrel : SigRel p b ch sr hint)
+    (r : List Std.U8) (hrl : r.length = p.lambda / 4 + W * p.l + (p.omega + p.k))
+    (h0 : window r 0 (p.lambda / 4) = ch)
+    (hz : ∀ i < p.l, PackedBits (ge + 1) (fun n => (2 ^ ge - coeffZ (sr[i]!).simd_units n).toNat)
+      ((window r (p.lambda / 4 + W * i) W).map toUInt8))
+    (hh : window r (p.lambda / 4 + W * p.l) (p.omega + p.k) =
+      (hintPackFold (hintRows hint) 0 p.omega (List.replicate (p.omega + p.k) 0#u8, 0) p.k).1) :
+    toByteArray r = b := by
+  obtain ⟨cT, z, h, rfl, hch, hzr, hrows, htot⟩ := hrel
+  have hw : rangeWidth (-(p.gamma1 : ℤ) + 1) p.gamma1 = ge + 1 := by
+    rw [hg1]; rcases hge with rfl | rfl <;> decide
+  refine sig_eq_sigEncode p cT z h W (by rw [hw, hW]) r hrl (by rw [h0]; exact hch) (fun i hi => ?_) ?_ htot
+  · rw [hw]
+    refine PackedBits.congr (by omega) (N := 256) ?_ (fun n hn => ?_) (hz i hi)
+    · simp only [List.length_map, window, List.length_take]; rw [hW]; omega
+    · simp only [shiftedNat, dite_eq_left hn]
+      rw [(hzr i hi n hn).1, hg1]; push_cast; rfl
+  · rw [hh, hintPackFold_congr _ _ p.k hrows]
+
+/-- The coefficients of `s₁` and `s₂` in a secret key lie in `[-η, η]`, as in every key from key
+generation. -/
+def skInRange (p : Params) (sk : ByteArray) : Prop :=
+  (∀ (j : Fin p.l) (n : Fin ringDegree),
+    |LatticeCrypto.centeredRepr (((decodeSk p sk).s1.get j).get n)| ≤ p.eta) ∧
+  ∀ (j : Fin p.k) (n : Fin ringDegree),
+    |LatticeCrypto.centeredRepr (((decodeSk p sk).s2.get j).get n)| ≤ p.eta
+
+/-- A small integer with the residue of a small coefficient is that coefficient's representative. -/
+theorem small_of_centered (x : ℤ) (hx : -4211198 ≤ x ∧ x ≤ 4211198) (v : Coeff) (h : (x : Coeff) = v)
+    (B : ℕ) (hB : B ≤ 4169218) (hv : |LatticeCrypto.centeredRepr v| ≤ B) : -(B : ℤ) ≤ x ∧ x ≤ B := by
+  have h1 := abs_le.1 hv
+  have := rep_eq_centered x hx v h (by omega)
+  rw [this]; exact abs_le.1 hv
+
+/-- `M'` as the crate builds it: `0 ‖ |ctx| ‖ ctx ‖ M` (or with the OID of a pre-hash) for a
+domain separation context, `M` without one. -/
+def msgRep (dsc : Option pre_hash.DomainSeparationContext) (msg : List Std.U8) : List MLDSA.Byte :=
+  match dsc with
+  | none => msg.map toUInt8
+  | some d => domainPrefix true d.context.val d.pre_hash_oid ++ msg.map toUInt8
+
+/-- A matrix entry that the model's bounded sampler finds gives the crate's sampler 256 numbers
+within `L` groups. -/
+theorem accD_of_within (L : ℕ) (rho : Bytes 32) (rhoL : List Std.U8)
+    (hrho : toByteArray rhoL = vectorToByteArray rho) (cols idx : ℕ)
+    (h : (rejNTTPolyWithin (3 * L) (entrySeed rho (idx / cols) (idx % cols))).isSome) :
+    256 ≤ (accD (dsaStream rhoL cols L idx) L).length := by
+  rw [← dsaSeed_eq _ _ hrho, rejNTTPolyWithin_eq _ (dsaStream rhoL cols L idx) (3 * L)
+    (fun i hi => getElem!_dsaStream _ _ _ _ _ (by omega)), show 3 * L / 3 = L by omega] at h
+  by_contra hc
+  rw [ite_eq_right (by omega)] at h
+  exact absurd h (by simp)
+
+/-- The model's signing is the first accepted attempt among the 814, encoded. -/
+theorem signInternal_eq (s : Samplers) (p : Params) (sk : ByteArray) (msg : List MLDSA.Byte) (rnd : Bytes 32) :
+    signInternal s p sk msg rnd = (List.range signingAttempts).findSome? fun i =>
+      encAttempt s p (decodeSk p sk) ((s.prims p).expandA (decodeSk p sk).rho)
+        ((s.prims p).hashMessage (decodeSk p sk).tr msg)
+        ((s.prims p).hashPrivateSeed (decodeSk p sk).key rnd ((s.prims p).hashMessage (decodeSk p sk).tr msg))
+        (i * p.l) := by
+  unfold signInternal fipsSignLoop
+  dsimp only
+  rw [map_findSome?]
+  rfl
+
+/-- `M'` of `ML-DSA.Sign` with a context of at most 255 bytes is the crate's. -/
+theorem formatPure_eq (ctx : Slice Std.U8) (msg : List Std.U8) (h : ctx.length ≤ 255) :
+    formatPure (toByteArray ctx.val) (toByteArray msg) = some (msgRep (some ⟨ctx, none⟩) msg) := by
+  unfold formatPure msgRep domainPrefix
+  rw [size_toByteArray, ite_eq_left h]
+  simp [toByteArray]
 
 end Bridge.MlDsa
