@@ -25,6 +25,8 @@ public import Bridge.MlDsa.SignAttempt
 public import Bridge.MlDsa.SignWithin
 public import Bridge.MlDsa.SignLoop
 public import Bridge.MlDsa.Fips204Sign44
+public import Bridge.MlDsa.Fips204Sign65
+public import Bridge.MlDsa.Fips204Sign87
 public import Bridge.MlDsa.SigEncoding
 public import Bridge.MlDsa.Sample
 public import Bridge.MlDsa.SampleEta

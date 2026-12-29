@@ -776,7 +776,7 @@ theorem sign44_internal_spec (sk msg : Slice Std.U8) (dsc : Option pre_hash.Doma
       rw [coeffAt_of_lt _ (show m' < polyBackend.degree from hm')]
       exact (hE0 ⟨j, hj⟩ ⟨m', hm'⟩).symm
     have h256 : ∀ idx < 16, 256 ≤ (accD (dsaStream sA.val 4 L idx) L).length := fun idx hidx =>
-      accD_of_within L _ sA.val hrho 4 idx (hlanes idx hidx)
+      accD_of_within L _ sA.val hrho 4 idx (hlanes idx (by omega))
     have hA : ∀ (r : Fin mldsa44.k) (s : Fin mldsa44.l) (m : Fin polyBackend.degree),
         polyBackend.coeff (((P.expandA skM.rho).get r).get s).coeffs m =
           coeffQ (((Std.Array.repeat 16#usize pre).from_slice mat).val[r.val * 4 + s.val]!).simd_units m.val := by
