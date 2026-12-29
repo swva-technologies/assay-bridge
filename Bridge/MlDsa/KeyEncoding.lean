@@ -1,6 +1,7 @@
 module
 
 public import Bridge.MlDsa.Unpack
+public import Bridge.MlDsa.Hash
 
 /-!
 # Key and signature encodings in `libcrux-ml-dsa`
@@ -175,5 +176,273 @@ theorem verification_key_deserialize_spec (rows vkSize : Usize) (serialized : Sl
     show WP.spec (ok (done o)) _
     rw [WP.spec_ok]
     exact ⟨o, rfl, hinv⟩
+
+/-! ## The secret key -/
+
+/-- `next` on a slice iterator before the end. -/
+theorem sliceIter_next_lt {T : Type} [Inhabited T] (s : Slice T) (i : ℕ) (hi : i < s.length) :
+    core.slice.iter.IteratorSliceIter.next ⟨s, i⟩ = ok (some s.val[i]!, ⟨s, i + 1⟩) := by
+  have hi' : i < s.len.val := by simpa using hi
+  simp only [core.slice.iter.IteratorSliceIter.next, hi', ↓reduceDIte]
+  rw [getElem!_pos s.val i hi]
+  rfl
+
+/-- `next` on a slice iterator at the end. -/
+theorem sliceIter_next_ge {T : Type} (s : Slice T) (i : ℕ) (hi : s.length ≤ i) :
+    core.slice.iter.IteratorSliceIter.next ⟨s, i⟩ = ok (none, ⟨s, i⟩) := by
+  have hi' : ¬ i < s.len.val := by simp [Slice.length] at hi; simp; omega
+  simp only [core.slice.iter.IteratorSliceIter.next, hi', ↓reduceDIte]
+
+/-- **Loop rule for a slice iterator, with an invariant.** -/
+theorem sliceIter_loop_spec {T σ β : Type}
+    (body : core.slice.iter.Iter T × σ → Result (ControlFlow (core.slice.iter.Iter T × σ) β))
+    (s : Slice T) (Inv : ℕ → σ → Prop) (Post : β → Prop)
+    (hstep : ∀ (j : ℕ) (st : σ), j < s.length → Inv j st →
+      body (⟨s, j⟩, st) ⦃ r => ∃ st' : σ, Inv (j + 1) st' ∧ r = ControlFlow.cont (⟨s, j + 1⟩, st') ⦄)
+    (hdone : ∀ (st : σ), Inv s.length st → body (⟨s, s.length⟩, st) ⦃ r => ∃ b, r = ControlFlow.done b ∧ Post b ⦄)
+    (st0 : σ) (h0 : Inv 0 st0) :
+    loop body (⟨s, 0⟩, st0) ⦃ Post ⦄ := by
+  apply loop.spec_decr_nat (fun x => s.length - x.1.i)
+    (fun x => x.1.slice = s ∧ x.1.i ≤ s.length ∧ Inv x.1.i x.2)
+  · rintro ⟨⟨s', i⟩, st⟩ ⟨hs, hj, hinv⟩
+    dsimp only at hs hj hinv ⊢
+    subst hs
+    by_cases h : i < s'.length
+    · apply WP.spec_mono (hstep i st h hinv)
+      rintro r ⟨st', hs', rfl⟩
+      refine ⟨⟨rfl, ?_, hs'⟩, ?_⟩ <;> simp only <;> omega
+    · have he : i = s'.length := by omega
+      subst he
+      apply WP.spec_mono (hdone st hinv)
+      rintro r ⟨b, rfl, hb⟩
+      exact hb
+  · exact ⟨rfl, by simp, h0⟩
+
+/-- A packed `t0` polynomial has 416 bytes. -/
+@[step]
+theorem t0s_size_spec : constants.RING_ELEMENT_OF_T0S_SIZE ⦃ r => r.val = 416 ⦄ := by
+  unfold constants.RING_ELEMENT_OF_T0S_SIZE constants.BITS_IN_LOWER_PART_OF_T
+    constants.COEFFICIENTS_IN_RING_ELEMENT
+  step*
+
+/-- The secret key's loop over `s1` and `s2`: each polynomial packed in its own run of `W` bytes
+from `off` on; anything `Keep` says about the bytes before `off` stays true. -/
+theorem sk_loop0_spec (eta : constants.Eta) (W : Usize) (hW : W.val = 32 * etaWidth eta)
+    (ps : Slice Poly)
+    (hs : ∀ i < ps.length, ∀ n < 256, -etaInt eta ≤ coeffZ (ps.val[i]!).simd_units n ∧
+      coeffZ (ps.val[i]!).simd_units n ≤ etaInt eta)
+    (out : Slice Std.U8) (off : Usize) (hfit : off.val + W.val * ps.length ≤ out.length)
+    (Keep : List Std.U8 → Prop)
+    (hkeep : ∀ (l v : List Std.U8) (a : ℕ), off.val ≤ a → a + v.length ≤ l.length → Keep l →
+      Keep (l.setSlice! a v))
+    (hk0 : Keep out.val) :
+    encoding.signing_key.generate_serialized_loop0 portableOps ⟨0#usize, Slice.len ps⟩ eta W ps
+      out off ⦃ o off' => o.length = out.length ∧ off'.val = off.val + W.val * ps.length ∧
+        Keep o.val ∧ ∀ i < ps.length, PackedBits (etaWidth eta)
+          (fun n => (etaInt eta - coeffZ (ps.val[i]!).simd_units n).toNat)
+          ((window o.val (off.val + W.val * i) W.val).map toUInt8) ⦄ := by
+  unfold encoding.signing_key.generate_serialized_loop0
+  have hol : out.val.length = out.length := rfl
+  refine range_loop_spec _ (Slice.len ps) (fun j (st : Slice Std.U8 × Usize) =>
+      st.1.length = out.length ∧ st.2.val = off.val + W.val * j ∧ Keep st.1.val ∧
+      ∀ i < j, PackedBits (etaWidth eta)
+          (fun n => (etaInt eta - coeffZ (ps.val[i]!).simd_units n).toNat)
+          ((window st.1.val (off.val + W.val * i) W.val).map toUInt8)) _ ?_ ?_
+    0#usize (out, off) (by simp) ⟨rfl, by simp, hk0, fun i hi => absurd hi (by simp)⟩
+  · rintro j ⟨o, of⟩ hj ⟨hlen, hof, hk, hinv⟩
+    dsimp only at hlen hof hk hinv
+    have hj' : j.val < ps.length := by simpa using hj
+    simp only [encoding.signing_key.generate_serialized_loop0.body]
+    obtain ⟨j', hj'', hn⟩ := Bridge.Refine.next_of_lt j (Slice.len ps) hj
+    simp only [hn, bind_ok]
+    step as ⟨pre, hpre⟩
+    have hfit' : of.val + W.val ≤ o.val.length := by
+      rw [hof]; simp only [Slice.length] at hlen hfit; rw [hlen]; nlinarith
+    step as ⟨i1, hi1⟩
+    step as ⟨sl, back, hsl, hsll, hback⟩
+    have hpre' : pre = ps.val[j.val]! := by rw [hpre, getElem!_pos ps.val j.val hj']
+    subst hpre'
+    refine WP.spec_bind (poly_error_serialize_spec eta _ sl ?hl (hs j.val hj')) (fun r ⟨hr, hrb⟩ => ?_)
+    case hl => rw [hsll, hi1, ← hW]; omega
+    rw [WP.spec_ok]
+    have hrl : r.val.length = W.val := by simp only [Slice.length] at hr; rw [hr, hW]
+    have hofs : of.val + r.val.length ≤ o.val.length := by rw [hrl]; exact hfit'
+    refine ⟨j', _, hj'', ?_, ?_, ?_, fun i hi => ?_, rfl⟩
+    · simp [hback, Slice.length, hlen]
+    · simp only; rw [hi1, hof]; ring
+    · simp only [hback, Slice.setSlice!_val]
+      exact hkeep _ _ _ (by rw [hof]; omega) hofs hk
+    · simp only [hback, Slice.setSlice!_val]
+      by_cases hij : i = j.val
+      · subst hij
+        rw [← hof, ← hrl, window_setSlice_self _ _ _ hofs]
+        exact hrb
+      · rw [window_setSlice_disjoint _ _ _ _ _ hofs
+          (by rw [hrl, hof]; rcases Nat.lt_or_gt_of_ne hij with h | h <;> [left; right] <;> nlinarith)]
+        exact hinv i (by omega)
+  · rintro j ⟨o, of⟩ hj hinv
+    simp only [encoding.signing_key.generate_serialized_loop0.body]
+    rw [Bridge.Refine.next_of_not_lt j (Slice.len ps) (by omega)]
+    simp only [bind_ok]
+    show WP.spec (ok (done (o, of))) _
+    rw [WP.spec_ok]
+    refine ⟨(o, of), rfl, ?_⟩
+    simpa using hinv
+
+/-- The secret key's loop over `t0`: each polynomial packed in its own run of 416 bytes from
+`off` on. -/
+theorem sk_loop1_spec (ps : Slice Poly)
+    (hs : ∀ i < ps.length, ∀ n < 256, -2 ^ 12 < coeffZ (ps.val[i]!).simd_units n ∧
+      coeffZ (ps.val[i]!).simd_units n ≤ 2 ^ 12)
+    (out : Slice Std.U8) (off : Usize) (hfit : off.val + 416 * ps.length ≤ out.length)
+    (Keep : List Std.U8 → Prop)
+    (hkeep : ∀ (l v : List Std.U8) (a : ℕ), off.val ≤ a → a + v.length ≤ l.length → Keep l →
+      Keep (l.setSlice! a v))
+    (hk0 : Keep out.val) :
+    encoding.signing_key.generate_serialized_loop1 portableOps ⟨ps, 0⟩ out off ⦃ o =>
+      o.length = out.length ∧ Keep o.val ∧ ∀ i < ps.length, PackedBits 13
+          (fun n => (4096 - coeffZ (ps.val[i]!).simd_units n).toNat)
+          ((window o.val (off.val + 416 * i) 416).map toUInt8) ⦄ := by
+  unfold encoding.signing_key.generate_serialized_loop1
+  refine sliceIter_loop_spec _ ps (fun j (st : Slice Std.U8 × Usize) =>
+      st.1.length = out.length ∧ st.2.val = off.val + 416 * j ∧ Keep st.1.val ∧
+      ∀ i < j, PackedBits 13 (fun n => (4096 - coeffZ (ps.val[i]!).simd_units n).toNat)
+          ((window st.1.val (off.val + 416 * i) 416).map toUInt8)) _ ?_ ?_
+    (out, off) ⟨rfl, by simp, hk0, fun i hi => absurd hi (by simp)⟩
+  · rintro j ⟨o, of⟩ hj ⟨hlen, hof, hk, hinv⟩
+    dsimp only at hlen hof hk hinv
+    simp only [encoding.signing_key.generate_serialized_loop1.body, sliceIter_next_lt ps j hj, bind_ok]
+    have hfit' : of.val + 416 ≤ o.val.length := by
+      rw [hof]; simp only [Slice.length] at hlen hfit; rw [hlen]; nlinarith
+    step as ⟨c, hc⟩
+    step as ⟨i1, hi1⟩
+    step as ⟨sl, back, hsl, hsll, hback⟩
+    refine WP.spec_bind (poly_t0_serialize_spec _ sl ?hl (hs j hj)) (fun r ⟨hr, hrb⟩ => ?_)
+    case hl => rw [hsll, hi1, hc]; omega
+    step as ⟨of', hof'⟩
+    have hrl : r.val.length = 416 := hr
+    have hofs : of.val + r.val.length ≤ o.val.length := by rw [hrl]; exact hfit'
+    refine ⟨_, ?_, ?_, ?_, fun i hi => ?_, rfl⟩
+    · simp [hback, Slice.length, hlen]
+    · simp only; rw [hof', hc, hof]; ring
+    · simp only [hback, Slice.setSlice!_val]
+      exact hkeep _ _ _ (by rw [hof]; omega) hofs hk
+    · simp only [hback, Slice.setSlice!_val]
+      by_cases hij : i = j
+      · subst hij
+        rw [← hof, ← hrl, window_setSlice_self _ _ _ hofs]
+        exact hrb
+      · rw [window_setSlice_disjoint _ _ _ _ _ hofs
+          (by rw [hrl, hof]; rcases Nat.lt_or_gt_of_ne hij with h | h <;> [left; right] <;> nlinarith)]
+        exact hinv i (by omega)
+  · rintro ⟨o, of⟩ hinv
+    simp only [encoding.signing_key.generate_serialized_loop1.body,
+      sliceIter_next_ge ps ps.length le_rfl, bind_ok]
+    show WP.spec (ok (done o)) _
+    rw [WP.spec_ok]
+    exact ⟨o, rfl, hinv.1, hinv.2.2.1, hinv.2.2.2⟩
+
+/-- The portable SHAKE256 of the crate's hash traits. -/
+abbrev portableShake256 : hash_functions.shake256.DsaXof hash_functions.portable.Shake256 :=
+  hash_functions.portable.Shake256.Insts.Libcrux_ml_dsaHash_functionsShake256DsaXof
+
+/-- **Packing the secret key**: `ρ`, `K`, `tr = H(pk, 64)`, then `s1` and `s2` with the bits
+of `η - s`, then `t0` with the bits of `2^12 - t`. -/
+theorem signing_key_serialize_spec (eta : constants.Eta) (W : Usize)
+    (hW : W.val = 32 * etaWidth eta) (seedA seedS vk : Slice Std.U8) (hA : seedA.length = 32)
+    (hS : seedS.length = 32) (s12 t0 : Slice Poly)
+    (hs12 : ∀ i < s12.length, ∀ n < 256, -etaInt eta ≤ coeffZ (s12.val[i]!).simd_units n ∧
+      coeffZ (s12.val[i]!).simd_units n ≤ etaInt eta)
+    (ht0 : ∀ i < t0.length, ∀ n < 256, -2 ^ 12 < coeffZ (t0.val[i]!).simd_units n ∧
+      coeffZ (t0.val[i]!).simd_units n ≤ 2 ^ 12)
+    (out : Slice Std.U8) (hout : out.length = 128 + W.val * s12.length + 416 * t0.length) :
+    encoding.signing_key.generate_serialized portableOps portableShake256 eta W seedA seedS vk s12
+      t0 out ⦃ r => r.length = out.length ∧ window r.val 0 32 = seedA.val ∧
+        window r.val 32 32 = seedS.val ∧
+        toByteArray (window r.val 64 64) = VCVio.Algorithms.Keccak.shake256 (toByteArray vk.val) 64 ∧
+        (∀ i < s12.length, PackedBits (etaWidth eta)
+          (fun n => (etaInt eta - coeffZ (s12.val[i]!).simd_units n).toNat)
+          ((window r.val (128 + W.val * i) W.val).map toUInt8)) ∧
+        ∀ i < t0.length, PackedBits 13 (fun n => (4096 - coeffZ (t0.val[i]!).simd_units n).toNat)
+          ((window r.val (128 + W.val * s12.length + 416 * i) 416).map toUInt8) ⦄ := by
+  unfold encoding.signing_key.generate_serialized
+  have hol : out.val.length = 128 + W.val * s12.length + 416 * t0.length := hout
+  have hAv : seedA.val.length = 32 := hA
+  have hSv : seedS.val.length = 32 := hS
+  have eA : constants.SEED_FOR_A_SIZE.val = 32 := by simp [constants.SEED_FOR_A_SIZE]
+  have eS : constants.SEED_FOR_SIGNING_SIZE.val = 32 := by simp [constants.SEED_FOR_SIGNING_SIZE]
+  have eH : constants.BYTES_FOR_VERIFICATION_KEY_HASH.val = 64 := by
+    simp [constants.BYTES_FOR_VERIFICATION_KEY_HASH]
+  step as ⟨i, hi⟩
+  step as ⟨sa, backa, hsa, hsal, hbacka⟩
+  rw [copy_from_slice_eq _ _ _ (by rw [hsa]; simp [List.slice, hi, eA]; omega)]
+  simp only [bind_ok, hbacka]
+  step as ⟨i1, hi1⟩
+  step as ⟨ss, backs, hss, hssl, hbacks⟩
+  rw [copy_from_slice_eq _ _ _ (by rw [hss]; simp [List.slice, hi, hi1, eA, eS]; omega)]
+  simp only [bind_ok, hbacks,
+    hash_functions.portable.Shake256.Insts.Libcrux_ml_dsaHash_functionsShake256DsaXof.shake256]
+  step with shake256_spec vk (Std.Array.repeat 64#usize 0#u8) as ⟨h, hh⟩
+  step as ⟨i2, hi2⟩
+  step as ⟨sh, backh, hsh, hshl, hbackh⟩
+  simp only [lift, bind_ok]
+  rw [copy_from_slice_eq _ _ _ (by rw [hsh]; simp [List.slice, hi, hi1, hi2, eA, eS, eH]; omega)]
+  simp only [bind_ok, hbackh]
+  have ei : i.val = 32 := by rw [hi, eA]
+  have ei1 : i1.val = 64 := by rw [hi1, ei, eS]
+  have ei2 : i2.val = 128 := by rw [hi2, ei1, eH]
+  have hhl : h.val.length = 64 := by simp
+  let Keep0 : List Std.U8 → Prop := fun l => window l 0 32 = seedA.val ∧
+    window l 32 32 = seedS.val ∧
+    toByteArray (window l 64 64) = VCVio.Algorithms.Keccak.shake256 (toByteArray vk.val) 64
+  have hk0 : Keep0 (((out.setSlice! 0 seedA.val).setSlice! i.val seedS.val).setSlice! i1.val
+      h.to_slice.val).val := by
+    simp only [Keep0, Slice.setSlice!_val, Std.Array.val_to_slice, ei, ei1]
+    have l1 : 0 + seedA.val.length ≤ out.val.length := by omega
+    have l2 : 32 + seedS.val.length ≤ (out.val.setSlice! 0 seedA.val).length := by
+      simp [List.length_setSlice!]; omega
+    have l3 : 64 + h.val.length ≤ ((out.val.setSlice! 0 seedA.val).setSlice! 32 seedS.val).length := by
+      simp [List.length_setSlice!]; omega
+    refine ⟨?_, ?_, ?_⟩
+    · rw [window_setSlice_disjoint _ _ _ _ _ l3 (Or.inl (by omega)),
+        window_setSlice_disjoint _ _ _ _ _ l2 (Or.inl (by omega))]
+      have e := window_setSlice_self _ _ _ l1
+      rw [hAv] at e
+      exact e
+    · have e := window_setSlice_self _ _ _ l2
+      rw [hSv] at e
+      rw [window_setSlice_disjoint _ _ _ _ _ l3 (Or.inl (by omega)), e]
+    · have e := window_setSlice_self _ _ _ l3
+      rw [hhl] at e
+      rw [e, hh]
+  have hL0 : (((out.setSlice! 0 seedA.val).setSlice! i.val seedS.val).setSlice! i1.val
+      h.to_slice.val).length = out.length := by simp [Slice.length, List.length_setSlice!]
+  refine WP.spec_bind (sk_loop0_spec eta W hW s12 hs12 _ i2 (by rw [hL0, ei2, hout]; omega) Keep0
+    (fun l v a ha hav hk => ?_) hk0) ?_
+  · obtain ⟨k1, k2, k3⟩ := hk
+    refine ⟨?_, ?_, ?_⟩
+    · rw [window_setSlice_disjoint _ _ _ _ _ hav (Or.inl (by omega))]; exact k1
+    · rw [window_setSlice_disjoint _ _ _ _ _ hav (Or.inl (by omega))]; exact k2
+    · rw [window_setSlice_disjoint _ _ _ _ _ hav (Or.inl (by omega))]; exact k3
+  rintro ⟨o, off'⟩ ⟨hol', hoff', hk', hp⟩
+  simp only [core.slice.Slice.iter, bind_ok]
+  let Keep1 : List Std.U8 → Prop := fun l => Keep0 l ∧ ∀ i < s12.length, PackedBits (etaWidth eta)
+    (fun n => (etaInt eta - coeffZ (s12.val[i]!).simd_units n).toNat)
+    ((window l (128 + W.val * i) W.val).map toUInt8)
+  refine WP.spec_mono (sk_loop1_spec t0 ht0 o off' (by rw [hol', hL0, hoff', ei2, hout]) Keep1
+    (fun l v a ha hav hk => ?_) ⟨hk', fun i hi => by rw [← ei2]; exact hp i hi⟩) ?_
+  · obtain ⟨⟨k1, k2, k3⟩, k4⟩ := hk
+    rw [hoff', ei2] at ha
+    refine ⟨⟨?_, ?_, ?_⟩, fun i hi => ?_⟩
+    · rw [window_setSlice_disjoint _ _ _ _ _ hav (Or.inl (by omega))]; exact k1
+    · rw [window_setSlice_disjoint _ _ _ _ _ hav (Or.inl (by omega))]; exact k2
+    · rw [window_setSlice_disjoint _ _ _ _ _ hav (Or.inl (by omega))]; exact k3
+    · have hm := Nat.mul_le_mul_left W.val (Nat.succ_le_of_lt hi)
+      rw [Nat.mul_succ] at hm
+      rw [window_setSlice_disjoint _ _ _ _ _ hav (Or.inl (by omega))]; exact k4 i hi
+  rintro r ⟨hrl, ⟨⟨k1, k2, k3⟩, k4⟩, k5⟩
+  refine ⟨by rw [hrl, hol', hL0], k1, k2, k3, k4, fun i hi => ?_⟩
+  have := k5 i hi
+  rwa [hoff', ei2] at this
 
 end Bridge.MlDsa
