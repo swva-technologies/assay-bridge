@@ -795,8 +795,8 @@ theorem eta_loop0_spec (A : ℕ → _root_.Array UInt64) (hA : ∀ k, (A k).size
     rintro r ⟨x, rfl, hx⟩
     exact ⟨hx, by omega⟩
 
-/-- The SHAKE256 seed of row `ds` of `s1` or `s2`: the 64-byte seed, then `ds` in little-endian
-order. -/
+/-- A 64-byte seed followed by the 16-bit separator `ds` in little-endian order: the SHAKE256 input
+of row `ds` of `s1`, `s2` and of the mask. -/
 def etaSeed (seed : List Std.U8) (ds : ℕ) : List Std.U8 :=
   seed ++ [byteOf (ds % 256), byteOf (ds / 256)]
 
