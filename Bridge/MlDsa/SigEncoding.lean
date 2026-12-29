@@ -1272,4 +1272,57 @@ theorem hintBitUnpack_eq (p : Params) (bytes : ByteArray) :
   · rw [hS1, ite_eq_right (fun h => hrows h.1)]
     rfl
 
+/-! ## The commitment -/
+
+/-- **The commitment `w1`, packed polynomial by polynomial.** -/
+theorem commitment_serialize_vector_spec (w : ℕ) (hw : w = 4 ∨ w = 6) (rs : Usize)
+    (hrs : rs.val = 32 * w) (vec : Slice Poly)
+    (hv : ∀ i < vec.length, ∀ n < 256, 0 ≤ coeffZ (vec.val[i]!).simd_units n ∧
+      coeffZ (vec.val[i]!).simd_units n < 2 ^ w)
+    (out : Slice Std.U8) (hout : out.length = rs.val * vec.length) :
+    encoding.commitment.serialize_vector portableOps rs vec out ⦃ r => r.length = out.length ∧
+      ∀ i < vec.length, PackedBits w (fun n => (coeffZ (vec.val[i]!).simd_units n).toNat)
+        ((window r.val (rs.val * i) rs.val).map toUInt8) ⦄ := by
+  unfold encoding.commitment.serialize_vector encoding.commitment.serialize_vector_loop
+  simp only [core.slice.Slice.iter, bind_ok]
+  have hol : out.val.length = rs.val * vec.length := hout
+  refine sliceIter_loop_spec _ vec (fun j (st : Slice Std.U8 × Usize) =>
+      st.1.length = out.length ∧ st.2.val = rs.val * j ∧
+      ∀ i < j, PackedBits w (fun n => (coeffZ (vec.val[i]!).simd_units n).toNat)
+        ((window st.1.val (rs.val * i) rs.val).map toUInt8)) _ ?_ ?_ (out, 0#usize)
+    ⟨rfl, by simp, fun i hi => absurd hi (by omega)⟩
+  · rintro j ⟨o, of⟩ hj ⟨hlen, hof, hinv⟩
+    simp only [encoding.commitment.serialize_vector_loop.body, sliceIter_next_lt vec j hj, bind_ok]
+    have hle : rs.val * (j + 1) ≤ rs.val * vec.length := Nat.mul_le_mul_left rs.val (by omega)
+    rw [Nat.mul_succ] at hle
+    have hol' : o.val.length = out.length := hlen
+    have hol2 : o.val.length = rs.val * vec.length := by rw [hol']; exact hout
+    have hfit : of.val + rs.val ≤ o.val.length := by rw [hof, hol2]; omega
+    step as ⟨i1, hi1⟩
+    step as ⟨sl, back, hsl, hsll, hback⟩
+    refine WP.spec_bind (poly_commitment_serialize_spec w hw _ sl ?hl (hv j hj))
+      (fun r ⟨hr, hrb⟩ => ?_)
+    case hl => rw [hsll, hi1, ← hrs]; omega
+    rw [WP.spec_ok]
+    have hrl : r.val.length = rs.val := by simp only [Slice.length] at hr; rw [hr, hrs]
+    have hofs : of.val + r.val.length ≤ o.val.length := by rw [hrl]; exact hfit
+    refine ⟨_, ?_, ?_, fun i hi => ?_, rfl⟩
+    · simp [hback, Slice.length, hlen]
+    · rw [hi1, hof]; ring
+    · simp only [hback, Slice.setSlice!_val]
+      by_cases hij : i = j
+      · subst hij
+        rw [← hof, ← hrl, window_setSlice_self _ _ _ hofs]
+        exact hrb
+      · rw [window_setSlice_disjoint _ _ _ _ _ hofs (by
+          rw [hrl, hof]
+          rcases Nat.lt_or_gt_of_ne hij with h | h <;> [left; right] <;> nlinarith)]
+        exact hinv i (by omega)
+  · rintro ⟨o, of⟩ hinv
+    simp only [encoding.commitment.serialize_vector_loop.body, sliceIter_next_ge vec _ (le_refl _),
+      bind_ok]
+    show WP.spec (ok (done o)) _
+    rw [WP.spec_ok]
+    exact ⟨o, rfl, hinv.1, hinv.2.2⟩
+
 end Bridge.MlDsa
