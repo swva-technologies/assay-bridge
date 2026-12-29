@@ -22,6 +22,7 @@ public import Bridge.MlDsa.Keygen
 public import Bridge.MlDsa.Fips204Keygen
 public import Bridge.MlDsa.SignMath
 public import Bridge.MlDsa.SignAttempt
+public import Bridge.MlDsa.SignWithin
 public import Bridge.MlDsa.SigEncoding
 public import Bridge.MlDsa.Sample
 public import Bridge.MlDsa.SampleEta
