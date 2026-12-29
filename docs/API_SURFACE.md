@@ -166,23 +166,32 @@ Translated in both builds and **Tested** (`lake exe mldsa_tests`): the portable
 `generate_key_pair`, `sign`, `sign_internal`, `sign_pre_hashed_shake128`, `verify`,
 `verify_internal` and `verify_pre_hashed_shake128` of `ml_dsa_44`, `ml_dsa_65` and `ml_dsa_87`
 reproduce NIST's ACVP vectors for ML-DSA, except those that give `μ` from outside or pre-hash with
-a function other than SHAKE128, which the crate does not offer; so does the model. No theorem
-relates the translation to the model yet.
+a function other than SHAKE128, which the crate does not offer; so does the model. **Proved**
+equal to the model for key generation, signing and verification, in both builds, with the hash
+functions of the translated `libcrux-sha3`, so no hash function is modelled. The hypotheses: the
+rejection samplers that a function runs finish within `3 L` bytes of SHAKE, counting the lanes past
+the last entry that the crate samples because it runs four lanes at a time (`keygenLanes`,
+`signWithin`, and for verification the matrix and `SampleInBall`); for signing, the secret key's
+`s₁` and `s₂` have coefficients in `[-η, η]` (`skInRange`), as every key from key generation has.
 
 | Declaration | Content | Status |
 |---|---|---|
 | `Bridge.MlDsa.keygen`, `signInternal`, `verifyInternal`, `formatPure`, `formatPreHashShake128` (`Bridge/MlDsa/Model.lean`) | FIPS 204's ML-DSA on byte strings (Algorithms 6 to 8, and the messages `M'` of Algorithms 2 to 5 with SHAKE128), built on VCVio's `MLDSA` specification, with samplers `exact` that read as much SHAKE output as they need and SHAKE from VCVio's Keccak; signing gives up after 814 attempts | Definitions |
-| `Bridge.MlDsa.rejNTTPoly_eq`, `rejBoundedPoly_eq`, `sampleInBall_eq`, `expandA_within`, `keygen_within`, `verify_within` | the samplers stopped after `n` bytes (`within n`) return what the unbounded ones return when they finish; key generation and verification return the same with both when the bytes suffice (`keygenWithin`, `verifyWithin`) | Proved |
+| `Bridge.MlDsa.rejNTTPoly_eq`, `rejBoundedPoly_eq`, `sampleInBall_eq`, `expandA_within`, `keygen_within`, `sign_within`, `verify_within` | the samplers stopped after `n` bytes (`within n`) return what the unbounded ones return when they finish; key generation, signing and verification return the same with both when the bytes suffice (`keygenWithin`, `signWithin`, `verifyWithin`) | Proved |
+| `ml_dsa_N::portable::generate_key_pair`, for N = 44, 65, 87 | `Bridge.MlDsa.generate_key_pair_44_eq` and its two siblings (`Bridge/MlDsa/Fips204Keygen.lean`): on every 32-byte seed satisfying `keygenLanes`, the key pair's bytes are `keygen exact mldsaN seed` | Proved |
+| `ml_dsa_N::portable::sign` | `Bridge.MlDsa.sign44_eq`, `sign65_eq`, `sign87_eq` (`Fips204Sign44.lean` to `Fips204Sign87.lean`): on every secret key in range whose samplers finish, message, context and randomness, the result is `SignsAs`: the crate's error for a context over 255 bytes, otherwise the signature of `signInternal exact` on FIPS 204's `M'`, or `RejectionSamplingError` if signing gives up after 814 attempts | Proved |
+| `ml_dsa_N::portable::verify` | `Bridge.MlDsa.verify44_eq`, `verify65_eq`, `verify87_eq` (`Fips204Verify44.lean` to `Fips204Verify87.lean`): on every key, message, context and signature whose samplers finish, the crate's error for a context over 255 bytes, otherwise `Ok` exactly when `verifyInternal exact` accepts | Proved |
+| The same functions in the release build | `Bridge.MlDsa.release_generate_key_pair_44` and the other eight (`Bridge/MlDsa/Release.lean`), with the same hypotheses | Proved |
 
 ## The release build
 
 The same source translated without overflow checks and debug assertions, as `cargo build --release`
 compiles it, is in the namespaces `libcrux_sha3.unchecked`, `libcrux_sha2.unchecked`,
-`fips205.unchecked` and `libcrux_ml_kem.unchecked`.
+`fips205.unchecked`, `libcrux_ml_kem.unchecked` and `libcrux_ml_dsa.unchecked`.
 
 | Functions | Lean statement | Status |
 |---|---|---|
-| Every translated function `f` of the four crates that can fail | `f.agrees` (`Bridge/Unchecked/Sha3.lean`, `Sha2.lean`, `Fips205.lean`, `MlKem.lean`): whenever `f` returns a value on the build with checks, `unchecked.f` returns the same value on the same arguments. A function that takes a random generator may be given another generator that agrees with the first. The two exceptions are the last loops of `SlhDsaSig::serialize` and `deserialize`, whose types differ between the builds; `loop_dropPosition` relates them inside the theorems about their callers. With the tables above, `unchecked.f` returns the model's bytes. The headline file states this for every public function | Proved |
+| Every translated function `f` of the five crates that can fail | `f.agrees` (`Bridge/Unchecked/Sha3.lean`, `Sha2.lean`, `Fips205.lean`, `MlKem.lean`, `MlDsa.lean`): whenever `f` returns a value on the build with checks, `unchecked.f` returns the same value on the same arguments. A function that takes a random generator may be given another generator that agrees with the first. The two exceptions are the last loops of `SlhDsaSig::serialize` and `deserialize`, whose types differ between the builds; `loop_dropPosition` relates them inside the theorems about their callers. With the tables above, `unchecked.f` returns the model's bytes. The headline file states this for every public function | Proved |
 | The public functions of `fips205`, for each of the twelve sets | `Bridge.Unchecked.unchecked_isAssayModel_shake_128s` and its eleven siblings (`Bridge/Unchecked/Fips205Assay.lean`): the release build's functions are assay-slhdsa's too, in the sense of `Bridge.SlhDsa.isAssayModel_shake_128s` | Proved |
 | The public functions of `fips205` as a signature scheme, for each SHAKE set | `Bridge.Unchecked.uncheckedApi_shake_128s_eq` and its five siblings (`Bridge/Unchecked/Security.lean`): the functions that `Bridge.SlhDsa.Api.scheme` is built from are the same in both builds, so the unforgeability statements hold for the release build | Proved |
 | The same, for each SHA-2 set | `Bridge.Unchecked.uncheckedScheme_sha2_128s_eq` and its five siblings (`Bridge/Unchecked/Sha2Security.lean`): the release build's functions give the same scheme as `Bridge.SlhDsa.crateScheme_sha2_128s` | Proved |

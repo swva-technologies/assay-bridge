@@ -218,4 +218,50 @@ theorem putAll_val {α : Type u} (g : ℕ → α) (i : ℕ) (it : core.slice.ite
     rw [List.drop_eq_getElem_cons (by simp; omega)]
     simp [List.drop_set]
 
+/-- **Loop rule for a range, with an invariant.** `Inv i s` holds before iteration `i`; each
+iteration keeps it, and the exit establishes `Post`. -/
+theorem range_loop_spec {σ β : Type} (body : core.ops.range.Range Usize × σ →
+      Result (ControlFlow (core.ops.range.Range Usize × σ) β))
+    (e : Usize) (Inv : ℕ → σ → Prop) (Post : β → Prop)
+    (hstep : ∀ (i : Usize) (s : σ), i.val < e.val → Inv i.val s →
+      body (⟨i, e⟩, s) ⦃ r => ∃ (i' : Usize) (s' : σ), i'.val = i.val + 1 ∧ Inv (i.val + 1) s' ∧
+        r = cont (⟨i', e⟩, s') ⦄)
+    (hdone : ∀ (i : Usize) (s : σ), i.val = e.val → Inv e.val s →
+      body (⟨i, e⟩, s) ⦃ r => ∃ b, r = done b ∧ Post b ⦄)
+    (a : Usize) (s0 : σ) (ha : a.val ≤ e.val) (h0 : Inv a.val s0) :
+    loop body (⟨a, e⟩, s0) ⦃ Post ⦄ := by
+  apply loop.spec_decr_nat (fun x => e.val - x.1.start.val)
+    (fun x => x.1.«end» = e ∧ x.1.start.val ≤ e.val ∧ Inv x.1.start.val x.2)
+  · rintro ⟨⟨i, e'⟩, s⟩ ⟨rfl, hi, hinv⟩
+    dsimp only at hi hinv ⊢
+    by_cases h : i.val < e'.val
+    · apply WP.spec_mono (hstep i s h hinv)
+      rintro r ⟨i', s', hi', hs', rfl⟩
+      refine ⟨⟨rfl, ?_, ?_⟩, ?_⟩ <;> simp only [hi'] <;> omega
+    · have he : i.val = e'.val := by omega
+      rw [he] at hinv
+      apply WP.spec_mono (hdone i s he hinv)
+      rintro r ⟨b, rfl, hb⟩
+      exact hb
+  · exact ⟨rfl, ha, h0⟩
+
+/-- A loop whose invariant counts rounds, with a bound on the rounds that continue. -/
+theorem loop_spec_counted {α β : Type} (body : α → Result (ControlFlow α β)) (inv : ℕ → α → Prop)
+    (post : β → Prop) (bound : ℕ)
+    (hBody : ∀ n x, inv n x → body x ⦃ r => match r with
+      | .done y => post y
+      | .cont x' => inv (n + 1) x' ∧ n + 1 ≤ bound ⦄)
+    (n : ℕ) (x : α) (h0 : inv n x) : loop body x ⦃ post ⦄ := by
+  suffices ∀ d n x, bound - n = d → inv n x → loop body x ⦃ post ⦄ from this _ n x rfl h0
+  intro d
+  induction d using Nat.strong_induction_on with
+  | _ d ih =>
+    intro n x hd hx
+    unfold loop
+    apply WP.spec_bind (hBody n x hx)
+    intro r hr
+    cases r with
+    | done z => simpa using hr
+    | cont x' => exact ih (bound - (n + 1)) (by omega) (n + 1) x' rfl hr.1
+
 end Bridge.Refine

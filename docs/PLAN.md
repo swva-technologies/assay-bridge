@@ -355,6 +355,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8i | Lean-sha256 and lean-boot's SLH-DSA verification proved equal to the models | 930 (done) | 8d, a request from lean-boot |
 | 8j | ML-DSA translated and passing ACVP, with a pure model | 950 (done) | 8g |
 | 8k | `fips205` proved equal to assay-slhdsa, both builds | 1,400 (done) | 8c, public model |
+| 8l | ML-DSA proved equal to its model, both builds | 21,500 (done) | 8j |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -1002,7 +1003,7 @@ model reproduce NIST's ACVP vectors for what the crate offers; no proof yet.
   offer; they are skipped and counted. The tests take about 20 minutes on four cores, so CI runs all of them.
 
 **Next:** prove that the translation equals the model, as for ML-KEM in 8g, with the incremental
-SHAKE256.
+SHAKE256. Done in 8l.
 
 ### 8k. `fips205` against assay-slhdsa
 
@@ -1030,6 +1031,53 @@ builds.
 - `hash_sign` and `hash_verify` take the digest from the caller. They are assay-slhdsa's functions if
   the digest is that of the message under one of the model's twelve hash functions.
 - Assay's pin moved to its current main, and with it VCVio's. No proof changed.
+
+### 8l. ML-DSA proved equal to its model
+
+Adam approved this on 2026-12-28.
+
+**Exit:** for the three parameter sets, the portable key generation, signing and verification of
+both builds return the model's bytes on every input that the hypotheses below allow, with the
+translated hash code.
+
+**Done, 2026-12-29.** What it found:
+
+- The headline theorems are `generate_key_pair_44_eq` and its siblings
+  (`Bridge/MlDsa/Fips204Keygen.lean`), `sign44_eq`, `sign65_eq` and `sign87_eq`
+  (`Fips204Sign44.lean` to `Fips204Sign87.lean`), `verify44_eq`, `verify65_eq` and `verify87_eq`
+  (`Fips204Verify44.lean` to `Fips204Verify87.lean`), and `release_*` in `Release.lean` for the
+  release build. The public functions are FIPS 204's `ML-DSA.KeyGen`, `ML-DSA.Sign` and
+  `ML-DSA.Verify` with the unbounded samplers (`exact`): a context of more than 255 bytes gives
+  the crate's error, and signing that gives up after 814 attempts gives `RejectionSamplingError`.
+- Rejection sampling: the crate loops until a sampler has what it needs, while the model reads
+  FIPS 204's unbounded loops as giving up. Each theorem assumes that the samplers it runs finish
+  within `3 L` bytes of SHAKE for some `L` (`keygenLanes`, `signWithin`, and for verification the
+  matrix and `SampleInBall`). The crate samples the matrix and the secret vectors four SHAKE lanes
+  at a time, so the hypothesis covers the entries up to the next multiple of four, which the crate
+  computes and drops and the model never computes.
+- Signing assumes that the coefficients of `s₁` and `s₂` in the secret key lie in `[-η, η]`
+  (`skInRange`), as they do in every key from key generation. The crate checks the low bits of
+  `w - c s₂` as `LowBits(w) - c s₂`, which is the same only while `c s₂` is small, and its bounds
+  for overflow use the range too.
+- Verification needs nothing about the signature: a malformed hint encoding is rejected by both
+  (`sigDecode_cases`), and so is a response that is too large.
+- No operation overflows and no debug assertion fails under these hypotheses. The bounds: NTT
+  outputs at most `2^26`, Montgomery products at most 4,321,153 or 6,287,361, the inverse NTT
+  output at most 4,211,198, the matrix's entries in `[0, q)`.
+- `libcrux-sha3`'s incremental SHAKE256 (`Bridge/Keccak/Shake256.lean`) is proved to squeeze FIPS
+  202's SHAKE256, block after block; the crate hashes the commitment from a copy of the state
+  initialized before the loop.
+- `sign_within`, left open in 8j, is proved: signing returns the same with the samplers stopped
+  after `n` bytes when the bytes suffice.
+- The release build: `derive_agrees_all libcrux_ml_dsa` needed the checked arithmetic and shifts of
+  `i64`, relations for the vector operations, the SHAKE256 and SHAKE128 functions, their four-lane
+  forms and the sampler, a rule for cloning arrays of polynomials, and short hand proofs for seven
+  functions that `match` on a literal parameter. The tactic no longer pairs a step that returns a
+  machine integer with a step of another type, which the checked build's size computations had
+  confused.
+- VCVio's EUF-CMA bounds (`euf_cma_mldsa44_bounded` and its siblings) are about its signature
+  with the matrix given explicitly and the hash a random oracle; relating them to the byte-level
+  functions proved here is a follow-up, so no security statement carries over yet.
 
 ### 9. LMS/HSS
 

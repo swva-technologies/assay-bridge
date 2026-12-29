@@ -2,6 +2,7 @@ module
 
 public import Bridge.Refine.Checked
 import all Init.Internal.Order.Basic
+import all Aeneas.Std.Array.Core
 
 /-!
 # Two builds of the same code
@@ -213,6 +214,21 @@ theorem i32_mul {y : Result β} {f : Std.I32 → Result β} {a b : Std.I32}
     (h : Agrees (f (Std.I32.wrapping_mul a b)) y) : Agrees (Std.bind (a * b) f) y :=
   step i32_mul_eq_ok h
 
+/-- A checked add on `i64` on the left is the wrapping one. -/
+theorem i64_add {y : Result β} {f : Std.I64 → Result β} {a b : Std.I64}
+    (h : Agrees (f (Std.I64.wrapping_add a b)) y) : Agrees (Std.bind (a + b) f) y :=
+  step i64_add_eq_ok h
+
+/-- A checked sub on `i64` on the left is the wrapping one. -/
+theorem i64_sub {y : Result β} {f : Std.I64 → Result β} {a b : Std.I64}
+    (h : Agrees (f (Std.I64.wrapping_sub a b)) y) : Agrees (Std.bind (a - b) f) y :=
+  step i64_sub_eq_ok h
+
+/-- A checked mul on `i64` on the left is the wrapping one. -/
+theorem i64_mul {y : Result β} {f : Std.I64 → Result β} {a b : Std.I64}
+    (h : Agrees (f (Std.I64.wrapping_mul a b)) y) : Agrees (Std.bind (a * b) f) y :=
+  step i64_mul_eq_ok h
+
 /-- A checked left shift on `u8` by a signed distance on the left is the wrapping one. -/
 theorem u8_shl_i {y : Result β} {f : Std.U8 → Result β} {a : Std.U8} {tys : IScalarTy}
     {s : IScalar tys} (h : Agrees (f (Std.U8.wrapping_shl a (IScalar.hcast .U32 s))) y) :
@@ -296,6 +312,18 @@ theorem i32_shr_i {y : Result β} {f : Std.I32 → Result β} {a : Std.I32} {tys
     {s : IScalar tys} (h : Agrees (f (Std.I32.wrapping_shr a (IScalar.hcast .U32 s))) y) :
     Agrees (Std.bind (a >>> s) f) y :=
   step i32_shr_i_eq_ok h
+
+/-- A checked left shift on `i64` by a signed distance on the left is the wrapping one. -/
+theorem i64_shl_i {y : Result β} {f : Std.I64 → Result β} {a : Std.I64} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.I64.wrapping_shl a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step i64_shl_i_eq_ok h
+
+/-- A checked right shift on `i64` by a signed distance on the left is the wrapping one. -/
+theorem i64_shr_i {y : Result β} {f : Std.I64 → Result β} {a : Std.I64} {tys : IScalarTy}
+    {s : IScalar tys} (h : Agrees (f (Std.I64.wrapping_shr a (IScalar.hcast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step i64_shr_i_eq_ok h
 
 /-- A checked add on `u8` on the left is the wrapping one. -/
 theorem u8_add {y : Result β} {f : Std.U8 → Result β} {a b : Std.U8}
@@ -411,6 +439,18 @@ theorem i32_shr_u {y : Result β} {f : Std.I32 → Result β} {a : Std.I32} {tys
     Agrees (Std.bind (a >>> s) f) y :=
   step i32_shr_u_eq_ok h
 
+/-- A checked left shift on `i64` by an unsigned distance on the left is the wrapping one. -/
+theorem i64_shl_u {y : Result β} {f : Std.I64 → Result β} {a : Std.I64} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.I64.wrapping_shl a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a <<< s) f) y :=
+  step i64_shl_u_eq_ok h
+
+/-- A checked right shift on `i64` by an unsigned distance on the left is the wrapping one. -/
+theorem i64_shr_u {y : Result β} {f : Std.I64 → Result β} {a : Std.I64} {tys : UScalarTy}
+    {s : UScalar tys} (h : Agrees (f (Std.I64.wrapping_shr a (UScalar.cast .U32 s))) y) :
+    Agrees (Std.bind (a >>> s) f) y :=
+  step i64_shr_u_eq_ok h
+
 end
 
 /-! ## Recursion and loops -/
@@ -509,5 +549,15 @@ theorem Agrees.loop {σ : Type u} {α : Type v} {body body' : σ → Result (Con
     (s : σ) (h : ∀ s, Agrees (body s) (body' s)) :
     Agrees (Std.loop body s) (Std.loop body' s) :=
   loop_map id (fun s r e => (h s r e).trans (by cases r <;> rfl)) s
+
+/-- Mapping a list with two functions that agree. -/
+theorem mapM_with_length_agrees {T : Type u} {U : Type v} {f f' : T → Result U}
+    (h : ∀ a, Agrees (f a) (f' a)) :
+    ∀ l : List T, Agrees (List.mapM_with_length f l) (List.mapM_with_length f' l)
+  | [] => Agrees.refl _
+  | a :: l => by
+    simp only [List.mapM_with_length]
+    exact Agrees.bind (mapM_with_length_agrees h l) fun _ => Agrees.bind (h a) fun _ =>
+      Agrees.refl _
 
 end Bridge.Refine

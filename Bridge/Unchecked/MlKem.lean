@@ -3,7 +3,6 @@ module
 public import Translated.LibcruxMlKem.Funs
 public import Bridge.Unchecked.Sha3
 public import Translated.LibcruxMlKem.Unchecked
-import all Aeneas.Std.Array.Core
 
 /-!
 # `libcrux-ml-kem` without overflow checks
@@ -36,16 +35,6 @@ theorem MlKemZeroizeAgrees.refl {T : Type u} (I : libcrux_secrets.zeroization.Ze
     MlKemZeroizeAgrees I I := ⟨fun _ => Agrees.refl _⟩
 
 attribute [agrees] MlKemZeroizeAgrees.zeroize
-
-/-- Mapping a list with two functions that agree. -/
-theorem mapM_with_length_agrees {T : Type u} {U : Type v} {f f' : T → Result U}
-    (h : ∀ a, Agrees (f a) (f' a)) :
-    ∀ l : List T, Agrees (List.mapM_with_length f l) (List.mapM_with_length f' l)
-  | [] => Agrees.refl _
-  | a :: l => by
-    simp only [List.mapM_with_length]
-    exact Agrees.bind (mapM_with_length_agrees h l) fun _ => Agrees.bind (h a) fun _ =>
-      Agrees.refl _
 
 /-- Overwriting an array with zeros. -/
 @[agrees]

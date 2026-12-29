@@ -403,8 +403,8 @@ end Within
 /-! ## The bounded samplers agree with the unbounded ones
 
 When `keygenWithin` or `verifyWithin` holds, the runnable samplers give the same bytes as the
-unbounded ones, so a test run of `within n` checks `exact`. The same statement for signing is
-left to the proof of the translation. -/
+unbounded ones, so a test run of `within n` checks `exact`. The same statement for signing,
+`sign_within`, is in `Bridge.MlDsa.SignWithin`. -/
 
 /-- If `n` bytes suffice for every entry of the matrix, `ExpandA` with bounded sampling is
 `ExpandA`. -/

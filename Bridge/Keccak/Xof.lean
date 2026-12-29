@@ -521,17 +521,16 @@ theorem xof_new_eq (r : Usize) (q : ℕ) :
   · simp
   · intro i hi; simp at hi
 
-/-- **`absorb_final`** with no more bytes absorbs the padded last block of the absorbed bytes: the
-lanes are those of the model's sponge after absorbing. -/
+/-- **`absorb_final`** absorbs the last bytes `s` and then the padded last block: the lanes are
+those of the model's sponge after absorbing all the bytes. -/
 theorem xof_absorb_final_eq (r : Usize) (q : ℕ) (hr : r.val = 8 * q) (hq : 0 < q) (hq' : q ≤ 25)
-    (pad : U8) (st : XofState r) (l : List UInt8) (h : XofAbsorbed r q st l) (s : Slice U8)
-    (hs : s.val = []) :
+    (pad : U8) (st : XofState r) (l₀ : List UInt8) (h : XofAbsorbed r q st l₀) (s : Slice U8) :
     ∃ st', xof.KeccakXofStateSTATE1RATE.absorb_final pad laneInst absorbInst st
         (Array.make 1#usize [s]) = ok st' ∧
-      st'.inner = ofLanes (Keccak.absorb ⟨l.toArray⟩ r.val (toUInt8 pad)) ∧
+      st'.inner = ofLanes (Keccak.absorb ⟨(l₀ ++ s.val.map toUInt8).toArray⟩ r.val (toUInt8 pad)) ∧
       st'.squeeze_pos = r ∧ st'.sponge = false := by
-  obtain ⟨st1, h1, ha⟩ := xof_absorb_eq r q hr hq hq' st l h s
-  rw [hs, List.map_nil, List.append_nil] at ha
+  obtain ⟨st1, h1, ha⟩ := xof_absorb_eq r q hr hq hq' st l₀ h s
+  generalize l₀ ++ s.val.map toUInt8 = l at ha ⊢
   have hr0 : 0 < r.val := by omega
   have hk := ha.len
   have hlt := Nat.mod_lt l.length hr0
@@ -772,18 +771,19 @@ theorem shake256Xof_absorb_eq (x : portable.incremental.Shake256Xof) (l : List U
   simp only [portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb,
     h1, bind_ok]
 
-/-- **`Shake256Xof::absorb_final` with no bytes, then one `squeeze`, is SHAKE256** of the absorbed
-bytes, for every output length. -/
-theorem shake256Xof_finish_eq (x : portable.incremental.Shake256Xof) (l : List UInt8)
-    (h : ShakeAbsorbed x l) (s : Slice U8) (hs : s.val = []) (out : Slice U8) :
+/-- **`Shake256Xof::absorb_final`, then one `squeeze`, is SHAKE256** of the absorbed bytes and
+the last ones, for every output length. -/
+theorem shake256Xof_absorb_final_squeeze_eq (x : portable.incremental.Shake256Xof) (l : List UInt8)
+    (h : ShakeAbsorbed x l) (s : Slice U8) (out : Slice U8) :
     ∃ x' x'' out',
       portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb_final x
         s = ok x' ∧
       portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.squeeze x' out =
         ok (x'', out') ∧
-      toByteArray out'.val = Keccak.shake256 ⟨l.toArray⟩ out.val.length := by
+      toByteArray out'.val = Keccak.shake256 ⟨(l ++ s.val.map toUInt8).toArray⟩ out.val.length := by
   obtain ⟨st, h1, hin, hpos, hsp⟩ :=
-    xof_absorb_final_eq 136#usize 17 rfl (by decide) (by decide) 31#u8 x.state l h s hs
+    xof_absorb_final_eq 136#usize 17 rfl (by decide) (by decide) 31#u8 x.state l h s
+  generalize l ++ s.val.map toUInt8 = l at hin ⊢
   set A := Keccak.absorb ⟨l.toArray⟩ (136#usize).val (toUInt8 31#u8) with hA
   have hsize : A.size = 25 := by
     rw [hA, show (136#usize).val = 8 * 17 from rfl, absorb_eq _ 17 _ (by decide) (by decide)]
@@ -803,5 +803,18 @@ theorem shake256Xof_finish_eq (x : portable.incremental.Shake256Xof) (l : List U
     simp [xofOut, Function.comp_def, hA]
     intro _ _
     rfl
+
+/-- **`Shake256Xof::absorb_final` with no bytes, then one `squeeze`, is SHAKE256** of the absorbed
+bytes, for every output length. -/
+theorem shake256Xof_finish_eq (x : portable.incremental.Shake256Xof) (l : List UInt8)
+    (h : ShakeAbsorbed x l) (s : Slice U8) (hs : s.val = []) (out : Slice U8) :
+    ∃ x' x'' out',
+      portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.absorb_final x
+        s = ok x' ∧
+      portable.incremental.Shake256Xof.Insts.Libcrux_sha3PortableIncrementalXof136.squeeze x' out =
+        ok (x'', out') ∧
+      toByteArray out'.val = Keccak.shake256 ⟨l.toArray⟩ out.val.length := by
+  have e := shake256Xof_absorb_final_squeeze_eq x l h s out
+  rwa [hs, List.map_nil, List.append_nil] at e
 
 end Bridge.Keccak
