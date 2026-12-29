@@ -18,6 +18,7 @@ public import Bridge.MlDsa.Hash
 public import Bridge.MlDsa.Inverse
 public import Bridge.MlDsa.KeyEncoding
 public import Bridge.MlDsa.Matrix
+public import Bridge.MlDsa.Keygen
 public import Bridge.MlDsa.SigEncoding
 public import Bridge.MlDsa.Sample
 public import Bridge.MlDsa.SampleEta
