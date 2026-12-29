@@ -97,6 +97,8 @@ public import Bridge.Sha2.ShaNiRounds
 public import Bridge.Sha2.Stream256
 public import Bridge.Sha2.Stream512
 public import Bridge.SlhDsa.Address
+public import Bridge.SlhDsa.AssayApi
+public import Bridge.SlhDsa.AssayModel
 public import Bridge.SlhDsa.AuthPath
 public import Bridge.SlhDsa.ByteHashes
 public import Bridge.SlhDsa.Bytes
@@ -104,6 +106,7 @@ public import Bridge.SlhDsa.Climb
 public import Bridge.SlhDsa.Digest
 public import Bridge.SlhDsa.Digits
 public import Bridge.SlhDsa.Fips205
+public import Bridge.SlhDsa.Fips205Assay
 public import Bridge.SlhDsa.Fips205Security
 public import Bridge.SlhDsa.Fips205Sha2
 public import Bridge.SlhDsa.Fips205Sha2Security
@@ -137,6 +140,7 @@ public import Bridge.SlhDsa.WotsSign
 public import Bridge.SlhDsa.Xmss
 public import Bridge.SlhDsa.XmssSign
 public import Bridge.Unchecked.Fips205
+public import Bridge.Unchecked.Fips205Assay
 public import Bridge.Unchecked.MlDsa
 public import Bridge.Unchecked.MlKem
 public import Bridge.Unchecked.Security

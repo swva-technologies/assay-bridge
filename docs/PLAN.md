@@ -354,6 +354,7 @@ human review", for a team that built the tool. Expect the first proofs here to b
 | 8h | ML-KEM against the compiled crate | 400, with 100 of Rust (done) | 8f, 8g |
 | 8i | Lean-sha256 and lean-boot's SLH-DSA verification proved equal to the models | 930 (done) | 8d, a request from lean-boot |
 | 8j | ML-DSA translated and passing ACVP, with a pure model | 950 (done) | 8g |
+| 8k | `fips205` proved equal to assay-slhdsa, both builds | 1,400 (done) | 8c, public model |
 | 9 | LMS/HSS verification, then signing | 6,000–12,000 | 8, public model |
 | 10 | FAEST or SDitH: feasibility report, then a plan | report only | public model |
 
@@ -1002,6 +1003,33 @@ model reproduce NIST's ACVP vectors for what the crate offers; no proof yet.
 
 **Next:** prove that the translation equals the model, as for ML-KEM in 8g, with the incremental
 SHAKE256.
+
+### 8k. `fips205` against assay-slhdsa
+
+Adam asked for this on 2026-12-28, once Assay's model of SLH-DSA, [assay-slhdsa](https://github.com/swva-technologies/assay-slhdsa), was
+public. Milestones 5 to 8 prove the crate equal to VCVio's SLH-DSA, put on byte strings by
+`Bridge/SlhDsa/Model.lean`. assay-slhdsa puts the same VCVio algorithms on byte strings in the shape
+of NIST's test vectors, and proves theorems about those functions.
+
+**Exit:** the crate's public functions are assay-slhdsa's, for all twelve parameter sets and both
+builds.
+
+**Done, 2026-12-29.**
+
+- `Bridge/SlhDsa/AssayModel.lean`: the two models are the same functions, for key generation, and for
+  signing and verification with pure and with pre-hash framing. They differ on seeds and
+  randomizers of the wrong length only, which the crate's types exclude.
+- `Bridge.SlhDsa.isAssayModel_shake_128s` and its eleven siblings: the crate's public functions
+  return on every input, and what they return is what `SlhDsa.keygen`, `SlhDsa.sign` and
+  `SlhDsa.verify` compute. For the SHA-2 sets, messages have fewer than `2^59 - 257` bytes, as in
+  milestone 8a. `Bridge.Unchecked.unchecked_isAssayModel_*` says the same of the release build.
+- `Bridge.SlhDsa.IsAssayModel.verify_sign` carries assay-slhdsa's correctness theorem over: the crate
+  accepts what it signs, for all seeds, messages and contexts.
+- assay-slhdsa's unforgeability theorems restate VCVio's bounds for the six SHAKE sets. Those bounds
+  already hold for the crate's scheme by milestone 7, so nothing is added there.
+- `hash_sign` and `hash_verify` take the digest from the caller. They are assay-slhdsa's functions if
+  the digest is that of the message under one of the model's twelve hash functions.
+- Assay's pin moved to its current main, and with it VCVio's. No proof changed.
 
 ### 9. LMS/HSS
 

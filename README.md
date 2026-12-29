@@ -36,6 +36,11 @@ functions never panic, and return what VCVio's model of FIPS 205 returns:
 - **verification**, for every public key, message, signature and context;
 - the **pre-hash** variants `hash_sign` and `hash_verify`, for every digest and hash identifier.
 
+They are therefore the functions of Assay's public model of SLH-DSA, [assay-slhdsa](https://github.com/swva-technologies/assay-slhdsa): at every parameter set,
+in both builds, the crate's functions return exactly what `SlhDsa.keygen`, `SlhDsa.sign` and
+`SlhDsa.verify` return (`Bridge/SlhDsa/Fips205Assay.lean`). What is proved about that model holds for
+the crate, such as its correctness theorem: the crate accepts every signature that it makes.
+
 No hash function is assumed. `fips205` (in our fork) hashes through `libcrux-sha3`'s incremental
 SHAKE256 and `libcrux-sha2`'s streaming SHA-256 and SHA-512, and those are translated and proved
 with it. For the SHA-2 sets the proof covers the rest of the hashing that FIPS 205 § 11.2
