@@ -3117,6 +3117,74 @@ example (ctx : SLHDSA.Security.PureContext) :
   rw [crateSchemeShort_eq, crateSchemeShort_eq]
   exact Bridge.Unchecked.uncheckedScheme_sha2_256f_eq ctx
 
+section AssaySlhDsa
+
+/-! ### assay-slhdsa
+
+The functions `slhKeygen`, `slhSign`, `slhVerify`, `slhHashSign` and `slhHashVerify`, which the
+statements above equate with the crate's, are those of Assay's public model of SLH-DSA at every
+parameter set. -/
+
+-- Key generation, on seeds of `n` bytes.
+example (set : SLHDSA.FipsParameterSet) (skSeed skPrf pkSeed : List UInt8)
+    (h₁ : skSeed.length = set.params.n) (h₂ : skPrf.length = set.params.n)
+    (h₃ : pkSeed.length = set.params.n) :
+    slhKeygen set skSeed skPrf pkSeed = some (_root_.SlhDsa.keygen set skSeed skPrf pkSeed) :=
+  (slhKeygen_eq ..).trans (Bridge.SlhDsa.modelKeygen_eq set _ _ _ h₁ h₂ h₃)
+
+-- Signing a message, deterministic or with a randomizer of `n` bytes.
+example (set : SLHDSA.FipsParameterSet) (sk message context : List UInt8)
+    (rnd : Option (List UInt8)) (h : ∀ r ∈ rnd, r.length = set.params.n) :
+    slhSign set sk message context rnd =
+      (_root_.SlhDsa.sign set (.pure context) sk message rnd).toOption :=
+  slhSign_eq ▸ Bridge.SlhDsa.modelSign_eq set _ _ _ _ h
+
+-- Verifying a message.
+example (set : SLHDSA.FipsParameterSet) (pk message signature context : List UInt8) :
+    slhVerify set pk message signature context =
+      _root_.SlhDsa.verify set (.pure context) pk message signature :=
+  slhVerify_eq ▸ Bridge.SlhDsa.modelVerify_eq set _ _ _ _
+
+-- Signing the digest of a message.
+example (set : SLHDSA.FipsParameterSet) (a : SLHDSA.Concrete.Prehash.Algorithm)
+    (sk message context : List UInt8) (rnd : Option (List UInt8))
+    (h : ∀ r ∈ rnd, r.length = set.params.n) :
+    slhHashSign set a sk message context rnd =
+      (_root_.SlhDsa.sign set (.prehash a context) sk message rnd).toOption :=
+  (slhHashSign_eq set a _ _ _ _ rfl rfl).symm.trans
+    (Bridge.SlhDsa.modelSignDigest_eq_sign set a _ _ _ _ h)
+
+-- Verifying the digest of a message.
+example (set : SLHDSA.FipsParameterSet) (a : SLHDSA.Concrete.Prehash.Algorithm)
+    (pk message signature context : List UInt8) :
+    slhHashVerify set a pk message signature context =
+      _root_.SlhDsa.verify set (.prehash a context) pk message signature :=
+  (slhHashVerify_eq set a _ _ _ _ rfl rfl).symm.trans
+    (Bridge.SlhDsa.modelVerifyDigest_eq_verify set a _ _ _ _)
+
+-- `fips205` 0.5.0 with our changes accepts what it signs, here in the release build of
+-- SLH-DSA-SHAKE-128s: on every three seeds, message and context of at most 255 bytes, with or
+-- without a randomizer.
+example (skSeed skPrf pkSeed : Array U8 16#usize) (message context : Slice U8)
+    (hc : context.val.length ≤ 255) {G : Type} (inst : fips205.rand_core_1.CryptoRngCore G)
+    {rng rng' : G} {hedged : Bool} {rnd : Option (List UInt8)}
+    (hrnd : Randomizer inst 16 rng hedged rnd rng') :
+    ∃ keyP keyS pk key signature,
+      fips205.unchecked.slh_dsa_shake_128s.KG.Insts.Fips205TraitsKeyGenPublicKeyPrivateKey.keygen_from_seed
+        skSeed skPrf pkSeed = ok (keyP, keyS) ∧
+      fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.into_bytes
+        keyP = ok pk ∧
+      fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsSerDesArrayU832.try_from_bytes
+        pk = ok (.Ok key) ∧
+      fips205.unchecked.slh_dsa_shake_128s.PrivateKey.Insts.Fips205TraitsSignerArrayU87856PublicKey.try_sign_with_rng
+        inst keyS rng message context hedged = ok (.Ok signature, rng') ∧
+      fips205.unchecked.slh_dsa_shake_128s.PublicKey.Insts.Fips205TraitsVerifierArrayU87856.verify
+        key message signature context = ok true :=
+  Bridge.Unchecked.unchecked_isAssayModel_shake_128s.verify_sign skSeed skPrf pkSeed message context
+    trivial hc inst hrnd
+
+end AssaySlhDsa
+
 section LeanBoot
 
 /-! ### Lean-sha256 and lean-boot

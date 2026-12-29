@@ -13,11 +13,6 @@ package assayBridge where
     ⟨`weak.linter.docPrime, true⟩
   ]
 
--- The Assay framework at a pinned commit; Mathlib and VCVio come through it at its pins.
--- Keep `lean-toolchain` equal to Assay's, and pin `.github/workflows/lean4-build.yml` to the
--- same commit.
-require assay from git "https://github.com/swva-technologies/assay" @ "63d7225e596df8618cc91e4fc645935d7e41335a"
-
 -- The Lean library of the Aeneas translator, at the commit of the release that
 -- `translation/tools.sh` downloads. Its Lean and Mathlib pins must equal Assay's (docs/PLAN.md § 5).
 require aeneas from git "https://github.com/AeneasVerif/aeneas" @ "6aaefc2be07fd1dc53a4074c383c29b33ff369fb" / "backends/lean"
@@ -28,6 +23,16 @@ require LeanSha256 from git "https://github.com/swva-technologies/lean-sha256" @
 
 -- lean-boot's specification of SLH-DSA-SHA2-128s, for the proof that it is VCVio's. Only that file is used.
 require LeanBoot from git "https://github.com/swva-technologies/lean-boot" @ "9cdfe45ed482f397a827318a62a97d1b1f424535"
+
+-- The public model of SLH-DSA on byte strings, for the proof that the crate computes it
+-- (`Bridge/SlhDsa/AssayModel.lean`).
+require assaySlhdsa from git "https://github.com/swva-technologies/assay-slhdsa" @ "bce4511cf16ecb04de5b6d33271400114f18fbc9"
+
+-- The Assay framework at a pinned commit; Mathlib and VCVio come through it at its pins.
+-- Keep `lean-toolchain` equal to Assay's, and pin `.github/workflows/lean4-build.yml` to the
+-- same commit. It comes last because a later requirement wins: `assay-slhdsa` pins an older
+-- commit.
+require assay from git "https://github.com/swva-technologies/assay" @ "363a416b42ae7669f1e08332fc3cbe9135e230e7"
 
 /-- Hand-written Lean: the refinement layer and the proofs. -/
 @[default_target]
