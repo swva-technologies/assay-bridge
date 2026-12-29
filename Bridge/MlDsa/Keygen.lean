@@ -541,4 +541,63 @@ theorem keygen_bytes (p : Params) (eta : constants.Eta) (hpe : p.eta = etaNat et
     simp only [Primitives.power2RoundVec, Vector.get_map, power2Round]
     exact (shiftedNat_power2RoundLow _ (t i m) m hm (hT ⟨i, hi⟩ ⟨m, hm⟩)).symm
 
+/-! ## When `L` groups suffice for every lane the crate runs -/
+
+/-- The 128 bytes key generation squeezes from the seed. -/
+def keygenSeedBytes (p : Params) (seed : Bytes 32) : ByteArray :=
+  Keccak.shake256 (((vectorToByteArray seed).push p.k.toUInt8).push p.l.toUInt8) 128
+
+/-- Whether `L` three-byte groups suffice for every matrix lane and `3 L` bytes for every secret
+lane that the crate runs. The crate samples four lanes at a time, so this covers the entries up to
+the next multiple of four, past the `k l` entries of the matrix and the `l + k` secret polynomials:
+the model needs only those (`keygenWithin`), but the crate does not stop before. -/
+def keygenLanes (p : Params) (L : ℕ) (seed : Bytes 32) : Prop :=
+  (∀ idx < 4 * ((p.k * p.l + 3) / 4), (rejNTTPolyWithin (3 * L)
+    (entrySeed (byteArrayToVector (keygenSeedBytes p seed) 0 32) (idx / p.l) (idx % p.l))).isSome) ∧
+  ∀ r < 4 * ((p.l + p.k + 3) / 4), (rejBoundedPolyWithin p.eta (3 * L)
+    (vectorToByteArray (byteArrayToVector (keygenSeedBytes p seed) 32 64) ++ twoBytes r)).isSome
+
+/-- The lanes hypothesis covers the model's bounded samplers. -/
+theorem keygenWithin_of_lanes {p : Params} {L : ℕ} {seed : Bytes 32} (hl : 0 < p.l)
+    (h : keygenLanes p L seed) : keygenWithin p (3 * L) seed := by
+  simp only [keygenWithin, Samplers.prims, primitivesWith, matrixWithin, secretsWithin,
+    Bool.and_eq_true, List.all_eq_true, List.mem_range]
+  refine ⟨fun r hr s hs => ?_, fun r hr => h.2 r (by omega)⟩
+  have hidx : r * p.l + s < p.k * p.l := by
+    have := Nat.mul_le_mul_right p.l (Nat.succ_le_of_lt hr); rw [Nat.succ_mul] at this; omega
+  have e := h.1 (r * p.l + s) (by omega)
+  rwa [Nat.add_comm, Nat.add_mul_div_right _ _ hl, Nat.div_eq_of_lt hs, zero_add,
+    Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs] at e
+
+/-- The lanes hypothesis, as the crate's matrix sampler needs it. -/
+theorem lanes_matrix {p : Params} {L : ℕ} {seed : Bytes 32} (h : keygenLanes p L seed)
+    (out : List Std.U8) (hl : out.length = 128) (hout : toByteArray out = keygenSeedBytes p seed) :
+    ∀ idx < 4 * ((p.k * p.l + 3) / 4),
+      256 ≤ (accD (dsaStream (window out 0 32) p.l L idx) L).length := by
+  intro idx hidx
+  have hrho := byteArrayToVector_window out 0 32 (by omega)
+  rw [hout] at hrho
+  have e := h.1 idx hidx
+  rw [← dsaSeed_eq _ _ hrho.symm, rejNTTPolyWithin_eq _ (dsaStream (window out 0 32) p.l L idx) (3 * L)
+    (fun i hi => getElem!_dsaStream _ _ _ _ _ (by omega)), show 3 * L / 3 = L by omega] at e
+  by_contra hc
+  rw [ite_eq_right (by omega)] at e
+  exact absurd e (by simp)
+
+/-- The lanes hypothesis, as the crate's secret sampler needs it. -/
+theorem lanes_secret {p : Params} {L : ℕ} {seed : Bytes 32} (h : keygenLanes p L seed)
+    (heta : p.eta = 2 ∨ p.eta = 4)
+    (out : List Std.U8) (hl : out.length = 128) (hout : toByteArray out = keygenSeedBytes p seed) :
+    ∀ r < 4 * ((p.l + p.k + 3) / 4),
+      256 ≤ (etaAcc p.eta (etaStream (window out 32 64) (3 * L) r) (3 * L)).length := by
+  intro r hr
+  have hrho := byteArrayToVector_window out 32 64 (by omega)
+  rw [hout] at hrho
+  have e := h.2 r hr
+  rw [← etaSeed_eq _ (window out 32 64) hrho.symm r, rejBoundedPolyWithin_eq _ heta _ (etaStream (window out 32 64) (3 * L) r)
+    (3 * L) (fun i hi => getElem!_etaStream _ _ _ _ (by omega))] at e
+  by_contra hc
+  rw [ite_eq_right (by omega)] at e
+  exact absurd e (by simp)
+
 end Bridge.MlDsa
