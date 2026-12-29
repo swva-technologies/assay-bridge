@@ -6,8 +6,7 @@ import all LatticeCrypto.MLDSA.Concrete.Encoding
 /-!
 # Signature encoding in `libcrux-ml-dsa`
 
-A signature is `c̃`, the response `z` packed polynomial by polynomial, and the hints. The crate
-    packs
+A signature is `c̃`, the response `z` packed polynomial by polynomial, and the hints. The crate packs
 the hints row by row: the positions of the ones, then where each row ends. The specifications here
 describe that packing as a fold (`hintPackFold`) and the model's `HintBitPack` as the same fold, and
 describe unpacking by when an encoding is well formed (`HintsOk`) and which hints it sets

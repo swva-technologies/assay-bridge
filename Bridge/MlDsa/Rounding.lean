@@ -455,8 +455,8 @@ theorem from_coefficient_array_spec (a : Slice Std.I32) (out : SU) (h : 8 ≤ a.
   simp [List.slice, simd.traits.COEFFICIENTS_IN_SIMD_UNIT, List.getElem!_eq_getElem?_getD,
     hl]
 
-/-- **An array of 256 `i32` values as a polynomial.** -/
-theorem from_i32_array_spec (a : Slice Std.I32) (out : Poly) (h : a.val.length = 256) :
+/-- **The first 256 entries of an `i32` array as a polynomial.** -/
+theorem from_i32_array_spec (a : Slice Std.I32) (out : Poly) (h : 256 ≤ a.val.length) :
     polynomial.PolynomialRingElement.from_i32_array portableOps a out ⦃ r =>
       ∀ n < 256, coeffZ r.simd_units n = (a.val[n]!).val ⦄ := by
   unfold polynomial.PolynomialRingElement.from_i32_array polynomial.PolynomialRingElement.from_i32_array_loop
