@@ -15,7 +15,8 @@ of the verification key (`hashPublicKey_decode`); the crate's `UseHint` and the 
 (`hintWeight_le`); and the model's `sigDecode` on the signature bytes (`sigDecode_cases`). They
 give the model's verdict in each of the crate's cases: malformed hints (`verify_reject_hints`),
 a response too large (`verify_reject_norm`), and otherwise acceptance exactly when the
-recomputed hash is the signature's `c̃` (`verify_accept`).
+recomputed hash is the signature's `c̃` (`verify_accept`). The sampling bounds of the crate give
+the model's (`verifyWithin_of`).
 -/
 
 @[expose] public section
@@ -157,6 +158,13 @@ theorem useHintCoeff_int (g : ℕ) (hg : g = 95232 ∨ g = 261888) (hb : Bool) (
   rcases hg with rfl | rfl <;> push_cast at hb2 <;>
     generalize decomposeHigh _ (x % 8380417) = H at * <;> generalize decomposeLow _ (x % 8380417) = Lo at * <;>
     cases hb <;> simp only [hm, Bool.false_eq_true, ↓reduceIte] <;> (try split_ifs) <;> push_cast <;> omega
+
+/-- `UseHint` gives a value below `(q - 1) / (2 γ₂)`: `44` for `γ₂ = 95232`, `16` for `γ₂ = 261888`. -/
+theorem useOneHint_lt_width (g R h : ℤ) (hg : g = 95232 ∨ g = 261888) (h0 : 0 ≤ R) (h1 : R < 8380417) :
+    0 ≤ useOneHint g R h ∧ useOneHint g R h < 8380416 / (2 * g) := by
+  have hb2 := decomposeHigh_bounds hg h0 h1
+  unfold useOneHint
+  rcases hg with rfl | rfl <;> split_ifs <;> omega
 
 /-- `UseHint` gives a number below `(q - 1) / (2 γ₂)`. -/
 theorem useOneHint_bounds (g R h : ℤ) (hg : g = 95232 ∨ g = 261888) (h0 : 0 ≤ R) (h1 : R < 8380417) :
@@ -434,5 +442,32 @@ theorem verify_accept (p : Params) (N : ℕ) (hg2 : p.gamma2 = 95232 ∨ p.gamma
   simp only [Bool.and_eq_true, decide_eq_true_eq]
   rw [← hcT, hhash, vectorToByteArray_inj]
   exact ⟨fun h => h.1, fun h => ⟨h, hwt⟩⟩
+
+/-- **The bounds of verification**: the lanes of the matrix (every one the crate samples, padding
+included) and the challenge of the signature's `c̃` within `3 L` bytes give the model's
+`verifyWithin`. -/
+theorem verifyWithin_of (p : Params) (ge : ℕ) (hge : ge = 17 ∨ ge = 19) (hg1 : p.gamma1 = 2 ^ ge)
+    (W : ℕ) (hW : W = 32 * (ge + 1)) (hpz : polyZPackedBytes p = W) (hl : 0 < p.l) (L K : ℕ)
+    (hK : p.k * p.l ≤ K) (vk sig : List Std.U8)
+    (hlen : sig.length = p.lambda / 4 + W * p.l + (p.omega + p.k))
+    (hlanes : ∀ idx < K, (rejNTTPolyWithin (3 * L)
+      (entrySeed (pkDecode p (toByteArray vk)).1 (idx / p.l) (idx % p.l))).isSome)
+    (hball : (sampleInBallWithin p.tau (3 * L) (toByteArray (window sig 0 (p.lambda / 4)))).isSome) :
+    verifyWithin p (3 * L) (toByteArray vk) (toByteArray sig) := by
+  have hd := sigDecode_cases p ge hge hg1 W hW hpz sig hlen
+  simp only [verifyWithin, Bool.and_eq_true]
+  refine ⟨?_, ?_⟩
+  · simp only [matrixWithin, List.all_eq_true, List.mem_range]
+    intro r hr s hs
+    have hidx : r * p.l + s < p.k * p.l := by
+      have := Nat.mul_le_mul_right p.l (Nat.succ_le_of_lt hr); rw [Nat.succ_mul] at this; omega
+    have e := hlanes (r * p.l + s) (by omega)
+    rwa [Nat.add_comm, Nat.add_mul_div_right _ _ hl, Nat.div_eq_of_lt hs, zero_add,
+      Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs] at e
+  · rcases hD : sigDecode p (toByteArray sig) with _ | ⟨cT, z, h⟩
+    · rfl
+    · rw [hD] at hd
+      dsimp only
+      rw [hd.2.1]; exact hball
 
 end Bridge.MlDsa

@@ -42,6 +42,9 @@ public import Bridge.MlDsa.Serialize
 public import Bridge.MlDsa.Unpack
 public import Bridge.MlDsa.Vector
 public import Bridge.MlDsa.VerifyMath
+public import Bridge.MlDsa.Fips204Verify44
+public import Bridge.MlDsa.Fips204Verify65
+public import Bridge.MlDsa.Fips204Verify87
 public import Bridge.MlKem.Cbd
 public import Bridge.MlKem.CbdModel
 public import Bridge.MlKem.Compress
