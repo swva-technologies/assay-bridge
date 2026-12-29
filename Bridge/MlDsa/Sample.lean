@@ -871,6 +871,8 @@ theorem xy_spec (index width : Usize) (hw : 0 < width.val) :
     sample.sample_up_to_four_ring_elements_flat.xy index width ⦃ p =>
       p.1 = byteOf (index.val / width.val) ∧ p.2 = byteOf (index.val % width.val) ⦄ := by
   unfold sample.sample_up_to_four_ring_elements_flat.xy
+  -- The two divisions need a nonzero width.
+  have hw0 : width.val ≠ 0 := Nat.pos_iff_ne_zero.mp hw
   step as ⟨q, hq⟩
   step as ⟨b1, hb1⟩
   step as ⟨m, hm⟩
