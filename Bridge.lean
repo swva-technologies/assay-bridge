@@ -41,6 +41,7 @@ public import Bridge.MlDsa.Scalar
 public import Bridge.MlDsa.Serialize
 public import Bridge.MlDsa.Unpack
 public import Bridge.MlDsa.Vector
+public import Bridge.MlDsa.VerifyMath
 public import Bridge.MlKem.Cbd
 public import Bridge.MlKem.CbdModel
 public import Bridge.MlKem.Compress
